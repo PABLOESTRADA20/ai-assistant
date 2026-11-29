@@ -8,3 +8,6 @@ check_nb.js
 # Basura del sistema operativo.
 .DS_Store
 Thumbs.db
+
+# Backups locales del workspace: no son código y pueden ocupar mucho espacio.
+/ARIA-workspace-*.zip
