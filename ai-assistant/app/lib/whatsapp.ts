@@ -197,6 +197,49 @@ export async function sendWhatsAppText(to: string, text: string): Promise<GraphR
   return { ok: true }
 }
 
+export async function sendWhatsAppTemplate(
+  to: string,
+  name: string,
+  language: string,
+  params: string[],
+): Promise<GraphResult> {
+  const token = process.env.WHATSAPP_TOKEN
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID
+  if (!token || !phoneNumberId) return { ok: false, error: 'WhatsApp no configurado' }
+
+  try {
+    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to,
+        type: 'template',
+        template: {
+          name,
+          language: { code: language },
+          components: [
+            {
+              type: 'body',
+              parameters: params.map((text) => ({ type: 'text', text })),
+            },
+          ],
+        },
+      }),
+    })
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '')
+      return { ok: false, error: `Graph ${res.status}: ${detail.slice(0, 300)}` }
+    }
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: String(err) }
+  }
+}
+
 export async function markWhatsAppRead(messageId: string): Promise<void> {
   const token = process.env.WHATSAPP_TOKEN
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID

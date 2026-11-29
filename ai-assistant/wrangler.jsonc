@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ai-assistant",
-  "main": ".open-next/worker.js",
+  "main": "./worker.ts",
   "compatibility_date": "2025-12-30",
   "compatibility_flags": [
     "nodejs_compat",
@@ -20,6 +20,9 @@
   ],
   "ai": {
     "binding": "AI"
+  },
+  "triggers": {
+    "crons": ["0 12 * * *"]
   },
   // Limites por ruta (binding nativo de Workers, GA desde 2025). Son una red de
   // seguridad por si la clave de acceso se filtra: sin esto, cualquiera con el

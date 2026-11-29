@@ -30,6 +30,22 @@ export interface GitPatchOp {
   baseSha?: string
 }
 
+/** Estado normalizado de CI para un PR/MR abierto. */
+export type OpenChangeState = 'success' | 'failure' | 'pending' | 'none'
+
+/** PR/MR abierto, usado por el resumen diario y por consultas de pendientes. */
+export interface OpenChange {
+  number: number
+  title: string
+  url: string
+  author?: string
+  createdAt: string
+  updatedAt: string
+  draft: boolean
+  ci: OpenChangeState
+  failedChecks?: string[]
+}
+
 function invalid(repo: string): string {
   return JSON.stringify({
     error:
@@ -264,4 +280,23 @@ export async function gitMergePullRequest(input: GitMergeInput): Promise<string>
     })
   }
   return notImplemented(r.ref.platform)
+}
+
+
+/**
+ * Lista los PRs/MRs abiertos de un repositorio, con estado de CI normalizado.
+ * Se usa en el resumen diario y para responder "que tengo pendiente?".
+ */
+export async function listOpenChanges(repo: string, limit = 5): Promise<OpenChange[]> {
+  const ref = parseRepoRef(repo)
+  if (!ref) return []
+  if (ref.platform === 'github') {
+    const { listOpenPullRequests } = await import('@/app/lib/github')
+    return listOpenPullRequests(repo, limit)
+  }
+  if (ref.platform === 'gitlab') {
+    const { listOpenMergeRequests } = await import('@/app/lib/gitlab')
+    return listOpenMergeRequests(repo, limit)
+  }
+  return []
 }
