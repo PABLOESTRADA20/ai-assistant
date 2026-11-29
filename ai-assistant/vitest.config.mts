@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
+
+// Con la extensión .mts Vite carga la config como ESM y `__dirname` no existe.
+const here = path.dirname(fileURLToPath(import.meta.url))
 
 /**
  * Convención de Cloudflare `import x from './archivo.wasm?module'`: workerd lo
@@ -44,7 +48,7 @@ function wasmModuleConvention(): Plugin {
 export default defineConfig({
   plugins: [wasmModuleConvention()],
   resolve: {
-    alias: { '@': path.resolve(__dirname) },
+    alias: { '@': here },
   },
   test: {
     environment: 'node',

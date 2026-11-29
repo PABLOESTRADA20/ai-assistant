@@ -37,7 +37,7 @@ Estados: ⬜ Pendiente · 🟦 En curso · ✅ Hecha · ⏸️ Pausada · ❌ De
 - [x] Preguntar la RAM real antes de fijar límites — **confirmado por varias fuentes del sistema**: 2 módulos de **8 GB + 8 GB = 16 GB** (`Win32_PhysicalMemory`), `TotalPhysicalMemory = 15,63 GiB` visibles (`Win32_ComputerSystem`/`Win32_OperatingSystem`), 2 ranuras ocupadas, **máximo 64 GB**. CPU **Intel Core 5 210H**, **8 núcleos / 12 hilos**.
 - [x] `.wslconfig` propuesto (memoria, procesadores, `autoMemoryReclaim`) — escrito en `C:\Users\pablo\.wslconfig`: `memory=6GB`, `processors=6`, `swap=4GB` y `[experimental] autoMemoryReclaim=gradual`.
 - [x] `next.config.js` con `experimental.webpackMemoryOptimizations: true` (verificar que no rompe el build de Workers) — aplicado. `next build` ✅ y `opennextjs-cloudflare build` ✅ ("OpenNext build complete"). Medición: pico **1811 MB → 1751 MB (−3 %)** → **no aporta ahorro real**.
-- [x] `vitest.config.ts` con workers limitados — `maxWorkers: 4` (el nombre exacto en vitest 5.0.3 es `maxWorkers`, no `maxThreads`).
+- [x] `vitest.config.mts` con workers limitados — `maxWorkers: 4` (el nombre exacto en vitest 5.0.3 es `maxWorkers`, no `maxThreads`).
 - [x] Medir RAM antes y después — tests unitarios: pico **790 MB → 373 MB (−417 MB, −53 %)** por +0,2 s. Build: sin cambio significativo.
 
 **Aceptación:** `npm run dev` ✅ (HTTP 200 en menos de 15 s), `typecheck` ✅, `test:unit` ✅ (257 tests). El consumo **baja de forma medible** en los tests (−53 %); en el build no.

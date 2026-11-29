@@ -34,7 +34,7 @@ function shouldExternalizeWasm(env = process.env) {
  * `experiments.asyncWebAssembly` de webpack, el namespace no trae `default`
  * y Prisma falla con "The loaded wasm module was unexpectedly undefined".
  * Este loader genera exactamente lo que Prisma espera, igual que hacen
- * `scripts/wasm-resolver.mjs` (Node) y el plugin de `vitest.config.ts`.
+ * `scripts/wasm-resolver.mjs` (Node) y el plugin de `vitest.config.mts`.
  *
  * @param {Buffer | string} source
  * @returns {string}

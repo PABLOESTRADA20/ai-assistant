@@ -54,6 +54,61 @@ jobs:
           NEXT_TELEMETRY_DISABLED: '1'
         run: npm run build
 
+  smoke:
+    name: Smoke test (next start)
+    needs: checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./ai-assistant
+
+    # Sin secretos reales: en producción la app falla cerrada si no hay token,
+    # así que definimos uno placeholder y lo enviamos en la cabecera Bearer.
+    env:
+      ARIA_ACCESS_TOKEN: ci-placeholder
+      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      GROQ_API_KEY: ci-placeholder
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ./ai-assistant/package-lock.json
+
+      - name: Install dependencies
+        env:
+          NODE_ENV: development
+          PRISMA_SKIP_POSTINSTALL_GENERATE: 1
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Start server and smoke test
+        run: |
+          npm run start -- -p 3000 > /tmp/aria-next.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/ > /dev/null; then break; fi
+            if [ "$i" -eq 30 ]; then
+              echo "::error::next start no respondió en 30 s"
+              cat /tmp/aria-next.log
+              exit 1
+            fi
+            sleep 1
+          done
+          curl -fsS http://localhost:3000/ > /dev/null
+          echo "OK /"
+          html=$(curl -fsS 'http://localhost:3000/cyberpunk-bg?bg=0')
+          echo "$html" | grep -q '<title>ARIA BG</title>'
+          echo "OK /cyberpunk-bg?bg=0"
+          curl -fsS -H 'Authorization: Bearer ci-placeholder' \
+            http://localhost:3000/api/models | grep -q '"models"'
+          echo "OK /api/models"
+
   integration:
     name: Integration tests (Postgres)
     runs-on: ubuntu-latest

@@ -179,7 +179,7 @@ npm run pilot:eval -- --all   # incluye el demo determinista
 referencia a los archivos cambiados), ejecuta los tests propuestos en un **worktree temporal**
 creado desde `HEAD` y guarda los veredictos en `data/traces/eval.jsonl` (ignorado). Antes de
 ejecutar descarta código con red, BD, procesos o secretos. El worktree apunta al subdirectorio
-`ai-assistant/` del repo para que el alias `@/` y `vitest.config.ts` se resuelvan igual que en
+`ai-assistant/` del repo para que el alias `@/` y `vitest.config.mts` se resuelvan igual que en
 el proyecto real.
 
 Primera corrida (2026-11-20): 4 trazas, 1 `ci-passed` (resumen de PR) y 3 `ci-failed` (dos
