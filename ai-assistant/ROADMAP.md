@@ -23,6 +23,7 @@
 | 5 | Clasificador de herramientas (opcional) | ❌ Descartada (2026-10-16) | Baja |
 | 6 | LoRA de estilo/código (opcional) | ❌ Descartada (2026-11-13, no mejora) | Baja |
 | 7 | Escritura avanzada: borrar, ramas libres y auto-fusión | 🟦 En curso (Parte A hecha; Parte B GitHub+GitLab) | Alta |
+| 8 | ARIA observable: health, readiness, logs y eval en CI | ✅ Hecha (2026-11-29) | Media |
 
 Estados: ⬜ Pendiente · 🟦 En curso · ✅ Hecha · ⏸️ Pausada · ❌ Descartada
 
@@ -174,6 +175,20 @@ Se partió en dos: **Parte A** (esta fase) y **Parte B** (plataformas/login, má
 - [x] **OAuth en código (FASE 7)**: `/api/auth` anuncia los proveedores configurados; `/api/auth/oauth/start` guarda un `state` anti-CSRF en cookie HttpOnly y redirige; `/api/auth/oauth/callback` canjea el código, lee el perfil, exige que la identidad esté en la lista blanca **de un solo usuario** y entrega una sesión firmada (HMAC-SHA256) que viaja en `Authorization: Bearer` (el SSE no cambia). La cookie `aria_token` sigue sin autorizar. Botones GitHub/Google en el login y tests con `fetch` inyectado (`tests/unit/oauth*.test.ts`, `auth-client.test.ts`).
 - [ ] **OAuth real**: falta crear las apps en GitHub/Google, definir `*_OAUTH_CLIENT_ID`, `*_OAUTH_CLIENT_SECRET`, `*_OAUTH_ALLOWED_*`, `ARIA_OAUTH_REDIRECT_BASE` y `ARIA_SESSION_SECRET`, y probar el flujo de extremo a extremo. **La Fase 7 no se cierra hasta entonces**.
 - [ ] **Prueba en vivo con GitLab**: validar lectura/escritura+MR con un token real.
+
+## Fase 8 — ARIA observable ✅ (2026-11-29)
+
+- [x] `/api/health`: liveness barato y público, sin BD ni secretos.
+- [x] `/api/ready`: readiness protegido con BD, IA y estado de integraciones opcionales.
+- [x] `app/lib/observability.ts`: `requestId`, logs JSON y redacción de secretos.
+- [x] `app/lib/readiness.ts`: comprobaciones testeables sin red ni Prisma.
+- [x] Instrumentación de chat y WhatsApp con `requestId`, duración, tool calls y errores.
+- [x] Smoke de CI ampliado con `/api/health`.
+- [x] `eval:retrieval` en CI.
+- [x] Tests: `observability`, `readiness` y rutas; total 559 unitarios en verde.
+- [x] `npm run build` y `npm run build:worker` verdes.
+
+**Aceptación:** una petición fallida deja un log con `requestId`; `/api/health` responde 200 y `/api/ready` 503 si falta BD o IA; el Worker bundle incluye las nuevas rutas.
 
 ---
 

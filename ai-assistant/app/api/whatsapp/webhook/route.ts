@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/app/lib/prisma'
 import { registerBackground } from '@/app/lib/background'
+import { logError, logInfo, logWarn, newRequestId } from '@/app/lib/observability'
 import { DEFAULT_MODEL } from '@/app/lib/aria-core'
 import { generateTextReply } from '@/app/lib/aria-reply'
 import { claimWhatsAppMessage } from '@/app/lib/whatsapp-dedupe'
@@ -58,6 +59,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = newRequestId()
   const raw = await req.text()
 
   // El app secret es obligatorio: la lista blanca NO autentica, porque el campo
@@ -66,16 +68,17 @@ export async function POST(req: NextRequest) {
   const appSecret = process.env.WHATSAPP_APP_SECRET
   if (!appSecret) {
     if (isWhatsAppConfigured()) {
-      console.error(
-        'WhatsApp: falta WHATSAPP_APP_SECRET. El webhook no procesa mensajes sin firma válida.',
-      )
+      logError('whatsapp.config', {
+        requestId,
+        detail: 'Falta WHATSAPP_APP_SECRET. El webhook no procesa mensajes sin firma válida.',
+      })
     }
     return new Response('OK', { status: 200 })
   }
 
   const valid = await verifyMetaSignature(appSecret, raw, req.headers.get('x-hub-signature-256'))
   if (!valid) {
-    console.warn('WhatsApp: firma inválida, petición descartada')
+    logWarn('whatsapp.signature', { requestId })
     return new Response('Invalid signature', { status: 401 })
   }
 
@@ -83,27 +86,29 @@ export async function POST(req: NextRequest) {
   try {
     payload = JSON.parse(raw)
   } catch {
+    logWarn('whatsapp.bad_request', { requestId })
     return new Response('Bad request', { status: 400 })
   }
 
   const messages = parseIncoming(payload)
+  logInfo('whatsapp.webhook', { requestId, messages: messages.length })
   if (messages.length > 0) {
-    await registerBackground(handleMessages(messages))
+    await registerBackground(handleMessages(messages, requestId))
   }
 
   // Meta exige un 200 rápido; el procesamiento va en background.
   return new Response('OK', { status: 200 })
 }
 
-async function handleMessages(messages: IncomingWhatsAppMessage[]): Promise<void> {
+async function handleMessages(messages: IncomingWhatsAppMessage[], requestId: string): Promise<void> {
   if (!isWhatsAppConfigured()) {
-    console.warn('WhatsApp: mensaje recibido pero la integración no está configurada')
+    logWarn('whatsapp.not_configured', { requestId })
     return
   }
 
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) {
-    console.error('WhatsApp: falta GROQ_API_KEY')
+    logError('whatsapp.config', { requestId, missing: 'GROQ_API_KEY' })
     return
   }
 
@@ -113,18 +118,27 @@ async function handleMessages(messages: IncomingWhatsAppMessage[]): Promise<void
     try {
       const digits = msg.from.replace(/[^\d]/g, '')
       if (allowlist && !allowlist.includes(digits)) {
-        console.warn(`WhatsApp: número no autorizado ${digits}`)
+        logWarn('whatsapp.unauthorized', {
+          requestId,
+          messageId: msg.messageId,
+          fromSuffix: digits.slice(-4),
+        })
         continue
       }
 
       // Meta reintenta el mismo mensaje si el webhook tarda: la clave única
       // decide de forma atómica cuál es el primer intento.
       if (!(await claimWhatsAppMessage(msg.messageId))) {
-        console.warn(`WhatsApp: mensaje duplicado ${msg.messageId}`)
+        logWarn('whatsapp.duplicate', { requestId, messageId: msg.messageId })
         continue
       }
 
       await markWhatsAppRead(msg.messageId)
+      logInfo('whatsapp.message.start', {
+        requestId,
+        messageId: msg.messageId,
+        textLength: msg.text.length,
+      })
 
       const conv = await getOrCreateWhatsAppConversation(digits, msg.name)
 
@@ -152,7 +166,7 @@ async function handleMessages(messages: IncomingWhatsAppMessage[]): Promise<void
 
       const text = reply.text || 'No pude generar una respuesta. Inténtalo de nuevo.'
       if (reply.error && !reply.text) {
-        console.error('WhatsApp: error generando respuesta:', reply.error)
+        logError('whatsapp.reply', { requestId, messageId: msg.messageId, error: reply.error })
       }
 
       await prisma.message.create({
@@ -164,9 +178,22 @@ async function handleMessages(messages: IncomingWhatsAppMessage[]): Promise<void
         .catch(() => {})
 
       const sent = await sendWhatsAppText(msg.from, markdownToWhatsApp(text))
-      if (!sent.ok) console.error('WhatsApp: fallo al enviar:', sent.error)
+      if (!sent.ok) {
+        logError('whatsapp.send', { requestId, messageId: msg.messageId, error: sent.error })
+      } else {
+        logInfo('whatsapp.message.done', {
+          requestId,
+          messageId: msg.messageId,
+          conversationId: conv.id,
+          chars: text.length,
+        })
+      }
     } catch (err) {
-      console.error(`WhatsApp: error procesando mensaje de ${msg.from}:`, err)
+      logError('whatsapp.process', {
+        requestId,
+        messageId: msg.messageId,
+        error: err instanceof Error ? err.message : String(err),
+      })
     }
   }
 }

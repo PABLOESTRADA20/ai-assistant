@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Pendientes
 tags: [aria, pendientes, bloqueos]
-updated: 2026-11-24
+updated: 2026-11-29
 ---
 
 # Pendientes
@@ -26,6 +26,7 @@ updated: 2026-11-24
 - [x] Matiz de Fase 2 resuelto: PR recién abierto sin checks → `pending` + `checks_registered:false`; la auto-fusión espera.
 - [x] Fase 4: añadido `tests/integration/changelog.test.ts` para el SQL crudo (se omite sin `TEST_DATABASE_URL`). Siguen pendientes la ruta de embedding con cuota agotada y el solapamiento "nota" con el vault.
 - [x] `next dev` y `next start` ya no buscan el `.wasm` en `.next/server`: el externalizado es solo del build del worker.
+- [x] Fase 8 cerrada: `/api/health`, `/api/ready`, logs con `requestId`, instrumentación de chat/WhatsApp, smoke de CI y `eval:retrieval` en CI.
 - WSL sin distro instalada: `.wslconfig` no se pudo medir.
 - CI de `web_anime` ya roto en `main` antes de las pruebas; no es culpa de ARIA.
 - Sin Docker ni `TEST_DATABASE_URL` en esta PC: el test de integración no se ha ejecutado aquí; la reindexación forzada tampoco (requiere BD + cuota).

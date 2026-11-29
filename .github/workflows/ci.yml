@@ -47,6 +47,9 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+      - name: Eval retrieval
+        run: npm run eval:retrieval
+
       - name: Build
         env:
           DATABASE_URL: postgres://ci:ci@localhost:5432/ci
@@ -107,7 +110,9 @@ jobs:
           echo "OK /cyberpunk-bg?bg=0"
           curl -fsS -H 'Authorization: Bearer ci-placeholder' \
             http://localhost:3000/api/models | grep -q '"models"'
-          echo "OK /api/models"
+           echo "OK /api/models"
+           curl -fsS http://localhost:3000/api/health | grep -q '"ok":true'
+           echo "OK /api/health"
 
   integration:
     name: Integration tests (Postgres)
