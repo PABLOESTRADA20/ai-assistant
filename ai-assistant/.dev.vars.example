@@ -1,19 +1,46 @@
+# Copia este archivo a `.dev.vars` para `npm run preview` / `wrangler dev`.
+# Es la LISTA CANÓNICA de variables de la app: si añades una variable nueva,
+# añádela aquí. README.md solo enlaza a este fichero para evitar duplicados.
+# NUNCA subas `.dev.vars` (está en .gitignore).
+
+# --- Base de datos ---------------------------------------------------------
+# `next dev` usa .env.local. En esta máquina apunta a Neon (pooler) y funciona
+# sin Docker. Para un Postgres propio pon aquí su URL TCP (el adapter pg se
+# registra automáticamente en dev). En el Worker se usa siempre Neon por HTTP.
 DATABASE_URL=
 DATABASE_URL_UNPOOLED=
+# BD aislada para `npm run test:integration`. Si no está definida, esos tests
+# se omiten. El compose de esta repo la crea en localhost:5433/aria_test.
+TEST_DATABASE_URL=postgres://postgres:aria@localhost:5433/aria_test
+
+# --- Proveedores de IA -----------------------------------------------------
 GROQ_API_KEY=
 CLOUDFLARE_API_TOKEN=
 CLOUDFLARE_ACCOUNT_ID=
+# Opcional: sube el límite de búsqueda web keyless (1.000 créditos/mes gratis).
+FIRECRAWL_API_KEY=
+
+# --- Local -----------------------------------------------------------------
 VAULT_PATH=C:\ruta\a\tu\vault-de-obsidian
-# Obligatoria en produccion (el preview de OpenNext es un build de produccion:
-# sin esta clave la app falla cerrada).
+# URL del agente local que abre apps (no es secreto; va en el bundle).
+NEXT_PUBLIC_ARIA_LOCAL_AGENT=http://127.0.0.1:8787
+# Token del agente local (NO de la web). El navegador lo pide una vez y lo
+# guarda en localStorage; nunca va en el bundle.
+ARIA_LOCAL_TOKEN=
+
+# Obligatoria en producción (el preview de OpenNext es un build de producción:
+# sin esta clave la app falla cerrada). También firma sesiones OAuth si no hay
+# ARIA_SESSION_SECRET. ¡No la dejes vacía en deploy/preview!
 ARIA_ACCESS_TOKEN=
-# OAuth de un solo usuario (FASE 7). Para que aparezca un botón hace falta
-# cliente + secreto + identidad permitida; si falta algo, ese proveedor no se ofrece.
-# La sesión se firma con ARIA_SESSION_SECRET (o, si no hay, con ARIA_ACCESS_TOKEN).
+
+# --- OAuth de un solo usuario (FASE 7) -------------------------------------
+# Para que aparezca un botón hace falta cliente + secreto + identidad permitida;
+# si falta algo, ese proveedor no se ofrece. La sesión se firma con
+# ARIA_SESSION_SECRET (o, si no hay, con ARIA_ACCESS_TOKEN).
 ARIA_SESSION_SECRET=
 ARIA_SESSION_TTL_SECONDS=604800
-# URL pública exacta del callback. Si se deja vacía se usa el origen de la petición;
-# en producción conviene fijarla para no depender de la cabecera Host.
+# URL pública exacta del callback. Si se deja vacía se usa el origen de la
+# petición; en producción conviene fijarla para no depender de la cabecera Host.
 ARIA_OAUTH_REDIRECT_BASE=
 GITHUB_OAUTH_CLIENT_ID=
 GITHUB_OAUTH_CLIENT_SECRET=
@@ -21,13 +48,14 @@ GITHUB_OAUTH_ALLOWED_LOGIN=
 GOOGLE_OAUTH_CLIENT_ID=
 GOOGLE_OAUTH_CLIENT_SECRET=
 GOOGLE_OAUTH_ALLOWED_EMAIL=
-# GitHub es lectura por defecto. Para crear ramas (nombre libre) y PRs,
-# configura un token fine-grained de escritura y cambia explícitamente el
-# interruptor.
+
+# --- GitHub / GitLab / Bitbucket -------------------------------------------
+# Lectura por defecto. Para crear ramas (nombre libre) y PRs, configura un token
+# fine-grained de escritura y cambia explícitamente el interruptor.
 GITHUB_TOKEN=
 GITHUB_WRITE_ENABLED=false
 # Auto-fusión (FASE 7): con true, ARIA puede fusionar el PR ella misma, pero
-# SOLO si las pruebas (CI) pasaron. Va aparte de GITHUB_WRITE_ENABLED a propósito.
+# SOLO si las pruebas (CI) pasaron. Va aparte de GITHUB_WRITE_ENABLED.
 GITHUB_AUTO_MERGE=false
 
 # GitLab (FASE 7 Parte B). También funciona por URL o gitlab:grupo/proyecto.
@@ -38,10 +66,18 @@ GITLAB_AUTO_MERGE=false
 # Bitbucket (reconocido pero no implementado todavía)
 BITBUCKET_TOKEN=
 
-# WhatsApp Cloud API (opcional; si lo configuras, APP_SECRET es obligatorio)
+# --- WhatsApp Cloud API ----------------------------------------------------
+# Opcional; si lo configuras, APP_SECRET es obligatorio.
 WHATSAPP_TOKEN=
 WHATSAPP_PHONE_NUMBER_ID=
 WHATSAPP_VERIFY_TOKEN=
 WHATSAPP_APP_SECRET=
 # Lista blanca opcional: solo filtra números, no autentica.
 WHATSAPP_ALLOWED_NUMBERS=
+
+# --- Correo saliente (Resend) ----------------------------------------------
+# Sin RESEND_API_KEY la herramienta send_email devuelve un error claro.
+RESEND_API_KEY=
+EMAIL_FROM=ARIA <onboarding@resend.dev>
+# Lista blanca opcional de destinatarios separada por comas.
+EMAIL_ALLOWED_TO=

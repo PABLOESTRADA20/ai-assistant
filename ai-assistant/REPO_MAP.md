@@ -13,7 +13,7 @@
 ## (raíz)
 - `next.config.js` → nextConfig
 - `tailwind.config.ts` → config
-- `vitest.config.ts` → wasmModuleConvention
+- `vitest.config.mts` → wasmModuleConvention
 
 ## app/
 - `app/error.tsx` → clearAndReload, Error

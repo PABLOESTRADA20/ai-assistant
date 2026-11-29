@@ -1,10 +1,10 @@
 # ARIA — Advanced AI Assistant
 
-Asistente de IA conversacional con Next.js 15, React, TypeScript, Tailwind CSS, PostgreSQL y Prisma.
+Asistente de IA conversacional con Next.js 16.4.6 (webpack), React 18, TypeScript, Tailwind CSS, PostgreSQL y Prisma 7.
 
 ## Stack
 
-- **Frontend**: Next.js 15, React 18, Tailwind CSS 3, TypeScript
+- **Frontend**: Next.js 16.4.6 (`next dev --webpack` / `next build --webpack`), React 18, Tailwind CSS 3, TypeScript
 - **Backend**: Next.js API Routes, Prisma 7.10 ORM
 - **Base de datos**: Neon (PostgreSQL serverless) + pgvector (búsqueda semántica por embeddings)
 - **IA**: Groq (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`) + **DeepSeek R1 32B gratis** vía Cloudflare Workers AI
@@ -18,8 +18,8 @@ Asistente de IA conversacional con Next.js 15, React, TypeScript, Tailwind CSS, 
 
 ### 1. Prerrequisitos
 
-- Node.js 18+
-- PostgreSQL 18 corriendo en `localhost:5432`
+- Node.js 20.9+ (recomendado 24; Next 16 ya no admite 18)
+- Una BD PostgreSQL accesible. En esta máquina `.env.local` ya apunta a Neon (pooler), así que no hace falta nada más. Para trabajar 100 % local puedes usar PostgreSQL 18 en `localhost:5432` o el pgvector de Docker en `5433` (ver [Postgres propio](#postgres-propio-docker-opcional)).
 - Una API key de [Groq](https://console.groq.com)
 
 ### 2. Instalar dependencias
@@ -63,6 +63,8 @@ npm run db:reindex            # indexa las 77 notas del vault + memorias (bge-m3
 npm run dev
 ```
 
+`next dev` ya funciona sin `NODE_OPTIONS` ni `--import`: `instrumentation.ts` registra `@prisma/adapter-pg` solo en Node y `next.config.js` compila el WASM de Prisma con un loader (ver [Cómo se elige el driver adapter](#cómo-se-elige-el-driver-adapter)). Para comprobarlo, `curl http://localhost:3000/api/models`, `/api/conversations` y `/api/quota` deben devolver `200`.
+
 Ojo: el vault físico (`.md`) se queda local; sus embeddings se suben a Neon con `db:reindex`, así la búsqueda semántica del vault funciona también en el Worker desplegado.
 
 Además, `npm run docs:vault` copia `README.md`, `ROADMAP.md` y `REPO_MAP.md` a `ARIA/Repositorio ai-assistant/` dentro del vault y los indexa en `VaultNote` (el Worker no ve el disco, por eso hay que indexarlos): así el cerebro dispone de la documentación del propio proyecto. Si la cuota de embeddings está agotada, quedan sin vector; vuelve a ejecutarlo cuando se reponga para añadírselo.
@@ -99,6 +101,8 @@ Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` está el cuad
 | `npm run preview` | Build OpenNext + preview local en workerd |
 | `npm run deploy` | Build OpenNext + deploy a Cloudflare Workers |
 
+Verificación estándar antes de commit: `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run build` y, si el cambio toca el Worker, `npm run build:worker`.
+
 ## Tests
 
 Vitest con dos capas dentro de `tests/`:
@@ -115,7 +119,7 @@ npm run test:integration # migra la BD de pruebas y ejecuta integración
 npm run test:watch       # watch
 ```
 
-Para los de integración necesitas un Postgres con pgvector; el de esta misma repo es el más fácil (ver [Postgres propio](#postgres-propio-docker)):
+Para los de integración necesitas un Postgres con pgvector; el de esta misma repo es el más fácil (ver [Postgres propio](#postgres-propio-docker-opcional)):
 
 ```bash
 npm run db:up            # pgvector en el puerto 5433; docker/init.sql
@@ -123,13 +127,13 @@ npm run db:up            # pgvector en el puerto 5433; docker/init.sql
 npm run test:integration # aplica las migraciones solas y ejecuta los tests
 ```
 
-`.env.local` ya apunta a `postgres://postgres:aria@localhost:5433/aria_test` (nunca a producción). Sin Docker, la alternativa es una BD aislada en Neon: descomenta la segunda línea de `TEST_DATABASE_URL` en `.env.local`.
+En esta máquina `.env.local` apunta con `DATABASE_URL` a Neon (pooler) y con `TEST_DATABASE_URL` a `postgres://…@localhost:5433/aria_test`. No hay Docker instalado: si lo instalas, `npm run db:up` crea esa BD; si no, define `TEST_DATABASE_URL` apuntando a una BD aislada de Neon. Los tests nunca usan la BD de producción.
 
 En CI (`.github/workflows/ci.yml`), cada PR ejecuta lint + typecheck + unit, y el job de integración levanta un service container `pgvector/pgvector:pg17`: los tests corren siempre, **sin secretos**.
 
-## Postgres propio (Docker)
+## Postgres propio (Docker, opcional)
 
-El desarrollo, los tests y el CI usan un PostgreSQL propio con **pgvector** en vez de Neon:
+El desarrollo en esta máquina usa Neon; el Postgres propio con **pgvector** es la opción local para tests/CI (Docker **no está instalado** aquí, así que `npm run db:up` fallará hasta que lo instales):
 
 ```bash
 npm run db:up      # docker compose up -d → pgvector/pgvector:pg17 en el puerto 5433
@@ -148,10 +152,11 @@ Prisma necesita dos caminos distintos según dónde corra el código (ver `app/l
 
 | Entorno | Adapter | Motivo |
 |---------|---------|--------|
-| Workers (producción) | `@prisma/adapter-neon` (HTTP) | workerd no tiene `node:net`: `pg` rompería el bundle |
+| Workers (producción / `preview`) | `@prisma/adapter-neon` (HTTP) | workerd no tiene `node:net`: `pg` rompería el bundle |
+| Node (`next dev`) | `@prisma/adapter-pg` (TCP) | lo registra `instrumentation.ts` en runtime; compila el WASM de Prisma con el loader de `scripts/next-wasm.cjs` |
 | Node (tests y scripts) | `@prisma/adapter-pg` (TCP) | lo registra `scripts/register-pg-adapter.mjs` (`--import` en los scripts, import en `tests/setup.ts`); habla TCP con el Postgres propio y también con el TCP de Neon |
 
-`app/lib/prisma.ts` lee la fábrica del adapter de `globalThis`: si existe (Node) usa `pg`; si no (Workers), usa Neon. `@prisma/adapter-pg` solo se importa desde archivos Node-only, así que **nunca entra en el bundle del Worker**.
+`app/lib/prisma.ts` lee la fábrica del adapter de `globalThis`: si existe (Node) usa `pg`; si no (Workers), usa Neon. `instrumentation.ts` se elimina en el build de producción, así que `@prisma/adapter-pg` **no entra en el bundle del Worker**. El WASM, en cambio, se externaliza solo en `build:worker` (lo parchea `scripts/patch-opennext-wasm.mjs`); en Node se compila con `WebAssembly.Module` para evitar el error *"The loaded wasm module was unexpectedly undefined"*.
 
 Para forzar el adapter HTTP de Neon en Node (p. ej. correr los tests contra la BD de pruebas de Neon cuya URL está comentada en `.env.local`):
 
@@ -163,34 +168,14 @@ La producción sigue apuntando a Neon: moverla al Postgres propio exige un puent
 
 ## Variables de entorno
 
-| Variable | Descripción | Requerida |
-|----------|-------------|-----------|
-| `GROQ_API_KEY` | API key de Groq | ✅ |
-| `DATABASE_URL` | URL pooled de Neon (app) | ✅ |
-| `DATABASE_URL_UNPOOLED` | URL directa de Neon (CLI de Prisma) | ✅ |
-| `TEST_DATABASE_URL` | BD de pruebas aislada para `npm run test:integration` (por defecto, `postgres://…@localhost:5433/aria_test`; sin ella, esos tests se omiten) | tests |
-| `CLOUDFLARE_API_TOKEN` | Token con permiso Workers AI (embeddings) | ✅ |
-| `CLOUDFLARE_ACCOUNT_ID` | Account ID de Cloudflare | ✅ |
-| `VAULT_PATH` | Ruta al vault Obsidian (solo local) | local |
-| `ARIA_ACCESS_TOKEN` | Clave de acceso a la app. Si está definida, toda la API exige `Authorization: Bearer <clave>` y el cliente muestra un login. **En producción es obligatoria**: sin ella la app falla cerrada (deniega todo) y el deploy aborta. También sirve como secreto de las sesiones OAuth si no hay `ARIA_SESSION_SECRET` | ✅ en producción |
-| `ARIA_SESSION_SECRET` | Secreto con el que se firman las sesiones de GitHub/Google (HMAC-SHA256). Si falta, se usa `ARIA_ACCESS_TOKEN` | para OAuth |
-| `ARIA_SESSION_TTL_SECONDS` | Duración de la sesión OAuth (7 días por defecto, máximo 30) | no |
-| `ARIA_OAUTH_REDIRECT_BASE` | Origen público para el callback (`https://…` sin barra final). Sin él se usa el origen de la petición; fíjalo en producción | para OAuth |
-| `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` / `GITHUB_OAUTH_ALLOWED_LOGIN` | OAuth de GitHub solo para ese login (un único usuario). Sin los tres, el botón no aparece | para OAuth |
-| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` / `GOOGLE_OAUTH_ALLOWED_EMAIL` | OAuth de Google solo para ese email (un único usuario). Sin los tres, el botón no aparece | para OAuth |
-| `NEXT_PUBLIC_ARIA_LOCAL_AGENT` | URL del agente local que abre apps (por defecto `http://127.0.0.1:8787`). No es un secreto: puede ir en el bundle | no |
-| `ARIA_LOCAL_TOKEN` | Token del **agente local** (no de la web). Si no se define, el agente lo genera y lo imprime. El navegador lo pide una vez y lo guarda en `localStorage`; nunca va en el bundle | agente |
-| `WHATSAPP_TOKEN` | Token permanente de la app de Meta (WhatsApp Cloud API) | para WhatsApp |
-| `WHATSAPP_PHONE_NUMBER_ID` | ID del número de WhatsApp Business | para WhatsApp |
-| `WHATSAPP_VERIFY_TOKEN` | Cadena inventada por ti para verificar el webhook | para WhatsApp |
-| `WHATSAPP_APP_SECRET` | App secret de Meta, para validar la firma del webhook. **Obligatorio si usas WhatsApp**: sin él no se procesa ningún POST | sí, para WhatsApp |
-| `WHATSAPP_ALLOWED_NUMBERS` | Lista blanca de teléfonos separada por comas | no |
-| `RESEND_API_KEY` | API key de Resend para enviar correo | para correo |
-| `EMAIL_FROM` | Remitente (`ARIA <onboarding@resend.dev>` por defecto) | no |
-| `EMAIL_ALLOWED_TO` | Lista blanca de destinatarios separada por comas | no |
-| `GITHUB_TOKEN` | Token fine-grained de GitHub. Para lectura: `Metadata/Contents/Issues: read`; para crear PRs: también `Contents: write` y `Pull requests: write`. En CI se guarda como `ARIA_GITHUB_TOKEN` | para GitHub privado/PRs |
-| `GITHUB_WRITE_ENABLED` | Interruptor de seguridad. Solo `true` habilita ramas y PRs (el nombre de rama es libre desde la FASE 7, salvo la rama principal); por defecto la integración es de solo lectura | no |
-| `GITHUB_AUTO_MERGE` | Interruptor **aparte** (FASE 7). Solo `true` permite que ARIA **fusione** un PR, y únicamente si las pruebas (CI) pasaron. Sin él, el PR queda abierto para que lo fusiones tú | no |
+La lista canónica está en [`.dev.vars.example`](./.dev.vars.example): cópiala a `.dev.vars` para `npm run preview` / `wrangler dev`, y a `.env.local` / `.env` para `next dev` y el CLI de Prisma. No hay una segunda tabla aquí para que no se desincronicen los nombres.
+
+Puntos críticos:
+
+- `DATABASE_URL`: app (en local, Neon o tu Postgres TCP); `DATABASE_URL_UNPOOLED`: CLI de Prisma; `TEST_DATABASE_URL`: BD aislada de tests.
+- `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`: IA (Groq y Workers AI).
+- `ARIA_ACCESS_TOKEN`: obligatoria en producción y en `preview`; en `next dev` puede dejarse vacía.
+- OAuth (GitHub/Google/GitLab), WhatsApp, correo, Firecrawl y agente local: todos opcionales y documentados en el propio `.dev.vars.example`.
 
 > **Búsqueda web sin API key**: `web_search` usa **Firecrawl keyless** (SERP real
 > y noticias) más APIs gratuitas y sin clave (Wikipedia, Stack Exchange, Hacker
@@ -365,7 +350,7 @@ La BD vive en Neon (serverless); la app se despliega como Worker con `@opennextj
 
 El pipeline: `prisma migrate deploy` (Neon) → `npm run build:worker` → `wrangler deploy` → `wrangler secret put` de los secrets configurados.
 
-`build:worker` ya no necesita `--dangerouslyUseUnsupportedNextVersion`: OpenNext 1.20.17 admite Next 16.4.6. Next 16 usa webpack de forma explícita (`next build --webpack` / `next dev --webpack`) porque `next.config.js` externaliza el WASM de Prisma; `npm run lint` invoca directamente la CLI de ESLint 9 con `eslint.config.mjs`. React sigue en 18 (Next 16 lo admite con aviso de deprecación para Next 17).
+`build:worker` ya no necesita `--dangerouslyUseUnsupportedNextVersion`: OpenNext 1.20.17 admite Next 16.4.6. Next 16 usa webpack de forma explícita (`next build --webpack` / `next dev --webpack`): `next.config.js` externaliza el WASM **solo** en `build:worker` y usa un loader en Node; `npm run lint` invoca directamente la CLI de ESLint 9 con `eslint.config.mjs`. React sigue en 18 (Next 16 lo admite con aviso de deprecación para Next 17).
 
 Pruebas locales del mismo entorno: `npm run preview` (Worker en workerd).
 
@@ -415,7 +400,8 @@ ai-assistant/
 ├── prisma/
 │   ├── schema.prisma               # Schema de datos
 │   └── migrations/                 # Migraciones SQL
-├── scripts/                        # reindex.ts, smoke-memory.ts
+├── instrumentation.ts              # adapter pg solo en next dev (Node)
+├── scripts/                        # reindex.ts, smoke-memory.ts, next-wasm.cjs
 ├── wrangler.jsonc                  # Config del Worker
 ├── open-next.config.ts             # Config de OpenNext
 ├── .env.local                      # Variables de la app
