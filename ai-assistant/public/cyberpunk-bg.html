@@ -178,6 +178,39 @@
   var parts = new THREE.Points(pG, new THREE.PointsMaterial({color:0xff2255, size:0.04, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false}));
   scene.add(parts);
 
+  // API pública para el WebView de la app móvil (SceneHandle.run). Sin esto
+  // los botones reset/holo/light/grid inyectan JS y encuentran `ariaScene`
+  // undefined, así que parecen no hacer nada.
+  var defaults = { holo: true, light: true, grid: true };
+  var state = { holo: true, light: true, grid: true };
+  var lightLevels = [
+    { light: ambient, on: 0.7, off: 0.12 },
+    { light: hemi, on: 0.4, off: 0.08 },
+    { light: key, on: 2.0, off: 0.35 },
+    { light: rim, on: 3.2, off: 0.45 },
+  ];
+  function applyState(){
+    grid.visible = state.grid;
+    cage.visible = state.holo;
+    ring1.visible = state.holo;
+    ring2.visible = state.holo;
+    parts.visible = state.holo;
+    lightLevels.forEach(function(x){ x.light.intensity = state.light ? x.on : x.off; });
+    renderer.toneMappingExposure = state.light ? 1.0 : 0.65;
+  }
+  window.ariaScene = {
+    reset: function(){
+      state.holo = defaults.holo;
+      state.light = defaults.light;
+      state.grid = defaults.grid;
+      applyState();
+    },
+    holo: function(){ state.holo = !state.holo; applyState(); },
+    light: function(){ state.light = !state.light; applyState(); },
+    grid: function(){ state.grid = !state.grid; applyState(); },
+  };
+  applyState();
+
   // loop
   var clock = new THREE.Clock();
   var t = 0;
