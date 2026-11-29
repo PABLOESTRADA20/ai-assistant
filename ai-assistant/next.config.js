@@ -46,6 +46,15 @@ const nextConfig = {
       },
     ]
   },
+  // El cliente móvil pide /cyberpunk-bg?bg=0, pero el HTML vive en public/
+  // como cyberpunk-bg.html. Next solo sirve ese fichero en /cyberpunk-bg.html,
+  // así que sin esto el WebView recibe un 404. La rewrite aplica igual en
+  // next dev y en el Worker de OpenNext, y conserva la query (?bg=0).
+  async rewrites() {
+    return [
+      { source: '/cyberpunk-bg', destination: '/cyberpunk-bg.html' },
+    ]
+  },
   webpack: (config) => {
     config.experiments = { ...config.experiments, asyncWebAssembly: true }
 
