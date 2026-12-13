@@ -2,7 +2,7 @@
 title: Fase 7 — Borrar, ramas libres y auto-fusión
 tags: [aria, fase7, github, gitlab, oauth]
 estado: en curso
-fecha: 2026-10-16 a 2026-11-24
+fecha: 2026-10-16 a 2026-12-13
 ---
 
 # Fase 7 — Escritura avanzada 🟦 En curso
@@ -43,7 +43,17 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - `/api/auth/oauth/callback` exige que el `state` de la URL coincida con la cookie, canjea el `code` por un token, lee el perfil (en GitHub completa el email principal verificado) y **solo** entra si la identidad está en la lista blanca de un usuario.
 - La sesión se firma con HMAC-SHA256 (`ARIA_SESSION_SECRET`, o `ARIA_ACCESS_TOKEN` si no hay) y se entrega por `localStorage`, nunca en la URL. Viaja en `Authorization: Bearer`, así que el SSE del chat queda intacto. La cookie `aria_token` sigue sin autorizar.
 - Tests: `tests/unit/oauth.test.ts` (helpers, canje y sesiones), `oauth-routes.test.ts` (rutas con `fetch` inyectado), `auth-client.test.ts` y `auth.test.ts`. Sin red ni BD real.
-- **Pendiente:** OAuth **real** (apps de GitHub/Google + secretos + redirect URI) y prueba en vivo de GitLab con token real.
+
+### Diagnóstico y arreglo del login en producción (2026-12-13)
+
+- `redirectUriFor()` ya no agrega `?provider=`: devuelve `https://TU_DOMINIO/api/auth/oauth/callback`. El proveedor se deriva de `state` (`github.<uuid>`) tanto en el authorize como en el canje.
+- Verificación en vivo: `/api/auth/oauth/start?provider=github` ya entrega la callback sin query y `/api/health` responde 200.
+- El canje con un código falso seguía devolviendo `redirect_uri_mismatch`. Probando la misma petición contra el endpoint de GitHub se comprobó que la OAuth App tiene registrada `http://localhost:3000/api/auth/oauth/callback`: con esa URL GitHub responde `bad_verification_code` (la URL coincide; el código es falso), con la pública responde `redirect_uri_mismatch`.
+- **Causa raíz:** la callback de la OAuth App quedó en localhost, no el `?provider=`. El arreglo del código deja la URL canónica, pero el login real no funciona hasta cambiar en GitHub → **Settings → Developer settings → OAuth Apps → Authorization callback URL** a `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback`.
+- Una OAuth App clásica admite una sola callback: al pasar a producción, el login local con `http://localhost:3000` deja de coincidir. Para ambos entornos hace falta un túnel o una GitHub App con varias callbacks.
+- Tests actualizados: `oauth.test.ts` y `oauth-routes.test.ts` ya esperan la URL sin query (40 tests de OAuth en verde).
+
+- **Pendiente:** cambiar la callback de la OAuth App a la URL pública y probar el login real; después, Google OAuth y GitLab con token real.
 - **Pendiente:** prueba en vivo de `github_delete_file` y `github_merge_pull_request` con CI verde. `GITHUB_AUTO_MERGE` debe quedar en `false` salvo durante esa prueba.
 
 ## Guardarraíles que no se relajan

@@ -114,7 +114,7 @@
 
 ## app/lib/
 - `app/lib/api.ts` → readJson, jsonError, withAuth, RouteContext
-- `app/lib/aria-core.ts` → AriaContext, buildAriaContext, MEMORY_MAX_LINES, trimMemoryLine, composeMemoryBlock, rememberTurn, MIN_COMPACT_MESSAGES, CompactionPlan, planCompaction, compactConversation, buildContextMessages, MemoryLine, GROQ_API, SYSTEM_PROMPT, GroqModelConfig, MODEL_CONFIG, LOOKS_LIKE_ORDER, WANTS_CURRENT, wantsWebSearch, TOOL_GROUPS, RX_CODE_REVIEW, RX_CODE_SEARCH, RX_GITHUB_WRITE, RX_MATH, RX_WRITE_VERB, RX_NOTE_MENTION, selectTools, generateSummary
+- `app/lib/aria-core.ts` → AriaContext, buildAriaContext, MEMORY_MAX_LINES, trimMemoryLine, composeMemoryBlock, rememberTurn, MIN_COMPACT_MESSAGES, CompactionPlan, planCompaction, compactConversation, buildContextMessages, MemoryLine, GROQ_API, SYSTEM_PROMPT, GroqModelConfig, MODEL_CONFIG, LOOKS_LIKE_ORDER, WANTS_CURRENT, wantsWebSearch, TOOL_GROUPS, RX_CODE_REVIEW, RX_CODE_SEARCH, RX_GITHUB_WRITE, RX_MATH, RX_WRITE_VERB, RX_NOTE_MENTION, RX_MEMORY_SAVE, RX_MEMORY_FORGET, selectTools, generateSummary
 - `app/lib/aria-reply.ts` → TextReplyOptions, drainToText, generateTextReply
 - `app/lib/auth-client.ts` → apiFetch, TOKEN_KEY, getToken, setToken, authHeaders, fetchWithTimeout, fetchAuthRequired, verifyToken
 - `app/lib/auth.ts` → getAccessToken, isAuthorized, extractToken, safeEqual, requireAuth
@@ -140,7 +140,7 @@
 - `app/lib/llm-embed.ts` → embeddingCacheGet, hashEmbedText, MODEL, embed, localEmbed, viaRest, viaBinding, embeddingCacheSet
 - `app/lib/local-agent.ts` → headers, checkLocalAgent, openAppLocally, LocalAgentResult, agentToken, saveLocalToken
 - `app/lib/memory-extract.ts` → sanitizeJson, SYSTEM_PROMPT, GROQ_API, heuristicExtract, extractMemories, sanitizeExtracted
-- `app/lib/memory.ts` → MemoryUpdate, setContext, createMemory, findMemoryById, getMemoryById, toStored, StoredMemory, maybeConsolidate, searchMemories, reinforceMemories, MEMORY_TYPES, ConsolidateOptions, consolidateMemories, recordEpisode, getMemoryStats, updateWorkingMemory, getContext, MemoryFilters, searchSemanticMemories, updateMemory
+- `app/lib/memory.ts` → MemoryUpdate, setContext, createMemory, findMemoryById, getMemoryById, toStored, StoredMemory, maybeConsolidate, searchMemories, reinforceMemories, MEMORY_TYPES, MEMORY_CATEGORIES, ConsolidateOptions, consolidateMemories, recordEpisode, getMemoryStats, updateWorkingMemory, getContext, MemoryFilters, searchSemanticMemories, updateMemory
 - `app/lib/notes.ts` → deleteNote, NoteRecord, parseTags, toRecord, tagsJson, listNotes, getNote, findNote, saveNote, updateNote
 - `app/lib/num.ts` → clamp01, round01, round3
 - `app/lib/persist-messages.ts` → persistMessages, hydrateMessages, MessageInput
@@ -154,7 +154,7 @@
 - `app/lib/sse.ts` → readSseLines, openAiDelta
 - `app/lib/store.ts` → deleteConversation, getConversations, createConversation, updateConversation
 - `app/lib/tokens.ts` → estimateToolDefinitionsTokens, CHARS_PER_TOKEN, DEFAULT_CONTEXT_BUDGET, GROQ_FREE_TPM, estimateTokens, estimateMessagesTokens, trimMessagesToBudget, OutputBudgetOptions, fitOutputTokens
-- `app/lib/tools.ts` → sendEmailTool, TOOL_DEFINITIONS, groqFetch, revertChangeTool, getWeather, searchCodeTool, semanticSearchVault, recallMemory, MATH_CONSTANTS, MATH_FUNCTIONS, MathParser, calculate, getTime, webSearch, searchVault, readNote, saveNote, TOOL_INPUT_BUDGET, callGroqWithTools, listCloudNotes, readCloudNote, memorySnapshot, updateMemoryTool, updateCloudNoteTool, githubCreatePullRequest, githubListIssues, githubReadFile, executeToolCall, githubListFiles, githubRepoOverview, openApp, saveCloudNote, NOTE_READ_MAX, githubMergePullRequest, githubDeleteFile, githubGetCheckRuns, githubApplyPatch, GROQ_API, bodyModel
+- `app/lib/tools.ts` → sendEmailTool, TOOL_DEFINITIONS, groqFetch, revertChangeTool, getWeather, searchCodeTool, semanticSearchVault, recallMemory, MATH_CONSTANTS, MATH_FUNCTIONS, MathParser, calculate, getTime, webSearch, searchVault, readNote, saveNote, TOOL_INPUT_BUDGET, callGroqWithTools, listCloudNotes, readCloudNote, memorySnapshot, saveMemoryTool, forgetMemoryTool, updateMemoryTool, updateCloudNoteTool, githubCreatePullRequest, githubListIssues, githubReadFile, executeToolCall, githubListFiles, githubRepoOverview, openApp, saveCloudNote, NOTE_READ_MAX, githubMergePullRequest, githubDeleteFile, githubGetCheckRuns, githubApplyPatch, GROQ_API, bodyModel
 - `app/lib/truncate.ts` → normalizeOffset, TextWindow, sliceWindow, stubToolResult
 - `app/lib/vault-docs.ts` → DocSource, PROJECT_DOCS, firstHeading, vaultRelPath, renderDoc
 - `app/lib/vault-index.ts` → INDEX_FILE, isIndexFresh, buildIndex, semanticSearch, getVaultIndex, searchVaultIndex

@@ -2,7 +2,7 @@
 title: ARIA — Inicio
 aliases: [MOC, Índice ARIA]
 tags: [aria, indice, moc]
-updated: 2026-11-24
+updated: 2026-12-13
 ---
 
 # ARIA — Inicio

@@ -19,7 +19,7 @@ updated: 2026-11-23
 | 2026-10-14 | Recortar el prompt al añadir herramientas | Tope estricto de 900 tokens |
 | 2026-10-15 | `ChangeLog` con SQL crudo | Regenerar Prisma tocaría 43 ficheros |
 | 2026-10-15 | Escritura en grupos aparte | Leer no debe ofrecer herramientas que escriben |
-| 2026-10-15 | No añadir texto al prompt (897/900) | La guía vive en descripciones de tools |
+| 2026-10-15 | No añadir texto al prompt en Fase 4 (897/900) | La guía vive en descripciones de tools; la extensión de memoria añadió una sección breve y el test sigue en ≤900 |
 | 2026-10-15 | Auditar aunque falle el embedding | La fila ya cambió: mejor con `warning` |
 | 2026-10-15 | `recall_memory` devuelve el `id` | Sin id, `update_memory` era inusable |
 | 2026-10-15 | "nota(s)" + verbo basta para ofrecer notas | La prueba en vivo mostró que era inalcanzable |
@@ -39,6 +39,11 @@ updated: 2026-11-23
 | 2026-11-23 | Auth solo `Bearer` | La cookie `aria_token` ya no autoriza |
 | 2026-11-23 | `TOOL_ROUND_MAX_TOKENS = 1024` y `max_tokens = TPM − 256` | Evita 429 del free tier de Groq |
 | 2026-11-23 | Respetar el SSE del chat en el refactor | Cambio puramente estructural |
+| 2026-12-13 | `save_memory` y `forget_memory` explícitos | El usuario pidió guardar/olvidar sin depender solo de la extracción automática |
+| 2026-12-13 | Olvidar archiva (`isCompressed`), no borra | Es reversible con `revert_change` y no pierde datos |
+| 2026-12-13 | Guardar sin embedding si Workers AI falla | Perder la memoria es peor que guardarla sin vector y reindexar después |
+| 2026-12-13 | Callback OAuth canónica sin query | El proveedor ya viaja en `state`; se registra una sola URL pública |
+| 2026-12-13 | El login de producción exige callback pública | La OAuth App tenía `localhost`; GitHub devolvía `redirect_uri_mismatch` |
 
 ## Enlaces
 

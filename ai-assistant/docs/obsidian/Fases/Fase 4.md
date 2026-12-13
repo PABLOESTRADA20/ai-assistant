@@ -2,7 +2,7 @@
 title: Fase 4 — Modificar memorias y notas
 tags: [aria, fase4, datos, auditoria]
 estado: hecha
-fecha: 2026-10-15
+fecha: 2026-10-15 (extensión de memoria explícita: 2026-12-13)
 ---
 
 # Fase 4 — Modificar memorias y notas ✅
@@ -17,6 +17,17 @@ fecha: 2026-10-15
 - Límites: **12 cambios/min por registro** (`MAX_CHANGES_PER_MINUTE`) y **un único id por llamada**. El borrado no se expone como herramienta.
 - `revert_change`: reaplica `before` y marca `revertedAt`; se puede pedir por `changeId` o por `entity` + `entityId`. La segunda reversión del mismo cambio se rechaza.
 - Tests: 17 en `tests/unit/data-change.test.ts` + casos en `select-tools.test.ts`; total 291 unitarios verdes en su cierre. Añadido el 2026-11-24: `tests/integration/changelog.test.ts` para el SQL crudo (jsonb, reversión única, ventana de tiempo y `NULL`); se omite sin `TEST_DATABASE_URL`.
+
+## Extensión 2026-12-13 — memoria explícita
+
+- `save_memory`: guarda un hecho durable con tipo, categoría, importancia y etiquetas; valida todo contra `MEMORY_TYPES` y `MEMORY_CATEGORIES` y devuelve el id.
+- `forget_memory`: archiva (`isCompressed=true`) en vez de borrar. Queda auditado en `ChangeLog` y `revert_change` restaura el estado anterior.
+- `memorySave` y `memoryForget` son grupos separados: pedir "recordá que..." no ofrece `update_memory`, y pedir "olvidá..." no ofrece `save_memory`.
+- Intención: `RX_MEMORY_SAVE` y `RX_MEMORY_FORGET` cubren voseo (`recordá`, `guardá`, `olvidá`) y evitan falsos positivos como "me olvidé la contraseña".
+- `createMemory` guarda aunque falle el embedding: `embedding=NULL`, `embeddingPending=true` y aviso en la API/Inspector; la búsqueda semántica la ignora hasta `db:reindex`.
+- `rememberTurn` usa la heurística local si no hay clave o cuota de Groq; el chat web y el correo ya no dependen de esa cuota para actualizar la memoria de trabajo.
+- El prompt de extracción acepta órdenes explícitas ("recordá que..."), pero guarda el hecho, no la orden; la heurística quita el imperativo inicial.
+- Tests nuevos/actualizados: `memory-create.test.ts` (fail-soft y dedupe), `data-change.test.ts` (save/forget/revertir archivado), `select-tools.test.ts` y `memory-extract.test.ts`.
 
 ## Aceptación en vivo (2026-10-15)
 
@@ -33,13 +44,13 @@ fecha: 2026-10-15
 
 - SQL crudo en vez de regenerar el cliente Prisma: regenerarlo tocaría 43 ficheros versionados y arriesga el build de workerd.
 - Escritura en grupos aparte (`memoryWrite`, `cloudNotesWrite`): leer no debe ofrecer una herramienta que modifica datos.
-- No se añadió texto al `SYSTEM_PROMPT` (897/900 tokens): la guía vive en las descripciones de las herramientas.
+- No se añadió texto al `SYSTEM_PROMPT` en el cierre original (897/900 tokens): la guía vive en las descripciones de las herramientas. La extensión 2026-12-13 añadió una sección breve de memoria y el test sigue exigiendo ≤900 tokens.
 - Se auditó el cambio aunque fallara el embedding: si `embed` lanza por cuota, la fila ya cambió y mejor registrar un `warning`.
 - Se arrancó en paralelo a la Fase 3 (excepción autorizada): el índice es I/O y reanudable.
 
 ## Pendientes de esta fase
 
-Ver [[Pendientes]]: ruta de embedding con cuota agotada sin probar en vivo y solapamiento "nota" con el vault de Obsidian. El test de integración del SQL crudo ya existe (2026-11-24), pero no se ha corrido en esta PC por falta de Docker/`TEST_DATABASE_URL`.
+Ver [[Pendientes]]: la ruta de embedding con cuota agotada está implementada y cubierta con unit tests, pero no se probó en vivo con la cuota agotada; sigue el solapamiento "nota" con el vault de Obsidian. El test de integración del SQL crudo ya existe (2026-11-24), pero no se ha corrido en esta PC por falta de Docker/`TEST_DATABASE_URL`.
 
 ## Enlaces
 

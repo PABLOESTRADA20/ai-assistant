@@ -7,14 +7,14 @@ updated: 2026-12-13
 # Pendientes
 
 > [!warning] Fase 7 no se cierra
-> Falta probarla con tokens y OAuth reales.
+> El código OAuth está desplegado, pero la OAuth App de GitHub aún tiene la callback en `http://localhost:3000`; hay que cambiarla por la pública y probar el login real.
 
 ## Bloqueos externos
 
-1. **OAuth real** de GitHub/Google: el código y los botones ya están; faltan las apps, los secretos (`*_OAUTH_CLIENT_ID`, `*_OAUTH_CLIENT_SECRET`, `*_OAUTH_ALLOWED_*`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`) y probar el flujo de extremo a extremo.
+1. **OAuth de GitHub**: en GitHub → Settings → Developer settings → OAuth Apps, cambiar la *Authorization callback URL* a `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` (sin query) y probar el login real. Verificar que `GITHUB_OAUTH_ALLOWED_LOGIN` sea el usuario de GitHub (no el email). Google OAuth sigue sin credenciales.
 2. Token de **GitLab** y prueba en vivo de lectura/escritura, MR, pipelines y auto-fusión.
 3. Prueba real en GitHub de `github_delete_file` y `github_merge_pull_request` con CI verde (`GITHUB_AUTO_MERGE=false` salvo durante la prueba).
-4. Credenciales y entorno: hoy no hay `GITHUB_TOKEN`, `GITLAB_TOKEN`, credenciales OAuth ni `kaggle.json`.
+4. Credenciales y entorno: faltan `GITHUB_TOKEN`, `GITLAB_TOKEN` y `kaggle.json`; las credenciales de GitHub OAuth (`GITHUB_OAUTH_CLIENT_ID`/`SECRET`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`) ya están cargadas.
 
 ## Deuda técnica
 
@@ -23,7 +23,8 @@ updated: 2026-12-13
 - [x] OpenNext 1.20.17 admite Next 16.4.6 (`>=16.4.5`); se quitó `--dangerouslyUseUnsupportedNextVersion` y el parche de WASM sigue aplicando. `next dev/build` fuerzan webpack por el externalizado del WASM de Prisma.
 - [x] `ROADMAP.md` actualizado al recuento real: 215/215 ficheros y 1.344 trozos. Existe `npm run db:index-code -- --force` para repetir la indexación tras cambiar el chunker.
 - [x] Matiz de Fase 2 resuelto: PR recién abierto sin checks → `pending` + `checks_registered:false`; la auto-fusión espera.
-- [x] Fase 4: añadido `tests/integration/changelog.test.ts` para el SQL crudo (se omite sin `TEST_DATABASE_URL`). Siguen pendientes la ruta de embedding con cuota agotada y el solapamiento "nota" con el vault.
+- [x] Fase 4: añadido `tests/integration/changelog.test.ts` para el SQL crudo (se omite sin `TEST_DATABASE_URL`). 2026-12-13: `save_memory`/`forget_memory`, olvido reversible y guardado sin embedding; falta la prueba en vivo con cuota de Workers AI agotada y sigue el solapamiento "nota" con el vault.
+- [x] WhatsApp/Meta eliminado por completo el 2026-12-13 (webhook, envío, parseo, dedupe, resumen diario, cron y worker propio). En producción `/api/whatsapp/webhook` y `/api/cron/daily-summary` responden 404.
 - [x] `next dev` y `next start` ya no buscan el `.wasm` en `.next/server`: el externalizado es solo del build del worker.
 - [x] Fase 8 cerrada: `/api/health`, `/api/ready`, logs con `requestId`, instrumentación de chat, smoke de CI y `eval:retrieval` en CI.
 - WSL sin distro instalada: `.wslconfig` no se pudo medir.

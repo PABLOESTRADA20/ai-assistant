@@ -79,6 +79,14 @@ updated: 2026-11-24
 - 20 trazas LLM nuevas sobre commits reales con la clave local; total 30 → 21 aprobadas / 9 rechazadas (tests 7/16, resúmenes 14/14).
 - PR #29 (`41042bb`) reforzó el prompt anti-invención y añadió la auditoría del dataset; PR #30 (`2bc43c6`) corrigió el falso positivo de rutas ya anonimizadas. Ambos con CI 3/3 y 538 tests en verde. Dataset final: 16 ejemplos, `12 train / 4 valid`, auditoría limpia.
 
+## 2026-12-13 — limpieza de WhatsApp, memoria explícita y login de GitHub
+
+- WhatsApp/Meta eliminado por completo (webhook, envío, parseo, dedupe, resumen diario, cron y worker propio). Producción verifica `/api/whatsapp/webhook` y `/api/cron/daily-summary` → 404; `/api/health` → 200.
+- Memoria: `save_memory` y `forget_memory` (archiva, reversible), detección de intención con voseo, extracción de órdenes explícitas y guardado tolerante a fallos de embedding. La heurística local cubre turnos sin cuota de Groq.
+- OAuth: `redirectUriFor()` ya no agrega `?provider=`; el proveedor sale de `state`. El login seguía fallando porque la OAuth App tiene registrada `http://localhost:3000/api/auth/oauth/callback`; el canje con la URL pública devuelve `redirect_uri_mismatch` y con la de localhost `bad_verification_code`.
+- Deploy de la versión `0306d5af`. Tests: 53 archivos / 548 unitarios; `build` y `build:worker` en verde.
+- Pendiente único de OAuth: cambiar la callback de la OAuth App a `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` y probar el login real.
+
 ## Regla para futuras sesiones
 
 Al cerrar una sesión, añadir aquí una entrada corta y actualizar [[Estado actual]] + la nota de fase correspondiente.
