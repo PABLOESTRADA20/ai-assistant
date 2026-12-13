@@ -168,9 +168,12 @@ export default function MemoryInspector({ open, onClose }: Props) {
         }),
       })
       if (!res.ok) throw new Error('No se pudo guardar')
+      const data = await res.json().catch(() => ({}))
       setNewContent('')
       setAdding(false)
-      setNotice('Memoria añadida')
+      setNotice(
+        typeof data.warning === 'string' ? data.warning : 'Memoria añadida',
+      )
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al añadir')

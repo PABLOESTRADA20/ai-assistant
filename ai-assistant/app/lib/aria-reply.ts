@@ -97,12 +97,15 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
     conversationId,
   )
 
-  // Memoria del turno y refuerzo, igual que en el chat web. Solo si el modelo
-  // auxiliar de Groq (gpt-oss-20b) tiene cuota: en reserva recibiría 429s.
+  // Memoria del turno y refuerzo, igual que en el chat web. Sin cuota de Groq
+  // se pasa clave vacía: `rememberTurn` usa la heurística local en vez de
+  // gastar un 429, y la memoria de trabajo sigue funcionando.
   const { registerBackground } = await import('@/app/lib/background')
   const groqQuotaLeft = Boolean(apiKey) && !(await modelQuotaUntil(CHEAP_MODEL))
-  if (groqQuotaLeft && lastUserMsg?.content) {
-    await registerBackground(rememberTurn(apiKey, lastUserMsg.content, conversationId))
+  if (lastUserMsg?.content) {
+    await registerBackground(
+      rememberTurn(groqQuotaLeft ? apiKey : '', lastUserMsg.content, conversationId),
+    )
   }
   if (injectedMemoryIds.length > 0) {
     const { reinforceMemories } = await import('@/app/lib/memory')

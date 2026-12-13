@@ -41,7 +41,19 @@ export const POST = withAuth(async (req: Request) => {
       tags: Array.isArray(tags) ? tags : [],
       source: typeof source === 'string' ? source : 'manual',
     })
-    return NextResponse.json({ memory }, { status: 201 })
+    return NextResponse.json(
+      {
+        memory,
+        ...(memory.embeddingPending
+          ? {
+              warning:
+                'La memoria se guardó sin embedding (cuota de Workers AI). ' +
+                'No aparecerá en la búsqueda semántica hasta reindexar.',
+            }
+          : {}),
+      },
+      { status: 201 },
+    )
   } catch (err) {
     return jsonError(err)
   }

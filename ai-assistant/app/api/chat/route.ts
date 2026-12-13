@@ -315,8 +315,12 @@ export const POST = withAuth(async (req: NextRequest) => {
     // Extracción de memoria del turno en segundo plano (no bloquea la respuesta).
     // `registerBackground` lo registra con ctx.waitUntil() para que workerd no lo
     // cancele al terminar el request (lo que además corrompería el cliente Prisma).
-    if (groqKey && groqQuotaLeft && lastUserMsg?.content) {
-      await registerBackground(rememberTurn(groqKey, lastUserMsg.content, conversationId))
+    // Sin cuota de Groq se pasa clave vacía: `rememberTurn` usa la heurística
+    // local y la memoria de trabajo sigue funcionando en modo reserva.
+    if (lastUserMsg?.content) {
+      await registerBackground(
+        rememberTurn(groqQuotaLeft && groqKey ? groqKey : '', lastUserMsg.content, conversationId),
+      )
     }
 
     // Mantenimiento perezoso: una fracción de los turnos revisa si toca

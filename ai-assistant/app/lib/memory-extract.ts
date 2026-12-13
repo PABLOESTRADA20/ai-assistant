@@ -16,7 +16,8 @@ Reglas:
 - Cada objeto: {"type": "long_term"|"episodic"|"factual"|"procedural", "category": "preference"|"knowledge"|"event"|"skill"|"fact", "content": string, "importance": 0-1, "tags": [string]}
 - content en el mismo idioma del usuario, en 3ª persona referida al usuario ("al usuario le gusta...").
 - importance: 0.9 para preferencias explícitas ("me gusta", "prefiero", "no me gusta"), 0.7 hechos/hábitos, 0.5 eventos menores.
-- No extraigas comandos, preguntas o información trivial/efímera (que plan quiere, qué hora es). Máximo 5 hechos.
+- Si el usuario pide explícitamente recordar, guardar o anotar algo ("recordá que...", "guardá en memoria...", "no olvides..."), SÍ debes extraerlo: guarda el hecho, no la orden (por ejemplo, "al usuario le gusta X", no "recordar que al usuario le gusta X").
+- No extraigas comandos, preguntas o información trivial/efímera (qué plan quiere, qué hora es), salvo el pedido explícito anterior. Máximo 5 hechos.
 - Si nada merece recordarse, devuelve [].`
 
 function sanitizeJson(text: string): string {
@@ -83,17 +84,40 @@ export async function extractMemories(apiKey: string, userContent: string): Prom
   return sanitizeExtracted(Array.isArray(arr) ? arr : [])
 }
 
+/** Quita el imperativo inicial ("recordá que", "guardá en memoria que"...). */
+function stripMemoryCommand(text: string): string {
+  const stripped = text
+    .replace(
+      /^\s*(?:por favor\s+)?(?:recuerda|record[aá]|acordate|no olvides|memoriz[aá]|guard[aá](?:\s+en\s+(?:la\s+)?memoria)?|anot[aá])\s+(?:que\s+)?/i,
+      '',
+    )
+    .trim()
+  return stripped || text
+}
+
 export function heuristicExtract(userContent: string): ExtractedMemory[] {
   const text = userContent.trim()
   if (!text) return []
 
   const out: ExtractedMemory[] = []
-  const rules: { re: RegExp; category: string; importance: number }[] = [
+  const rules: {
+    re: RegExp
+    category: string
+    importance: number
+    confidence?: number
+    stripCommand?: boolean
+  }[] = [
     { re: /(me gusta|me encanta|prefiero|mi favorit(o|a))/i, category: 'preference', importance: 0.9 },
     { re: /(no me gusta|detesto|odio|tengo alergia a)/i, category: 'preference', importance: 0.85 },
     { re: /(uso |utilizo |trabajo con |trabajo en |mi (editor|stack|ide|sistema|proyecto|teléfono|empresa|puesto))/i, category: 'fact', importance: 0.75 },
     { re: /(estoy aprendiendo|quiero aprender|me estoy formando en)/i, category: 'skill', importance: 0.8 },
-    { re: /(recuerda que|no olvides que|para la próxima)/i, category: 'fact', importance: 0.85 },
+    {
+      re: /(recuerda|record[aá]|acordate|no olvides|memoriz[aá]|guard[aá](?:\s+en\s+(?:la\s+)?memoria)?|anot[aá])\s+(?:que\s+)?/i,
+      category: 'fact',
+      importance: 0.9,
+      confidence: 0.8,
+      stripCommand: true,
+    },
   ]
 
   for (const rule of rules) {
@@ -101,9 +125,9 @@ export function heuristicExtract(userContent: string): ExtractedMemory[] {
       out.push({
         type: 'long_term',
         category: rule.category,
-        content: text.slice(0, 220),
+        content: (rule.stripCommand ? stripMemoryCommand(text) : text).slice(0, 220),
         importance: rule.importance,
-        confidence: 0.5,
+        confidence: rule.confidence ?? 0.5,
         tags: [rule.category],
       })
     }

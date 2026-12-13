@@ -34,10 +34,28 @@ describe('heuristicExtract', () => {
     expect(out[0]).toMatchObject({ category: 'skill', importance: 0.8 })
   })
 
-  it('detecta instrucciones de recordar', () => {
+  it('detecta instrucciones de recordar y guarda el hecho, no la orden', () => {
     const out = heuristicExtract('Recuerda que mi cumpleaños es en junio')
     expect(out).toHaveLength(1)
-    expect(out[0]).toMatchObject({ category: 'fact', importance: 0.85 })
+    expect(out[0]).toMatchObject({ category: 'fact', importance: 0.9 })
+    expect(out[0].content).toBe('mi cumpleaños es en junio')
+  })
+
+  it('reconoce "guardá en memoria" y variantes con voseo', () => {
+    const cases: [string, string][] = [
+      ['Guardá en memoria que uso VS Code', 'uso VS Code'],
+      ['Anotá que prefiero las reuniones por la tarde', 'prefiero las reuniones por la tarde'],
+      ['No olvides que vivo en Madrid', 'vivo en Madrid'],
+      ['Memorizá que mi stack es Next.js', 'mi stack es Next.js'],
+    ]
+    for (const [phrase, expected] of cases) {
+      const out = heuristicExtract(phrase)
+      expect(out.length, phrase).toBeGreaterThan(0)
+      expect(
+        out.some((m) => m.content === expected),
+        `${phrase} → ${JSON.stringify(out.map((m) => m.content))}`,
+      ).toBe(true)
+    }
   })
 
   it('devuelve [] ante mensajes triviales o vacíos', () => {

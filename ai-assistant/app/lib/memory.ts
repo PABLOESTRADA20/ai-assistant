@@ -48,6 +48,12 @@ export interface StoredMemory {
   isCompressed: boolean
   createdAt: Date
   similarity?: number
+  /**
+   * true si la memoria se guardó sin embedding (cuota de Workers AI agotada).
+   * Sigue apareciendo en el listado y en la búsqueda por filtros, pero no en
+   * la búsqueda semántica hasta que se reindexe.
+   */
+  embeddingPending?: boolean
 }
 
 function toTags(json: unknown): string[] {
@@ -105,29 +111,40 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
 
   const importance = clamp01(input.importance ?? 0.5)
   const confidence = clamp01(input.confidence ?? 0.5)
-  const vec = await embed(`passage: ${content}`)
 
-  const dups = await prisma.$queryRaw<
-    { id: string; importance: number; confidence: number; similarity: number }[]
-  >`
-    SELECT "id", "importance", "confidence", 1 - (embedding <=> ${vec}::vector) AS similarity
-    FROM "Memory"
-    WHERE embedding IS NOT NULL
-    ORDER BY embedding <=> ${vec}::vector
-    LIMIT 1
-  `
+  // El embedding es deseable pero no imprescindible: si Workers AI agotó la
+  // cuota, la memoria se guarda igual con `embedding = NULL`. El listado y los
+  // filtros la ven; la búsqueda semántica la ignora hasta `db:reindex`.
+  let vec: string | null = null
+  try {
+    vec = await embed(`passage: ${content}`)
+  } catch (err) {
+    console.warn('Memory embedding no disponible; se guarda sin vector:', err)
+  }
 
-  if (dups.length > 0 && dups[0].similarity >= DEDUPE_THRESHOLD) {
-    // Ya existe una memoria casi identica: se refuerza en vez de duplicarla.
-    const best = dups[0]
-    await prisma.$executeRaw`
-      UPDATE "Memory"
-      SET "importance" = ${Math.max(best.importance, importance)},
-          "confidence" = ${Math.max(best.confidence, confidence)},
-          "updatedAt" = NOW()
-      WHERE "id" = ${best.id}
+  if (vec) {
+    const dups = await prisma.$queryRaw<
+      { id: string; importance: number; confidence: number; similarity: number }[]
+    >`
+      SELECT "id", "importance", "confidence", 1 - (embedding <=> ${vec}::vector) AS similarity
+      FROM "Memory"
+      WHERE embedding IS NOT NULL
+      ORDER BY embedding <=> ${vec}::vector
+      LIMIT 1
     `
-    return getMemoryById(best.id)
+
+    if (dups.length > 0 && dups[0].similarity >= DEDUPE_THRESHOLD) {
+      // Ya existe una memoria casi identica: se refuerza en vez de duplicarla.
+      const best = dups[0]
+      await prisma.$executeRaw`
+        UPDATE "Memory"
+        SET "importance" = ${Math.max(best.importance, importance)},
+            "confidence" = ${Math.max(best.confidence, confidence)},
+            "updatedAt" = NOW()
+        WHERE "id" = ${best.id}
+      `
+      return getMemoryById(best.id)
+    }
   }
 
   const id = uuidv4()
@@ -138,7 +155,8 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
       (${id}, ${input.type}, ${input.category}, ${content}, ${importance}, ${confidence},
        ${JSON.stringify(input.tags ?? [])}::jsonb, ${input.source ?? 'conversation'}, ${vec}::vector, NOW(), NOW())
   `
-  return getMemoryById(id)
+  const stored = await getMemoryById(id)
+  return vec ? stored : { ...stored, embeddingPending: true }
 }
 
 /**
@@ -154,6 +172,8 @@ export interface MemoryUpdate {
   importance?: number
   confidence?: number
   tags?: string[]
+  /** Archivar (true) o restaurar (false) una memoria sin borrarla. */
+  isCompressed?: boolean
 }
 
 export async function updateMemory(id: string, patch: MemoryUpdate): Promise<StoredMemory> {
@@ -171,7 +191,11 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
       ...(patch.importance !== undefined ? { importance: clamp01(patch.importance) } : {}),
       ...(patch.confidence !== undefined ? { confidence: clamp01(patch.confidence) } : {}),
       ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
-      ...(revive ? { isCompressed: false } : {}),
+      ...(patch.isCompressed !== undefined
+        ? { isCompressed: patch.isCompressed }
+        : revive
+          ? { isCompressed: false }
+          : {}),
     },
   })
 
