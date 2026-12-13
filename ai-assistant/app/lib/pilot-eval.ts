@@ -45,7 +45,7 @@ const DENIED = [
   /\baxios\b/,
   /\bPrismaClient\b/,
   /\brequire\s*\(/,
-  /\bDATABASE_URL\b|\bGROQ_API_KEY\b|\bWHATSAPP_APP_SECRET\b/,
+  /\bDATABASE_URL\b|\bGROQ_API_KEY\b/,
 ]
 
 function deniedPattern(code: string): string | null {

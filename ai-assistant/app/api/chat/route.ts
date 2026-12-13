@@ -295,7 +295,7 @@ export const POST = withAuth(async (req: NextRequest) => {
     const groqKey = process.env.GROQ_API_KEY
 
     // Contexto compartido (resumen + memoria del usuario + memoria de trabajo).
-    // Es el mismo cerebro que usan WhatsApp y el correo.
+    // Es el mismo cerebro que usa el correo.
     const { allMessages, contextMessages, injectedMemoryIds, brainHits, summary, summarizedCount, lastUserMsg } =
       await buildAriaContext(messages, conversationId)
 

@@ -37,7 +37,6 @@ updated: 2026-11-23
 | 2026-11-23 | Prisma 7 / Next 16 quedan documentados | Saltos no autorizados |
 | 2026-11-23 | `build:worker` centraliza OpenNext | Bandera y parche WASM en un solo sitio |
 | 2026-11-23 | Auth solo `Bearer` | La cookie `aria_token` ya no autoriza |
-| 2026-11-23 | WhatsApp exige `WHATSAPP_APP_SECRET` | La lista blanca solo filtra números, no autentica |
 | 2026-11-23 | `TOOL_ROUND_MAX_TOKENS = 1024` y `max_tokens = TPM − 256` | Evita 429 del free tier de Groq |
 | 2026-11-23 | Respetar el SSE del chat en el refactor | Cambio puramente estructural |
 

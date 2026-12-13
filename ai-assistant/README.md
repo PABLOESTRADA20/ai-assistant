@@ -107,7 +107,7 @@ Verificación estándar antes de commit: `npm run lint`, `npm run typecheck`, `n
 
 Vitest con dos capas dentro de `tests/`:
 
-- **Unitarios** (`tests/unit/`): lógica pura — extractor de memorias, WhatsApp, ZIP, auth, ARIA core. No tocan red ni base de datos.
+- **Unitarios** (`tests/unit/`): lógica pura — extractor de memorias, ZIP, auth, ARIA core. No tocan red ni base de datos.
 - **Integración** (`tests/integration/`): memoria a largo plazo y memoria de trabajo contra PostgreSQL de verdad (dedupe, búsqueda semántica, refuerzo, consolidación, TTL…).
 
 **Regla de oro:** los tests nunca usan la base de producción. Los de integración apuntan a `TEST_DATABASE_URL`; si no está definida, se omiten (no fallan). El hook `tests/setup.ts` reescribe `DATABASE_URL` con la de pruebas, instala el driver adapter `@prisma/adapter-pg` (TCP, con el que hablan el Postgres propio), fuerza embeddings locales (`EMBEDDING_PROVIDER=local`, deterministas y sin gastar cuota de Workers AI) y registra el loader WASM de Prisma.
@@ -175,7 +175,7 @@ Puntos críticos:
 - `DATABASE_URL`: app (en local, Neon o tu Postgres TCP); `DATABASE_URL_UNPOOLED`: CLI de Prisma; `TEST_DATABASE_URL`: BD aislada de tests.
 - `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`: IA (Groq y Workers AI).
 - `ARIA_ACCESS_TOKEN`: obligatoria en producción y en `preview`; en `next dev` puede dejarse vacía.
-- OAuth (GitHub/Google/GitLab), WhatsApp, correo, Firecrawl y agente local: todos opcionales y documentados en el propio `.dev.vars.example`.
+- OAuth (GitHub/Google/GitLab), correo, Firecrawl y agente local: todos opcionales y documentados en el propio `.dev.vars.example`.
 
 > **Búsqueda web sin API key**: `web_search` usa **Firecrawl keyless** (SERP real
 > y noticias) más APIs gratuitas y sin clave (Wikipedia, Stack Exchange, Hacker
@@ -243,14 +243,13 @@ Puntos críticos:
 - **Inspector de memoria** — panel lateral para ver, buscar (búsqueda semántica), editar, añadir, archivar/olvidar recuerdos y lanzar la consolidación a mano; muestra estadísticas (total, preferencias, hechos, importancia media)
 - **Herramientas ampliadas** — web_search, vault (buscar/leer/guardar), calculate, get_time, get_weather (Open-Meteo), semantic_search, recall_memory, **GitHub (lectura y PRs seguros opcionales)**, **carpeta ARIA** (guardar/listar/leer/editar notas en la nube) y **edición auditada de datos** (`update_memory` / `update_cloud_note` por id; cada cambio guarda el valor anterior en `ChangeLog` y se puede **deshacer** con `revert_change`)
 - **Rate limiting nativo** — límite por ruta con el binding `ratelimits` de Workers (chat 20/min, dictado 15/min) como red de seguridad si la clave se filtra
-- **WhatsApp (API oficial de Meta)** — ARIA recibe y responde mensajes por el webhook `/api/whatsapp/webhook`. Cada número tiene su propia conversación (visible en el sidebar) y comparte el mismo cerebro (memoria, herramientas). Firma `X-Hub-Signature-256` verificada.
 - **Correo saliente (Resend)** — la herramienta `send_email` permite a ARIA enviar correos. Funciona sin dominio propio usando el remitente de pruebas de Resend; con dominio verificado solo cambia `EMAIL_FROM`.
 - **Abrir aplicaciones en tu PC** — la herramienta `open_app` delega en un agente local que corre en tu máquina (`local-agent/`). Desde el chat puedes pedir "abre Spotify", "abre VS Code", "abre la carpeta Descargas", etc. El agente escucha solo en `127.0.0.1` y exige token. Un indicador en el header muestra si está conectado.
 - **GitHub seguro** — el panel agrega repos y ARIA los analiza con herramientas de lectura. Opcionalmente, `github_create_pull_request` (crear/reescribir), `github_apply_patch` (editar) y `github_delete_file` (borrar) preparan cambios en una rama nueva y abren un PR. Las ramas admiten **nombre libre** (no solo `aria/*`), pero nunca se escribe en la rama principal. Con `GITHUB_WRITE_ENABLED=true`; y si además activas `GITHUB_AUTO_MERGE=true`, ARIA puede **fusionar** el PR sola **solo si el CI pasó**. Bloquea `.github/workflows`.
 - **Almacenamiento acotado** — la caché gratuita de embeddings vence por último uso a los 30 días y conserva como máximo 5.000 vectores. Índices GIN aceleran la búsqueda del cerebro al crecer mensajes, notas y memorias.
 - **Auto-cambio de modelo** — si el modelo elegido agota su cuota (Groq: tokens/día; Workers AI: neuronas/día), ARIA reintenta la misma pregunta con el siguiente modelo disponible y te avisa con un banner. Así una respuesta no se queda sin salir porque un modelo se quedó sin cupo. Además, si el modelo elegido **no ejecuta herramientas** (DeepSeek) y le pedís algo que sí las necesita (leer un repo de GitHub, buscar en la web, abrir una app), ARIA responde con un modelo de Groq que sí las tiene y te avisa del cambio.
 - **Carpeta ARIA (notas + Obsidian)** — botón **Notas** en el header. ARIA puede guardar, listar, leer y editar por id notas (`save_cloud_note`, `list_cloud_notes`, `read_cloud_note`, `update_cloud_note`) y tú las editas en el panel. Cada edición queda **auditada** (tabla `ChangeLog`, con valor anterior y nuevo) y se puede **deshacer** con `revert_change`. Viven en la base de datos (tabla `Note`) a propósito: el Worker **no puede** escribir en el disco del PC, así que así funcionan desde el celular sin tener el ordenador encendido. El botón **Exportar a Obsidian (.zip)** descarga un `.md` por nota (con frontmatter) listo para descomprimir dentro del vault.
-- **Núcleo compartido** — `app/lib/aria-core.ts` centraliza prompt, memoria y contexto; el chat web, WhatsApp y el correo usan exactamente el mismo cerebro.
+- **Núcleo compartido** — `app/lib/aria-core.ts` centraliza prompt, memoria y contexto; el chat web y el correo usan exactamente el mismo cerebro.
 
 ## Modelos e IA gratis (DeepSeek)
 
@@ -274,32 +273,6 @@ La app es responsive y además **instalable**: en el navegador del móvil, "Aña
 - El dictado por voz y la lectura en voz alta funcionan en el móvil; con el botón **Voz** del header ARIA lee cada respuesta al terminarla.
 - Si defines `ARIA_ACCESS_TOKEN` u OAuth, en el móvil tendrás que entrar una vez (la sesión se guarda en ese navegador).
 - El agente local de "abrir apps en tu PC" **no** funciona desde el móvil (`127.0.0.1` sería el propio teléfono). Para eso usa ARIA en el PC.
-
-## WhatsApp
-
-ARIA usa la **WhatsApp Cloud API oficial de Meta** (gratis hasta ~1.000 conversaciones de servicio/mes). No usa librerías no oficiales como Baileys: necesitan un proceso 24/7 y pueden banear el número.
-
-1. Crea una app en [developers.facebook.com](https://developers.facebook.com) y añade el producto **WhatsApp**.
-2. Consigue un **número dedicado** (no puede ser uno que ya uses en WhatsApp) y su **Phone number ID**.
-3. Crea un token permanente y copia el **App secret**.
-4. Define los secrets en Cloudflare:
-   ```bash
-   npx wrangler secret put WHATSAPP_TOKEN
-   npx wrangler secret put WHATSAPP_PHONE_NUMBER_ID
-   npx wrangler secret put WHATSAPP_VERIFY_TOKEN      # invéntate una cadena
-   npx wrangler secret put WHATSAPP_APP_SECRET
-   # opcional: restringe quién puede escribirle
-   npx wrangler secret put WHATSAPP_ALLOWED_NUMBERS   # ej. 34600111222,34600333444
-   ```
-5. En Meta, configura el webhook con:
-   - **Callback URL**: `https://<tu-worker>.workers.dev/api/whatsapp/webhook`
-   - **Verify token**: el mismo `WHATSAPP_VERIFY_TOKEN`.
-   - Suscríbete al campo **messages**.
-6. Escribe a ese número desde tu teléfono: ARIA crea una conversación titulada `WhatsApp <tu nombre>` que aparece en el sidebar.
-
-> La ruta del webhook **no** exige `ARIA_ACCESS_TOKEN` (Meta no puede enviarlo); la autenticidad se garantiza con la firma `X-Hub-Signature-256`. El procesamiento es asíncrono: se responde 200 a Meta al instante y ARIA contesta vía Graph API.
-
-> `WHATSAPP_APP_SECRET` es **obligatorio** para procesar mensajes: sin él el webhook responde 200 sin hacer nada (para que Meta no reintente en bucle). La lista blanca de números solo filtra quién puede escribir; **no autentica**, porque el campo `from` viaja dentro del payload. Los reintentos de Meta se deduplican de forma atómica por `messageId` durante 7 días.
 
 ## Correo
 
@@ -365,7 +338,6 @@ ai-assistant/
 │   │   ├── memory/                  # CRUD + búsqueda semántica + consolidación de memoria
 │   │   ├── notes/                   # CRUD de la "Carpeta ARIA" (notas en la nube)
 │   │   ├── github/repos/route.ts    # Repos de GitHub configurados (solo lectura)
-│   │   ├── whatsapp/webhook/route.ts # Webhook de WhatsApp Cloud API (Meta)
 │   │   └── vault/index/route.ts     # Indexar vault (solo local)
 │   ├── components/                  # UI components (incl. MemoryInspector.tsx, GithubRepos.tsx, NotesPanel.tsx)
 │   ├── hooks/useTTS.ts              # Hook de TTS
@@ -373,8 +345,7 @@ ai-assistant/
 │   │   ├── prisma.ts               # Cliente Prisma (adapter Neon)
 │   │   ├── background.ts           # ctx.waitUntil() para tareas tras responder
 │   │   ├── aria-core.ts            # Núcleo compartido: prompt + memoria + contexto
-│   │   ├── aria-reply.ts           # Respuesta sin streaming (WhatsApp/correo)
-│   │   ├── whatsapp.ts             # Cloud API de Meta: verificación, parseo y envío
+│   │   ├── aria-reply.ts           # Respuesta sin streaming (correo)
 │   │   ├── email.ts                # Envío de correo (Resend)
 │   │   ├── local-agent.ts          # Cliente del agente local (abrir apps)
 │   │   ├── github.ts               # GitHub solo lectura (repos, archivos, issues)

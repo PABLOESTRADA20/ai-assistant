@@ -1771,8 +1771,8 @@ export async function callGroqWithTools(
   forceSearch = false,
   /**
    * Si se indica, solo se ofrecen estas herramientas. Útil para canales donde
-   * algunas no tienen sentido: `open_app` no puede funcionar por WhatsApp (no hay
-   * agente local), así que allí se excluye.
+   * algunas no tienen sentido: `open_app` necesita el agente local, así que se
+   * excluye en canales remotos.
    */
   allowedTools?: string[],
   /** Proveedor del modelo (Groq por defecto). Permite enrutar a otro gateway. */

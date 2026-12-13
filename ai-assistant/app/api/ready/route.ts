@@ -2,13 +2,12 @@ import { withAuth } from '@/app/lib/api'
 import { configuredOAuthProviders } from '@/app/lib/oauth'
 import { prisma } from '@/app/lib/prisma'
 import { collectReadiness, type ReadinessDeps } from '@/app/lib/readiness'
-import { isWhatsAppConfigured } from '@/app/lib/whatsapp'
 
 /**
  * Readiness probe. A diferencia de `/api/health`, comprueba las dependencias
  * que ARIA necesita para responder: base de datos y al menos un proveedor de
  * IA. Las integraciones opcionales se informan como `configured` sin tumbar la
- * app, porque el chat puede funcionar sin GitHub, GitLab o WhatsApp.
+ * app, porque el chat puede funcionar sin GitHub o GitLab.
  *
  * La ruta va protegida con el mismo `withAuth` que el resto de `/api/*`: no
  * expone valores de secretos, solo booleanos y nombres de proveedores.
@@ -56,10 +55,6 @@ const deps: ReadinessDeps = {
   aiConfigured,
   githubConfigured: () => Boolean(process.env.GITHUB_TOKEN?.trim()),
   gitlabConfigured: () => Boolean(process.env.GITLAB_TOKEN?.trim()),
-  whatsappConfigured: () =>
-    isWhatsAppConfigured() &&
-    Boolean(process.env.WHATSAPP_APP_SECRET?.trim()) &&
-    Boolean(process.env.WHATSAPP_VERIFY_TOKEN?.trim()),
   oauthProviders: configuredOAuthProviders,
 }
 

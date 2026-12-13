@@ -56,7 +56,7 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 
 ## Cierre
 
-**Fase 7 no se cierra** hasta probarla con tokens y OAuth reales, y verificar el webhook de WhatsApp y el deploy en Cloudflare. Ver [[Pendientes]].
+**Fase 7 no se cierra** hasta probarla con tokens y OAuth reales y verificar el deploy en Cloudflare. Ver [[Pendientes]].
 
 ## Enlaces
 

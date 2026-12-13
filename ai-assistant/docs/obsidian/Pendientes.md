@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Pendientes
 tags: [aria, pendientes, bloqueos]
-updated: 2026-11-29
+updated: 2026-12-13
 ---
 
 # Pendientes
@@ -14,8 +14,7 @@ updated: 2026-11-29
 1. **OAuth real** de GitHub/Google: el código y los botones ya están; faltan las apps, los secretos (`*_OAUTH_CLIENT_ID`, `*_OAUTH_CLIENT_SECRET`, `*_OAUTH_ALLOWED_*`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`) y probar el flujo de extremo a extremo.
 2. Token de **GitLab** y prueba en vivo de lectura/escritura, MR, pipelines y auto-fusión.
 3. Prueba real en GitHub de `github_delete_file` y `github_merge_pull_request` con CI verde (`GITHUB_AUTO_MERGE=false` salvo durante la prueba).
-4. Verificar el **deploy en Cloudflare** y el **webhook de Meta/WhatsApp**.
-5. Credenciales y entorno: hoy no hay `GITHUB_TOKEN`, `GITLAB_TOKEN`, `WHATSAPP_APP_SECRET`, credenciales OAuth ni `kaggle.json`.
+4. Credenciales y entorno: hoy no hay `GITHUB_TOKEN`, `GITLAB_TOKEN`, credenciales OAuth ni `kaggle.json`.
 
 ## Deuda técnica
 
@@ -26,8 +25,7 @@ updated: 2026-11-29
 - [x] Matiz de Fase 2 resuelto: PR recién abierto sin checks → `pending` + `checks_registered:false`; la auto-fusión espera.
 - [x] Fase 4: añadido `tests/integration/changelog.test.ts` para el SQL crudo (se omite sin `TEST_DATABASE_URL`). Siguen pendientes la ruta de embedding con cuota agotada y el solapamiento "nota" con el vault.
 - [x] `next dev` y `next start` ya no buscan el `.wasm` en `.next/server`: el externalizado es solo del build del worker.
-- [x] Fase 8 cerrada: `/api/health`, `/api/ready`, logs con `requestId`, instrumentación de chat/WhatsApp, smoke de CI y `eval:retrieval` en CI.
-- [ ] Fase 9 en curso: código y tests del resumen diario listos; falta plantilla Meta, `CRON_SECRET` y prueba del cron real.
+- [x] Fase 8 cerrada: `/api/health`, `/api/ready`, logs con `requestId`, instrumentación de chat, smoke de CI y `eval:retrieval` en CI.
 - WSL sin distro instalada: `.wslconfig` no se pudo medir.
 - CI de `web_anime` ya roto en `main` antes de las pruebas; no es culpa de ARIA.
 - Sin Docker ni `TEST_DATABASE_URL` en esta PC: el test de integración no se ha ejecutado aquí; la reindexación forzada tampoco (requiere BD + cuota).

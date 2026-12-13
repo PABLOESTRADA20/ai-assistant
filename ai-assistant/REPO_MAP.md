@@ -73,9 +73,6 @@
 ## app/api/vault/index/
 - `app/api/vault/index/route.ts` → GET
 
-## app/api/whatsapp/webhook/
-- `app/api/whatsapp/webhook/route.ts` → dynamic, GET, POST, handleMessages, getOrCreateWhatsAppConversation, WHATSAPP_TOOLS
-
 ## app/components/
 - `app/components/AriaMark.tsx` → Props
 - `app/components/ChatContainer.tsx` → ChatContainer, Props
@@ -162,8 +159,6 @@
 - `app/lib/vault-docs.ts` → DocSource, PROJECT_DOCS, firstHeading, vaultRelPath, renderDoc
 - `app/lib/vault-index.ts` → INDEX_FILE, isIndexFresh, buildIndex, semanticSearch, getVaultIndex, searchVaultIndex
 - `app/lib/web-search.ts` → searchWeb, USER_AGENT, WebSearchOutcome, decodeEntities, cache, getCachedJson, getJson, STOPWORDS, entityCandidates, DISAMBIGUATION, wikiSearch, subjectOf, splitQualifier, searchWikipedia, StackExchange, stackOverflowThrottled, searchStackOverflow, HnAlgolia, searchHackerNews, MdnSearch, searchMdn, EolCatalog, EolDetail, VERSION_INTENT, OFFICIAL_VERSION_SOURCES, officialVersion, searchVersions, RELEASE_SOURCES, releaseNotes, RELEASE_NOISE, topSections, searchReleases, FIRECRAWL_ENDPOINT, NEWS_INTENT, looksSpanish, FirecrawlResponse, searchFirecrawl, CODE_SIGNALS, WEB_SIGNALS, recentSearches, RELEASE_INTENT, SOURCES, filterRelevant
-- `app/lib/whatsapp-dedupe.ts` → TTL_MS
-- `app/lib/whatsapp.ts` → parseIncoming, markdownToWhatsApp, markWhatsAppRead, sendWhatsAppText, chunkText, safeEqualHex, verifyTokenMatches, verifyMetaSignature, allowedNumbers, GRAPH_VERSION
 - `app/lib/workers-ai.ts` → AiBinding, workersAiChatStream, ThinkFilter, LT, normalizeToOpenAiSse
 - `app/lib/zip.ts` → createZip, safeFileName, encoder, crc32, getCrcTable
 
@@ -220,9 +215,6 @@
 - `tests/unit/sources.test.ts` → vaultHit, messageHit, noteHit, memHit
 - `tests/unit/sse.test.ts` → streamOf, collect
 - `tests/unit/tools-rounds.test.ts` → finalText, ReqMessage, toolCallTurn
-- `tests/unit/whatsapp-dedupe.test.ts` → create, SEVEN_DAYS_MS
-- `tests/unit/whatsapp-webhook.test.ts` → validPost, getRequest, postRequest, sign, replyMock, prismaMock, payload
-- `tests/unit/whatsapp.test.ts` → sign
 
 ## training/
 - `training/upload-lora.mjs` → listar, cf, leerEnv, args, DESDE_UNSLOTH, BASES, id, existente, modelo, base, baseOriginal, mb, creado

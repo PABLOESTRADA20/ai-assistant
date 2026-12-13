@@ -8,7 +8,7 @@
  *
  * No es un SDK de trazas: no añade dependencias ni buffers en memoria. Es una
  * función pura de formato + un helper de tiempo, fácil de testear y de usar en
- * cualquier ruta (chat, WhatsApp, cron).
+ * cualquier ruta (chat, correo).
  */
 
 export type LogLevel = 'info' | 'warn' | 'error'

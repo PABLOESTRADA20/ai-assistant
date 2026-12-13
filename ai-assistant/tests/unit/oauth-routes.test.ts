@@ -75,6 +75,17 @@ describe('/api/auth', () => {
 
   it('sin secret ni proveedores devuelve required=false y lista vacía', async () => {
     vi.stubEnv('ARIA_ACCESS_TOKEN', '')
+    // Aísla el test de las credenciales OAuth que pueda haber en .env.local.
+    for (const key of [
+      'GITHUB_OAUTH_CLIENT_ID',
+      'GITHUB_OAUTH_CLIENT_SECRET',
+      'GITHUB_OAUTH_ALLOWED_LOGIN',
+      'GOOGLE_OAUTH_CLIENT_ID',
+      'GOOGLE_OAUTH_CLIENT_SECRET',
+      'GOOGLE_OAUTH_ALLOWED_EMAIL',
+    ]) {
+      vi.stubEnv(key, '')
+    }
     const body = (await (await authGet()).json()) as { required: boolean; providers: string[] }
     expect(body.required).toBe(false)
     expect(body.providers).toEqual([])

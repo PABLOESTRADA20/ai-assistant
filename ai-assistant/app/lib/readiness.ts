@@ -3,7 +3,7 @@
  *
  * `/api/health` solo dice "el proceso está vivo". `/api/ready` necesita saber
  * si ARIA puede trabajar: la base de datos y al menos un proveedor de IA son
- * críticos. GitHub, GitLab, WhatsApp y OAuth son opcionales: se informan como
+ * críticos. GitHub, GitLab y OAuth son opcionales: se informan como
  * `configured` para saber qué falta, pero no tumban la app.
  *
  * La lógica está separada de la ruta y recibe las comprobaciones por parámetro
@@ -25,7 +25,6 @@ export interface ReadinessReport {
     ai: ReadinessCheck
     github: ReadinessCheck
     gitlab: ReadinessCheck
-    whatsapp: ReadinessCheck
     oauth: ReadinessCheck
   }
   time: string
@@ -38,7 +37,6 @@ export interface ReadinessDeps {
   aiConfigured: () => Promise<boolean>
   githubConfigured: () => boolean
   gitlabConfigured: () => boolean
-  whatsappConfigured: () => boolean
   oauthProviders: () => string[]
 }
 
@@ -99,7 +97,6 @@ export async function collectReadiness(deps: ReadinessDeps): Promise<ReadinessRe
       ai,
       github: optionalCheck(deps.githubConfigured),
       gitlab: optionalCheck(deps.gitlabConfigured),
-      whatsapp: optionalCheck(deps.whatsappConfigured),
       oauth: oauthCheck(deps.oauthProviders),
     },
     time: new Date().toISOString(),

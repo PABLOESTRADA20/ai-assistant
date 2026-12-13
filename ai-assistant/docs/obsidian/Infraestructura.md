@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Infraestructura
 tags: [aria, infra, build, ci]
-updated: 2026-11-23
+updated: 2026-12-13
 ---
 
 # Infraestructura
@@ -18,11 +18,11 @@ Next 16.4.6 · React 18.3.1 · Tailwind 3.4.x · Prisma 7.10.1 · OpenNext 1.20.
 
 ## CI
 
-Tres checks: `Lint, typecheck, unit tests and build`, `Integration tests (Postgres)` y `Audit (no bloqueante)`. Validaciones locales con `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`. Última corrida local: 52 archivos / 542 tests en verde; `build:worker` parchea los 16 imports WASM y compila el Worker.
+Tres checks: `Lint, typecheck, unit tests and build`, `Integration tests (Postgres)` y `Audit (no bloqueante)`. Validaciones locales con `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`. Última corrida local: 52 archivos / 530 tests en verde; `build:worker` parchea los 16 imports WASM y compila el Worker.
 
 ## Variables de entorno (solo nombres, nunca valores)
 
-`DATABASE_URL`, `GROQ_API_KEY`, `ARIA_ACCESS_TOKEN`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, `BITBUCKET_TOKEN`, `GITHUB_AUTO_MERGE`, `GITHUB_WRITE_ENABLED`, `WHATSAPP_APP_SECRET`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `EMBEDDING_PROVIDER`, `ARIA_ALLOW_ANY`.
+`DATABASE_URL`, `GROQ_API_KEY`, `ARIA_ACCESS_TOKEN`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, `BITBUCKET_TOKEN`, `GITHUB_AUTO_MERGE`, `GITHUB_WRITE_ENABLED`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `EMBEDDING_PROVIDER`, `ARIA_ALLOW_ANY`.
 
 > [!danger] Secretos
 > `.env`, `.env.local` y `.dev.vars` contienen secretos reales. No imprimirlos, no commitearlos, no pegarlos en trazas ni en este vault.
@@ -33,7 +33,7 @@ Tres checks: `Lint, typecheck, unit tests and build`, `Integration tests (Postgr
 
 ## Pendiente de infraestructura
 
-Sin verificación real del deploy en Cloudflare ni del webhook de Meta/WhatsApp; `npm run preview` tampoco se pudo abrir aquí porque OpenNext pide sesión de Cloudflare. Auditoría tras Prisma 7 + Next 16: **10 vulnerabilidades** (3 altas de `effect` vía `@prisma/config`, 7 moderadas, 0 críticas). Ver [[Pendientes]].
+`npm run preview` no se pudo abrir aquí porque OpenNext pide sesión de Cloudflare. Auditoría tras Prisma 7 + Next 16: **10 vulnerabilidades** (3 altas de `effect` vía `@prisma/config`, 7 moderadas, 0 críticas). Ver [[Pendientes]].
 
 ## Enlaces
 

@@ -4,7 +4,7 @@
  * Hasta ahora toda la construcción del prompt (system prompt, memoria del
  * usuario, memoria de trabajo, resumen de la conversación) vivía dentro de
  * `app/api/chat/route.ts`, atada al streaming HTTP. Al abrir ARIA a otros
- * canales (WhatsApp, correo) que necesitan la misma inteligencia pero SIN SSE,
+ * canales (correo) que necesitan la misma inteligencia pero SIN SSE,
  * esa lógica se extrae aquí para no duplicarla ni bifurcar el comportamiento.
  *
  * Lo que queda en `chat/route.ts` es solo la capa HTTP: parsear la petición,
@@ -531,7 +531,7 @@ export interface AriaContext {
 /**
  * Construye el contexto completo de un turno: resumen + memoria a largo plazo
  * + memoria de trabajo + historial reciente. Es la parte del cerebro que
- * comparten el chat web, WhatsApp y el correo.
+ * comparten el chat web y el correo.
  */
 export async function buildAriaContext(
   messages: ChatMessage[],

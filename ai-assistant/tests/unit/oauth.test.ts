@@ -59,6 +59,10 @@ describe('configuración y proveedores', () => {
   it('un proveedor solo se ofrece si están cliente, secreto y usuario permitido', () => {
     vi.stubEnv('GITHUB_OAUTH_CLIENT_ID', 'gh-id')
     vi.stubEnv('GITHUB_OAUTH_CLIENT_SECRET', 'gh-secret')
+    // El entorno local puede traer la lista blanca en .env.local; este test
+    // comprueba el caso incompleto, así que la vaciamos explícitamente.
+    vi.stubEnv('GITHUB_OAUTH_ALLOWED_LOGIN', '')
+    vi.stubEnv('GOOGLE_OAUTH_ALLOWED_EMAIL', '')
     expect(configuredOAuthProviders()).toEqual([])
 
     vi.stubEnv('GITHUB_OAUTH_ALLOWED_LOGIN', 'pablo')

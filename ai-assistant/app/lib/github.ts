@@ -13,7 +13,6 @@ import {
   validateBranch,
 } from '@/app/lib/git-common'
 import { parseRepoRef, repoKey } from '@/app/lib/git-hosts'
-import type { OpenChange } from '@/app/lib/git'
 
 // Las protecciones de ramas y parcheo viven en `git-common` (las comparte con
 // GitLab); se reexportan para no romper a quien ya las importaba de acá.
@@ -1836,77 +1835,4 @@ export async function listMyRepos(
       'Sin GITHUB_TOKEN solo puedo listar repos PÚBLICOS: escribí tu usuario de GitHub. ' +
       'Con un token fine-grained de solo lectura ves también los privados (Contents/Issues/Metadata: Read).',
   }
-}
-
-
-/* ------------------------- PRs abiertos para el resumen diario ---------------- */
-
-async function githubCheckState(owner: string, repo: string, sha: string): Promise<OpenChange['ci']> {
-  const [runsRes, statusRes] = await Promise.all([
-    ghFetch(
-      '/repos/' + owner + '/' + repo + '/commits/' + encodeURIComponent(sha) + '/check-runs' +
-        '?per_page=50&filter=latest',
-    ),
-    ghFetch('/repos/' + owner + '/' + repo + '/commits/' + encodeURIComponent(sha) + '/status'),
-  ])
-  let passed = 0
-  let failed = 0
-  let pending = 0
-  let neutral = 0
-  if (runsRes.ok) {
-    const runs = ((runsRes.data as { check_runs?: Array<{ status?: string; conclusion?: string | null }> } | null)?.check_runs) || []
-    for (const run of runs) {
-      if (run.status !== 'completed') {
-        pending++
-        continue
-      }
-      const conclusion = run.conclusion || ''
-      if (conclusion === 'success') passed++
-      else if (conclusion === 'skipped' || conclusion === 'neutral') neutral++
-      else failed++
-    }
-  }
-  let statusPending = false
-  let statusFailed = false
-  let statusSuccess = false
-  if (statusRes.ok) {
-    const statuses = ((statusRes.data as { statuses?: Array<{ state?: string }> } | null)?.statuses) || []
-    for (const s of statuses) {
-      if (s.state === 'pending') statusPending = true
-      else if (s.state === 'failure' || s.state === 'error') statusFailed = true
-      else if (s.state === 'success') statusSuccess = true
-    }
-  }
-  if (pending > 0 || statusPending) return 'pending'
-  if (failed > 0 || statusFailed) return 'failure'
-  if (passed > 0 || neutral > 0 || statusSuccess) return 'success'
-  return 'none'
-}
-
-export async function listOpenPullRequests(repo: string, limit = 5): Promise<OpenChange[]> {
-  const parsed = repoFrom(repo)
-  if (!parsed) return []
-  const { owner, repo: name } = parsed
-  const perPage = Math.min(Math.max(limit, 1), 20)
-  const res = await ghFetch(
-    '/repos/' + owner + '/' + name + '/pulls?state=open&per_page=' + perPage + '&sort=updated&direction=desc',
-  )
-  if (!res.ok) return []
-  const pulls = Array.isArray(res.data) ? res.data : []
-  const out = []
-  for (const p of pulls) {
-    const sha = (p.head && p.head.sha) || ''
-    const ci = sha ? await githubCheckState(owner, name, sha) : 'none'
-    out.push({
-      number: p.number,
-      title: p.title || '',
-      url: p.html_url || '',
-      author: (p.user && p.user.login) || undefined,
-      createdAt: p.created_at || '',
-      updatedAt: p.updated_at || '',
-      draft: p.draft === true,
-      ci,
-    })
-  }
-  return out
 }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadinessReport } from '@/app/lib/readiness'
 
 vi.mock('@/app/lib/readiness', () => ({
@@ -9,8 +9,14 @@ import { collectReadiness } from '@/app/lib/readiness'
 import { GET as healthGet } from '@/app/api/health/route'
 import { GET as readyGet } from '@/app/api/ready/route'
 
+beforeEach(() => {
+  // .env.local puede tener ARIA_ACCESS_TOKEN; /api/ready va protegida.
+  vi.stubEnv('ARIA_ACCESS_TOKEN', '')
+})
+
 afterEach(() => {
   vi.clearAllMocks()
+  vi.unstubAllEnvs()
 })
 
 function report(ok: boolean): ReadinessReport {
@@ -21,7 +27,6 @@ function report(ok: boolean): ReadinessReport {
       ai: { ok, latencyMs: 1 },
       github: { ok: true, configured: true },
       gitlab: { ok: true, configured: false },
-      whatsapp: { ok: true, configured: false },
       oauth: { ok: true, configured: false, providers: [] },
     },
     time: new Date().toISOString(),

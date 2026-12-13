@@ -33,7 +33,7 @@ const BOOT_WATCHDOG = [
 
 export const metadata: Metadata = {
   title: 'ARIA — AI Assistant',
-  description: 'Asistente de IA con memoria, herramientas, voz y canales (WhatsApp, correo).',
+  description: 'Asistente de IA con memoria, herramientas, voz y canal de correo.',
   applicationName: 'ARIA',
   // Al añadir a la pantalla de inicio en iOS se comporta como app a pantalla completa.
   appleWebApp: {

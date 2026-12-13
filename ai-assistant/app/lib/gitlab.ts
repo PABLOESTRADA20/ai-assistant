@@ -6,8 +6,7 @@ import {
   cleanRepoPath,
   validateBranch,
 } from '@/app/lib/git-common'
-import { GIT_HOSTS, parseRepoRef, type RepoRef, platformToken } from '@/app/lib/git-hosts'
-import type { OpenChange } from '@/app/lib/git'
+import { GIT_HOSTS, type RepoRef, platformToken } from '@/app/lib/git-hosts'
 
 /**
  * Proveedor de GitLab (API REST v4) — FASE 7, Parte B.
@@ -1089,31 +1088,4 @@ function asPositiveInt(value: unknown): number | null {
   const n = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(n) || n <= 0) return null
   return Math.floor(n)
-}
-
-
-/* ------------------------- MRs abiertos para el resumen diario ---------------- */
-
-export async function listOpenMergeRequests(repo: string, limit = 5): Promise<OpenChange[]> {
-  const ref = parseRepoRef(repo)
-  if (!ref || ref.platform !== 'gitlab') return []
-  const perPage = Math.min(Math.max(limit, 1), 20)
-  const res = await glFetch(ref, '/merge_requests?state=opened&per_page=' + perPage + '&order_by=updated_at&sort=desc')
-  if (!res.ok) return []
-  const mrs = Array.isArray(res.data) ? res.data : []
-  const out = []
-  for (const mr of mrs) {
-    const pipeline = mr.head_pipeline || null
-    out.push({
-      number: mr.iid,
-      title: mr.title || '',
-      url: mr.web_url || '',
-      author: (mr.author && mr.author.username) || undefined,
-      createdAt: mr.created_at || '',
-      updatedAt: mr.updated_at || '',
-      draft: mr.draft === true || mr.work_in_progress === true,
-      ci: pipelineState(pipeline && pipeline.status),
-    })
-  }
-  return out
 }

@@ -39,7 +39,7 @@ updated: 2026-11-24
 
 - [[Piloto/Piloto de trazas]] y [[Piloto/Trazas y evaluación]] — señal medible antes de reentrenar.
 - [[Infraestructura]] — runtime, build, CI y variables de entorno.
-- [[Seguridad]] — autenticación, WhatsApp, agente local y guardarraíles de git.
+- [[Seguridad]] — autenticación, agente local y guardarraíles de git.
 - [[Datos y privacidad]] — anonimización y archivos ignorados.
 - [[Comandos]] — recetario de uso diario.
 - [[Glosario]] — términos del proyecto.

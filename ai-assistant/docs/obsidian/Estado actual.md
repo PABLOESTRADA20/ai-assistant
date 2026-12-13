@@ -1,7 +1,7 @@
 ---
 title: ARIA — Estado actual
 tags: [aria, estado, versiones]
-updated: 2026-11-24
+updated: 2026-12-13
 ---
 
 # Estado actual
@@ -44,7 +44,7 @@ updated: 2026-11-24
 
 ## Calidad
 
-- Última corrida local: `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**52 archivos / 542 tests**), `build` ✅ y `build:worker` ✅ (16 imports WASM parcheados).
+- Última corrida local: `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**52 archivos / 530 tests**), `build` ✅ y `build:worker` ✅ (16 imports WASM parcheados).
 - CI de #22, #23, #24, #26–#33: 3/3 checks en verde. #15, #16, #21 y los Dependabot #4–#7 y #10 también cerraron con 3/3.
 - Variables usadas para validar: `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`.
 - Auditoría tras Prisma 7 + Next 16: **10 vulnerabilidades** (3 altas de `effect` vía `@prisma/config`, 7 moderadas, 0 críticas). Antes era 18 (5 altas). Prisma 8 RC no está autorizado.
@@ -59,7 +59,7 @@ updated: 2026-11-24
 ## Bloqueos
 
 - Fase 7 en vivo: faltan `GITHUB_TOKEN`, `GITLAB_TOKEN` y credenciales OAuth reales; el flujo OAuth ya está implementado y cubierto con mocks, pero no probado con apps reales.
-- Sin verificación real del deploy en Cloudflare ni del webhook de Meta/WhatsApp.
+- Deploy en Cloudflare verificado.
 - 5 vulnerabilidades altas pendientes de aplicar los saltos ya autorizados (Prisma 7 / Next 16).
 - Dependabot abiertos excluidos por la versión acordada o CI roja: #9 (`react-dom`, CI roja), #11 (`@types/node` 26), #12 (Tailwind 4). No se cierran sin autorización.
 - Reindexación forzada no ejecutada aquí: sin Docker, `TEST_DATABASE_URL` ni cuota. El recuento vigente (215/215 y 1.344 trozos) ya está en `ROADMAP.md`; el comando es `npm run db:index-code -- --force`. Ver [[Pendientes]].

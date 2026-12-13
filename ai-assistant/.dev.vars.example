@@ -33,18 +33,6 @@ ARIA_LOCAL_TOKEN=
 # ARIA_SESSION_SECRET. ¡No la dejes vacía en deploy/preview!
 ARIA_ACCESS_TOKEN=
 
-# --- Resumen diario proactivo (FASE 9) -----------------
-# Secreto que autoriza el Cron Trigger a llamar a /api/cron/daily-summary.
-CRON_SECRET=
-# Nombre de la plantilla aprobada en Meta (categoría utility, idioma es).
-WHATSAPP_DAILY_TEMPLATE_NAME=aria_resumen_diario
-WHATSAPP_DAILY_TEMPLATE_LANG=es
-# Destinatario del resumen (E.164 sin +). Si queda vacío, se usa el primer
-# número de WHATSAPP_ALLOWED_NUMBERS.
-WHATSAPP_DAILY_TO=
-# Nombre que aparece en el saludo del resumen.
-ARIA_OWNER_NAME=Pablo
-
 # --- OAuth de un solo usuario (FASE 7) -------------------------------------
 # Para que aparezca un botón hace falta cliente + secreto + identidad permitida;
 # si falta algo, ese proveedor no se ofrece. La sesión se firma con
@@ -77,15 +65,6 @@ GITLAB_AUTO_MERGE=false
 
 # Bitbucket (reconocido pero no implementado todavía)
 BITBUCKET_TOKEN=
-
-# --- WhatsApp Cloud API ----------------------------------------------------
-# Opcional; si lo configuras, APP_SECRET es obligatorio.
-WHATSAPP_TOKEN=
-WHATSAPP_PHONE_NUMBER_ID=
-WHATSAPP_VERIFY_TOKEN=
-WHATSAPP_APP_SECRET=
-# Lista blanca opcional: solo filtra números, no autentica.
-WHATSAPP_ALLOWED_NUMBERS=
 
 # --- Correo saliente (Resend) ----------------------------------------------
 # Sin RESEND_API_KEY la herramienta send_email devuelve un error claro.

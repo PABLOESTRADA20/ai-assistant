@@ -24,7 +24,6 @@
 | 6 | LoRA de estilo/código (opcional) | ❌ Descartada (2026-11-13, no mejora) | Baja |
 | 7 | Escritura avanzada: borrar, ramas libres y auto-fusión | 🟦 En curso (Parte A hecha; Parte B GitHub+GitLab) | Alta |
 | 8 | ARIA observable: health, readiness, logs y eval en CI | ✅ Hecha (2026-11-29) | Media |
-| 9 | Resumen diario proactivo por WhatsApp | 🟦 En curso (código + tests; falta plantilla Meta y cron real) | Media |
 
 Estados: ⬜ Pendiente · 🟦 En curso · ✅ Hecha · ⏸️ Pausada · ❌ Descartada
 
@@ -183,26 +182,13 @@ Se partió en dos: **Parte A** (esta fase) y **Parte B** (plataformas/login, má
 - [x] `/api/ready`: readiness protegido con BD, IA y estado de integraciones opcionales.
 - [x] `app/lib/observability.ts`: `requestId`, logs JSON y redacción de secretos.
 - [x] `app/lib/readiness.ts`: comprobaciones testeables sin red ni Prisma.
-- [x] Instrumentación de chat y WhatsApp con `requestId`, duración, tool calls y errores.
+- [x] Instrumentación de chat con `requestId`, duración, tool calls y errores.
 - [x] Smoke de CI ampliado con `/api/health`.
 - [x] `eval:retrieval` en CI.
 - [x] Tests: `observability`, `readiness` y rutas; total 559 unitarios en verde.
 - [x] `npm run build` y `npm run build:worker` verdes.
 
 **Aceptación:** una petición fallida deja un log con `requestId`; `/api/health` responde 200 y `/api/ready` 503 si falta BD o IA; el Worker bundle incluye las nuevas rutas.
-
-## Fase 9 — Resumen diario proactivo (en curso, 2026-11-29)
-
-- [x] Custom worker `worker.ts` con `scheduled` para Cron Triggers.
-- [x] `wrangler.jsonc`: `main` y `triggers.crons` (07:00 America/Lima).
-- [x] `/api/cron/daily-summary`: protegido con `CRON_SECRET`, idempotente por fecha.
-- [x] Colectores de PRs/MRs abiertos con estado de CI (GitHub y GitLab).
-- [x] Pendientes de conversaciones y compromisos desde memoria.
-- [x] Plantilla de WhatsApp + envío y fallback de texto.
-- [x] Tests de render y del cron.
-- [ ] Crear y aprobar la plantilla `aria_resumen_diario` en Meta.
-- [ ] Probar el cron real con `wrangler dev --test-scheduled`.
-- [ ] Verificar idempotencia y "Ver detalle" en WhatsApp.
 
 ---
 

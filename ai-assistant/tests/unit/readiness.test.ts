@@ -7,7 +7,6 @@ function deps(overrides: Partial<ReadinessDeps> = {}): ReadinessDeps {
     aiConfigured: async () => true,
     githubConfigured: () => true,
     gitlabConfigured: () => false,
-    whatsappConfigured: () => true,
     oauthProviders: () => ['github'],
     ...overrides,
   }
@@ -22,7 +21,6 @@ describe('collectReadiness', () => {
     expect(report.checks.ai.ok).toBe(true)
     expect(report.checks.github).toMatchObject({ ok: true, configured: true })
     expect(report.checks.gitlab).toMatchObject({ ok: true, configured: false })
-    expect(report.checks.whatsapp).toMatchObject({ ok: true, configured: true })
     expect(report.checks.oauth).toMatchObject({
       ok: true,
       configured: true,
