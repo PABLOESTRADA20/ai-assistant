@@ -90,14 +90,22 @@ export function configuredOAuthProviders(env: NodeJS.ProcessEnv = process.env): 
   return (['github', 'google'] as OAuthProvider[]).filter((p) => getOAuthConfig(p, env) !== null)
 }
 
+/**
+ * URL de callback de la OAuth App.
+ *
+ * Sin query string: es la forma canónica que se registra en GitHub/Google. El
+ * proveedor ya viaja dentro de `state` (`github.<uuid>`), así que el callback
+ * no lo necesita en la URL. La URL que devuelve esta función debe coincidir
+ * con la "Authorization callback URL" de la app; si allí figura `localhost`,
+ * el login de producción falla aunque el código sea correcto.
+ */
 export function redirectUriFor(
-  provider: OAuthProvider,
   env: NodeJS.ProcessEnv = process.env,
   requestOrigin = '',
 ): string {
   const configured = clean(env.ARIA_OAUTH_REDIRECT_BASE)
   const origin = (configured || requestOrigin).replace(/\/+$/, '')
-  return `${origin}/api/auth/oauth/callback?provider=${provider}`
+  return `${origin}/api/auth/oauth/callback`
 }
 
 export function buildAuthorizeUrl(
@@ -110,7 +118,7 @@ export function buildAuthorizeUrl(
   if (!config) throw new Error(`OAuth no configurado para ${provider}.`)
   const url = new URL(PROVIDERS[provider].authorizeUrl)
   url.searchParams.set('client_id', config.clientId)
-  url.searchParams.set('redirect_uri', redirectUriFor(provider, env, requestOrigin))
+  url.searchParams.set('redirect_uri', redirectUriFor(env, requestOrigin))
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('scope', PROVIDERS[provider].scope)
   url.searchParams.set('state', state)

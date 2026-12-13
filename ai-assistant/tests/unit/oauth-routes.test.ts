@@ -104,7 +104,7 @@ describe('/api/auth/oauth/start', () => {
     const state = location.searchParams.get('state')!
     expect(providerFromState(state)).toBe('github')
     expect(location.searchParams.get('redirect_uri')).toBe(
-      'https://aria.example.test/api/auth/oauth/callback?provider=github',
+      'https://aria.example.test/api/auth/oauth/callback',
     )
 
     const cookie = res.headers.get('Set-Cookie')!

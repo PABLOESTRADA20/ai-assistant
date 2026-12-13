@@ -92,14 +92,15 @@ describe('configuración y proveedores', () => {
 describe('URL de autorización y estado anti-CSRF', () => {
   it('usa la base pública configurada y quita barras finales', () => {
     vi.stubEnv('ARIA_OAUTH_REDIRECT_BASE', 'https://aria.example.test/')
-    expect(redirectUriFor('github', process.env)).toBe(
-      'https://aria.example.test/api/auth/oauth/callback?provider=github',
-    )
+    const uri = redirectUriFor(process.env)
+    expect(uri).toBe('https://aria.example.test/api/auth/oauth/callback')
+    // La callback canónica no lleva query; el proveedor viaja en `state`.
+    expect(new URL(uri).search).toBe('')
   })
 
   it('sin base pública usa el origen de la petición', () => {
-    expect(redirectUriFor('google', { NODE_ENV: 'test' }, 'http://localhost:3000')).toBe(
-      'http://localhost:3000/api/auth/oauth/callback?provider=google',
+    expect(redirectUriFor({ NODE_ENV: 'test' }, 'http://localhost:3000')).toBe(
+      'http://localhost:3000/api/auth/oauth/callback',
     )
   })
 
@@ -117,7 +118,7 @@ describe('URL de autorización y estado anti-CSRF', () => {
     expect(url.searchParams.get('scope')).toBe('read:user user:email')
     expect(url.searchParams.get('state')).toBe('github.abc123')
     expect(url.searchParams.get('redirect_uri')).toBe(
-      'https://aria.example.test/api/auth/oauth/callback?provider=github',
+      'https://aria.example.test/api/auth/oauth/callback',
     )
   })
 
@@ -132,7 +133,7 @@ describe('URL de autorización y estado anti-CSRF', () => {
     expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth')
     expect(url.searchParams.get('scope')).toBe('openid email profile')
     expect(url.searchParams.get('redirect_uri')).toBe(
-      'http://localhost:3000/api/auth/oauth/callback?provider=google',
+      'http://localhost:3000/api/auth/oauth/callback',
     )
   })
 
@@ -195,7 +196,7 @@ describe('canje de código y perfil', () => {
         'github',
         'code-123',
         stubGithub(),
-        'https://aria.test/api/auth/oauth/callback?provider=github',
+        'https://aria.test/api/auth/oauth/callback',
         fetchFn,
       ),
     ).resolves.toBe('gh-token')
@@ -219,7 +220,7 @@ describe('canje de código y perfil', () => {
         'google',
         'code-456',
         stubGoogle(),
-        'https://aria.test/api/auth/oauth/callback?provider=google',
+        'https://aria.test/api/auth/oauth/callback',
         fetchFn,
       ),
     ).resolves.toBe('go-token')
@@ -227,7 +228,7 @@ describe('canje de código y perfil', () => {
     expect(body.get('grant_type')).toBe('authorization_code')
     expect(body.get('client_secret')).toBe('go-secret')
     expect(body.get('redirect_uri')).toBe(
-      'https://aria.test/api/auth/oauth/callback?provider=google',
+      'https://aria.test/api/auth/oauth/callback',
     )
   })
 

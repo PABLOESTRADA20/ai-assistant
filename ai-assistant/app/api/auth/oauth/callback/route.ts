@@ -92,7 +92,7 @@ export async function GET(req: NextRequest) {
       provider,
       code,
       config,
-      redirectUriFor(provider, process.env, req.nextUrl.origin),
+      redirectUriFor(process.env, req.nextUrl.origin),
     )
     identity = await fetchIdentity(provider, token)
   } catch (err) {
