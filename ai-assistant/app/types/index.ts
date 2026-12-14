@@ -82,6 +82,18 @@ export interface AIModel {
   quotaUntil?: string
 }
 
+export type MemoryConflictReason = 'negation' | 'change'
+
+/** Memoria parecida que podría contradecir a la recién guardada. */
+export interface MemoryConflict {
+  id: string
+  type: string
+  category: string
+  content: string
+  similarity: number
+  reason: MemoryConflictReason
+}
+
 export interface MemoryRecord {
   id: string
   type: string
@@ -94,6 +106,8 @@ export interface MemoryRecord {
   isCompressed: boolean
   createdAt: string
   similarity?: number
+  embeddingPending?: boolean
+  conflicts?: MemoryConflict[]
 }
 
 export interface MemoryStats {

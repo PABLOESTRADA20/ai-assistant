@@ -2,7 +2,7 @@
 title: Fase 4 — Modificar memorias y notas
 tags: [aria, fase4, datos, auditoria]
 estado: hecha
-fecha: 2026-10-15 (extensión de memoria explícita: 2026-12-13)
+fecha: 2026-10-15 (extensiones de memoria: 2026-12-13 y 2026-12-14)
 ---
 
 # Fase 4 — Modificar memorias y notas ✅
@@ -28,6 +28,16 @@ fecha: 2026-10-15 (extensión de memoria explícita: 2026-12-13)
 - `rememberTurn` usa la heurística local si no hay clave o cuota de Groq; el chat web y el correo ya no dependen de esa cuota para actualizar la memoria de trabajo.
 - El prompt de extracción acepta órdenes explícitas ("recordá que..."), pero guarda el hecho, no la orden; la heurística quita el imperativo inicial.
 - Tests nuevos/actualizados: `memory-create.test.ts` (fail-soft y dedupe), `data-change.test.ts` (save/forget/revertir archivado), `select-tools.test.ts` y `memory-extract.test.ts`.
+
+## Extensión 2026-12-14 — M2: memoria en el chat, filtro y exportación
+
+- **Guardar desde el chat**: el botón **Memoria** de cada respuesta de ARIA abre un editor inline con contenido, categoría e importancia. Usa `POST /api/memory` con `source: 'chat'`, valida el tope de 2.000 caracteres y muestra conflictos sin cerrar el panel.
+- **Filtro de texto en el Inspector**: selector **Semántica / Texto**. El modo texto envía `q` y Prisma filtra con `contains` + `mode: 'insensitive'` sobre `content` y `source`; no gasta embeddings. La búsqueda semántica sigue siendo el modo por defecto.
+- **Exportación JSON**: descarga las memorias visibles (con los filtros activos) como `aria-memories-YYYY-MM-DD.json`; el archivo coincide con la pantalla.
+- **Conflictos conservadores**: al crear una memoria se buscan vecinos con similitud ≥ **0,82**; solo se avisa si hay negación en uno de los dos textos o una marca explícita de cambio (`ahora`, `ya no`, `cambié`…). Los cambios de valor sin esas señales no se marcan.
+- **Archivado reversible**: el aviso permite archivar la memoria anterior (`PATCH /api/memory/:id` con `isCompressed: true`). No se borra ni se archiva automáticamente; el Inspector las muestra con **Archivados** y permite restaurarlas.
+- **Separación cliente/servidor**: `app/lib/memory-meta.ts` centraliza tipos, categorías, etiquetas y topes sin importar Prisma; `app/lib/memory-export.ts` contiene la serialización y el nombre del archivo.
+- Tests: `memory-create.test.ts` (detección de negación/cambio y conflictos), `memory-search.test.ts` (`q` e inclusion de archivados), `memory-export.test.ts` y `data-change.test.ts` (`save_memory` con conflictos). Total: **55 archivos / 560 unitarios**.
 
 ## Aceptación en vivo (2026-10-15)
 

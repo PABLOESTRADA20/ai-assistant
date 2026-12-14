@@ -4,10 +4,18 @@
 import { lazy, Suspense, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Copy, Check, User, Sparkles, Volume2, VolumeX, RotateCcw } from 'lucide-react'
-import { Message } from '@/app/types'
+import { Brain, Copy, Check, User, Sparkles, Volume2, VolumeX, RotateCcw, X } from 'lucide-react'
+import { Message, MemoryConflict } from '@/app/types'
 import { useTTS } from '@/app/hooks/useTTS'
 import { isErrorContent } from '@/app/lib/error-message'
+import { apiFetch } from '@/app/lib/auth-client'
+import {
+  MEMORY_CATEGORY_LABELS as CATEGORY_LABELS,
+  MEMORY_CATEGORY_VALUES as CATEGORIES,
+  MEMORY_CONTENT_MAX,
+  MEMORY_DEFAULT_IMPORTANCE,
+} from '@/app/lib/memory-meta'
+import MemoryConflicts from './MemoryConflicts'
 import ToolCard from './ToolCard'
 import SourceChips from './SourceChips'
 import clsx from 'clsx'
@@ -111,9 +119,157 @@ function SpeakButton({ text }: { text: string }) {
 }
 // ────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Editor para guardar una respuesta de ARIA como memoria.
+ *
+ * Usa el mismo contrato que el Inspector (`POST /api/memory`): valida el tope
+ * de contenido, muestra conflictos y no cierra el panel hasta que el usuario
+ * los revisa. El origen queda como `chat` para distinguirlo de lo manual.
+ */
+function MemoryEditor({ text, onClose }: { text: string; onClose: () => void }) {
+  const [content, setContent] = useState(text)
+  const [category, setCategory] = useState('fact')
+  const [importance, setImportance] = useState(MEMORY_DEFAULT_IMPORTANCE)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [conflicts, setConflicts] = useState<MemoryConflict[]>([])
+
+  const save = async () => {
+    const trimmed = content.trim()
+    if (!trimmed || saving) return
+    if (trimmed.length > MEMORY_CONTENT_MAX) {
+      setError(`Máximo ${MEMORY_CONTENT_MAX} caracteres`)
+      return
+    }
+    setSaving(true)
+    setError(null)
+    setNotice(null)
+    setConflicts([])
+    try {
+      const res = await apiFetch('/api/memory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: trimmed,
+          type: 'long_term',
+          category,
+          importance,
+          source: 'chat',
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(typeof data.error === 'string' ? data.error : 'No se pudo guardar')
+      }
+      const nextConflicts = Array.isArray(data.conflicts) ? data.conflicts : []
+      setConflicts(nextConflicts)
+      setNotice(
+        typeof data.warning === 'string'
+          ? data.warning
+          : nextConflicts.length > 0
+            ? 'Guardado. Revisá la posible contradicción.'
+            : 'Guardado en memoria',
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error al guardar')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div
+      className="w-full max-w-md flex flex-col gap-2 p-2.5 rounded-xl text-xs"
+      style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}
+    >
+      <div className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-secondary)' }}>
+        <Brain size={12} style={{ color: 'var(--accent)' }} />
+        Guardar en memoria
+        <button
+          onClick={onClose}
+          className="ml-auto w-5 h-5 rounded flex items-center justify-center transition hover:opacity-70"
+          style={{ color: 'var(--text-muted)' }}
+          title="Cerrar"
+        >
+          <X size={11} />
+        </button>
+      </div>
+
+      <textarea
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        rows={3}
+        maxLength={MEMORY_CONTENT_MAX}
+        placeholder="Qué debe recordar ARIA…"
+        className="px-2.5 py-2 rounded-lg text-xs outline-none resize-none"
+        style={{
+          background: 'var(--surface-1)',
+          border: '1px solid var(--border)',
+          color: 'var(--text-primary)',
+        }}
+      />
+
+      <div className="flex items-center gap-2 flex-wrap">
+        <select
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          className="px-2 py-1 rounded-lg text-xs outline-none"
+          style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
+        >
+          {CATEGORIES.map((c) => (
+            <option key={c} value={c}>{CATEGORY_LABELS[c] ?? c}</option>
+          ))}
+        </select>
+        <label className="flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
+          Importancia
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={importance}
+            onChange={(e) => setImportance(Number(e.target.value))}
+          />
+          {importance.toFixed(2)}
+        </label>
+        <span className="text-[10px] ml-auto" style={{ color: 'var(--text-muted)' }}>
+          {content.trim().length}/{MEMORY_CONTENT_MAX}
+        </span>
+        <button
+          onClick={() => void save()}
+          disabled={saving || !content.trim()}
+          className="px-3 py-1 rounded-lg font-medium transition hover:opacity-80 disabled:opacity-40"
+          style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}
+        >
+          {saving ? 'Guardando…' : 'Guardar'}
+        </button>
+      </div>
+
+      {notice && (
+        <div className="px-2.5 py-1.5 rounded-lg" style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}>
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="px-2.5 py-1.5 rounded-lg" style={{ background: 'rgba(248,113,113,0.12)', color: '#f87171' }}>
+          {error}
+        </div>
+      )}
+      {conflicts.length > 0 && (
+        <MemoryConflicts
+          conflicts={conflicts}
+          onArchived={(id) => setConflicts((prev) => prev.filter((c) => c.id !== id))}
+        />
+      )}
+    </div>
+  )
+}
+
 export default function MessageBubble({ message, isStreaming, onRetry }: Props) {
   const isUser = message.role === 'user'
   const [copied, setCopied] = useState(false)
+  const [memoryOpen, setMemoryOpen] = useState(false)
   // Un turno fallido deja un mensaje de error de ARIA: ofrecemos reintentarlo.
   const showRetry = Boolean(onRetry) && !isUser && !isStreaming && isErrorContent(message.content)
 
@@ -255,7 +411,25 @@ export default function MessageBubble({ message, isStreaming, onRetry }: Props) 
               {copied ? 'Copiado' : 'Copiar'}
             </button>
             <SpeakButton text={message.content} />
+            {!showRetry && message.content.trim() && (
+              <button
+                onClick={() => setMemoryOpen((v) => !v)}
+                title="Guardar esta respuesta en la memoria de ARIA"
+                className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-all duration-200"
+                style={{
+                  color: memoryOpen ? 'var(--accent)' : 'var(--text-muted)',
+                  background: memoryOpen ? 'var(--accent-muted)' : 'transparent',
+                }}
+              >
+                <Brain size={11} />
+                Memoria
+              </button>
+            )}
           </div>
+        )}
+
+        {!isUser && memoryOpen && (
+          <MemoryEditor text={message.content} onClose={() => setMemoryOpen(false)} />
         )}
       </div>
 

@@ -200,6 +200,32 @@ describe('save_memory', () => {
       expect.objectContaining({ tags: ['stack', 'editor'], importance: 0.9 }),
     )
   })
+
+  it('devuelve conflictos y combina los avisos sin borrar nada', async () => {
+    memoryMod.createMemory.mockResolvedValue(
+      memoryRow({
+        embeddingPending: true,
+        conflicts: [
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            type: 'long_term',
+            category: 'preference',
+            content: 'al usuario no le gusta el café',
+            similarity: 0.88,
+            reason: 'negation',
+          },
+        ],
+      }),
+    )
+
+    const res = JSON.parse(await call('save_memory', { content: 'al usuario le gusta el café' }))
+
+    expect(res.conflicts).toHaveLength(1)
+    expect(res.warning).toMatch(/contradecirla/)
+    expect(res.warning).toMatch(/sin embedding/)
+    // El conflicto solo se informa: la herramienta no archiva ni borra.
+    expect(memoryMod.updateMemory).not.toHaveBeenCalled()
+  })
 })
 
 describe('forget_memory', () => {

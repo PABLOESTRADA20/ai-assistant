@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { withAuth, jsonError } from '@/app/lib/api'
+import { MEMORY_CONTENT_MAX } from '@/app/lib/memory-meta'
 
 export const PATCH = withAuth(async (
   req: Request,
@@ -8,6 +9,12 @@ export const PATCH = withAuth(async (
   const { id } = await params
   try {
     const body = await req.json()
+    if (typeof body.content === 'string' && body.content.trim().length > MEMORY_CONTENT_MAX) {
+      return NextResponse.json(
+        { error: `El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres` },
+        { status: 400 },
+      )
+    }
     const { updateMemory } = await import('@/app/lib/memory')
     const memory = await updateMemory(id, {
       ...(typeof body.type === 'string' ? { type: body.type } : {}),
@@ -18,6 +25,7 @@ export const PATCH = withAuth(async (
       ...(Array.isArray(body.tags)
         ? { tags: body.tags.filter((t: unknown): t is string => typeof t === 'string') }
         : {}),
+      ...(typeof body.isCompressed === 'boolean' ? { isCompressed: body.isCompressed } : {}),
     })
     return NextResponse.json({ memory })
   } catch (err) {

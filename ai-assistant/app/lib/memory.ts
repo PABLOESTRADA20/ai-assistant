@@ -3,24 +3,54 @@ import { Prisma } from '../generated/prisma/client'
 import { prisma } from './prisma'
 import { embed } from './llm-embed'
 import { clamp01, round01 } from './num'
+import { MEMORY_CATEGORIES, MEMORY_TYPES } from './memory-meta'
+import type { MemoryConflict, MemoryConflictReason } from '@/app/types'
 
-export const MEMORY_TYPES = {
-  longTerm: 'long_term',
-  episodic: 'episodic',
-  factual: 'factual',
-  procedural: 'procedural',
-  semantic: 'semantic',
-} as const
-
-export const MEMORY_CATEGORIES = {
-  preference: 'preference',
-  knowledge: 'knowledge',
-  event: 'event',
-  skill: 'skill',
-  fact: 'fact',
-} as const
+// Se reexportan desde `memory.ts` para no romper a quien ya las importaba de
+// aquí; los componentes de cliente las leen directamente de `memory-meta`.
+export { MEMORY_CATEGORIES, MEMORY_TYPES }
 
 const DEDUPE_THRESHOLD = 0.92
+
+/**
+ * Umbral para avisar de una posible contradicción. Es más bajo que el de
+ * deduplicación porque dos frases pueden hablar de lo mismo sin ser idénticas.
+ * No se archiva nada automáticamente: solo se avisa y el usuario decide.
+ */
+const CONFLICT_THRESHOLD = 0.82
+const CONFLICT_LIMIT = 3
+const NEIGHBOR_LIMIT = 5
+
+/**
+ * Heurística conservadora: una negación de un lado y no del otro, o una marca
+ * explícita de cambio. Evita falsos positivos como "me gusta el café" frente a
+ * "me gusta el té", que son preferencias compatibles, no contradictorias.
+ */
+const NEGATION_RE =
+  /(?:^|\s)(no|nunca|jamás|jamas|ningún|ningun|ninguna|tampoco|sin)(?=\s|$)/i
+const CHANGE_RE =
+  /(?:^|\s)(ahora|actualmente|en realidad|cambié|cambie|ya no|desde ahora|a partir de ahora)(?=\s|$)/i
+
+/**
+ * Decide si dos textos parecidos podrían contradecirse. Devuelve el motivo o
+ * `null` si no hay una señal clara. Es deliberadamente conservador: una
+ * contradicción de valores ("azul" vs "rojo") sin negación ni "ahora" no se
+ * detecta, para no archivar memorias complementarias por error.
+ */
+export function detectConflictReason(
+  newContent: string,
+  oldContent: string
+): MemoryConflictReason | null {
+  const next = newContent.trim()
+  const prev = oldContent.trim()
+  if (!next || !prev) return null
+
+  const nextNegated = NEGATION_RE.test(next)
+  const prevNegated = NEGATION_RE.test(prev)
+  if (nextNegated !== prevNegated) return 'negation'
+  if (CHANGE_RE.test(next) || CHANGE_RE.test(prev)) return 'change'
+  return null
+}
 
 /** Cuanto sube una memoria cada vez que se usa para responder. */
 const REINFORCE_IMPORTANCE = 0.05
@@ -54,6 +84,23 @@ export interface StoredMemory {
    * la búsqueda semántica hasta que se reindexe.
    */
   embeddingPending?: boolean
+  /** Memorias parecidas que podrían contradecir a esta (solo al crearla). */
+  conflicts?: MemoryConflict[]
+}
+
+/** Fila de la consulta de vecinos: memoria completa + similitud coseno. */
+type MemoryNeighborRow = {
+  id: string
+  type: string
+  category: string
+  content: string
+  importance: number
+  confidence: number
+  tags: unknown
+  source: string
+  isCompressed: boolean
+  createdAt: Date
+  similarity: number
 }
 
 function toTags(json: unknown): string[] {
@@ -122,20 +169,23 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
     console.warn('Memory embedding no disponible; se guarda sin vector:', err)
   }
 
+  let conflicts: MemoryConflict[] = []
+
   if (vec) {
-    const dups = await prisma.$queryRaw<
-      { id: string; importance: number; confidence: number; similarity: number }[]
-    >`
-      SELECT "id", "importance", "confidence", 1 - (embedding <=> ${vec}::vector) AS similarity
+    const neighbors = await prisma.$queryRaw<MemoryNeighborRow[]>`
+      SELECT "id", "type", "category", "content", "importance", "confidence",
+             "tags", "source", "isCompressed", "createdAt",
+             1 - (embedding <=> ${vec}::vector) AS similarity
       FROM "Memory"
       WHERE embedding IS NOT NULL
+        AND "isCompressed" = false
       ORDER BY embedding <=> ${vec}::vector
-      LIMIT 1
+      LIMIT ${NEIGHBOR_LIMIT}
     `
 
-    if (dups.length > 0 && dups[0].similarity >= DEDUPE_THRESHOLD) {
+    const best = neighbors[0]
+    if (best && best.similarity >= DEDUPE_THRESHOLD) {
       // Ya existe una memoria casi identica: se refuerza en vez de duplicarla.
-      const best = dups[0]
       await prisma.$executeRaw`
         UPDATE "Memory"
         SET "importance" = ${Math.max(best.importance, importance)},
@@ -145,6 +195,27 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
       `
       return getMemoryById(best.id)
     }
+
+    // Si no es duplicado, se avisa de las memorias parecidas que podrían haber
+    // quedado obsoletas. No se archiva nada solo: el usuario decide.
+    conflicts = neighbors
+      .filter((row) => row.similarity >= CONFLICT_THRESHOLD)
+      .flatMap((row) => {
+        const reason = detectConflictReason(content, row.content)
+        return reason
+          ? [
+              {
+                id: row.id,
+                type: row.type,
+                category: row.category,
+                content: row.content,
+                similarity: round01(row.similarity),
+                reason,
+              },
+            ]
+          : []
+      })
+      .slice(0, CONFLICT_LIMIT)
   }
 
   const id = uuidv4()
@@ -156,7 +227,11 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
        ${JSON.stringify(input.tags ?? [])}::jsonb, ${input.source ?? 'conversation'}, ${vec}::vector, NOW(), NOW())
   `
   const stored = await getMemoryById(id)
-  return vec ? stored : { ...stored, embeddingPending: true }
+  return {
+    ...stored,
+    ...(vec ? {} : { embeddingPending: true }),
+    ...(conflicts.length > 0 ? { conflicts } : {}),
+  }
 }
 
 /**
@@ -255,15 +330,26 @@ export interface MemoryFilters {
   limit?: number
   /** Incluir memorias archivadas (por defecto no; el inspector si las muestra). */
   includeCompressed?: boolean
+  /** Filtro de texto literal sobre contenido o fuente (sin búsqueda semántica). */
+  q?: string
 }
 
 export async function searchMemories(filters: MemoryFilters = {}): Promise<StoredMemory[]> {
   const { type, category, minImportance, limit = 20, includeCompressed = false } = filters
+  const q = filters.q?.trim()
   const where: Prisma.MemoryWhereInput = {
     ...(includeCompressed ? {} : { isCompressed: false }),
     ...(type ? { type } : {}),
     ...(category ? { category } : {}),
     ...(minImportance !== undefined ? { importance: { gte: minImportance } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { content: { contains: q, mode: 'insensitive' } },
+            { source: { contains: q, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
   }
   const rows = await prisma.memory.findMany({
     where,

@@ -9,6 +9,7 @@ import {
   trimMessagesToBudget,
 } from '@/app/lib/tokens'
 import { sliceWindow, stubToolResult } from '@/app/lib/truncate'
+import { MEMORY_CONTENT_MAX } from '@/app/lib/memory-meta'
 
 const GROQ_API = GROQ.apiUrl!
 
@@ -1082,8 +1083,6 @@ async function readCloudNote(title?: unknown, offset?: unknown): Promise<string>
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Tope de texto de una memoria (una memoria es una frase, no un documento). */
-const MEMORY_CONTENT_MAX = 2000
 /** Topes de una nota de la nube. */
 const NOTE_TITLE_MAX = 200
 const NOTE_CONTENT_MAX = 50000
@@ -1166,6 +1165,20 @@ async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
     source: 'assistant',
   })
 
+  const warnings: string[] = []
+  if (saved.embeddingPending) {
+    warnings.push(
+      'La memoria se guardó, pero sin embedding (cuota de Workers AI). ' +
+        'No aparecerá en la búsqueda semántica hasta reindexar.',
+    )
+  }
+  if (saved.conflicts && saved.conflicts.length > 0) {
+    warnings.push(
+      'Hay memorias parecidas que podrían contradecirla. ' +
+        'Revisalas y, si quedaron obsoletas, archivalas con forget_memory (reversible).',
+    )
+  }
+
   return JSON.stringify({
     success: true,
     message: 'Memoria guardada.',
@@ -1177,13 +1190,10 @@ async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
       importance: saved.importance,
       tags: saved.tags,
     },
-    ...(saved.embeddingPending
-      ? {
-          warning:
-            'La memoria se guardó, pero sin embedding (cuota de Workers AI). ' +
-            'No aparecerá en la búsqueda semántica hasta reindexar.',
-        }
+    ...(saved.conflicts && saved.conflicts.length > 0
+      ? { conflicts: saved.conflicts }
       : {}),
+    ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}),
   })
 }
 

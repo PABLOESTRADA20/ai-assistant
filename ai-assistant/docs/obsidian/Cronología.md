@@ -87,6 +87,14 @@ updated: 2026-11-24
 - Deploy de la versión `0306d5af`. Tests: 53 archivos / 548 unitarios; `build` y `build:worker` en verde.
 - Pendiente único de OAuth: cambiar la callback de la OAuth App a `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` y probar el login real.
 
+## 2026-12-14 — M2 de memoria
+
+- Chat: botón **Memoria** en cada respuesta de ARIA con editor inline (contenido, categoría, importancia) y `source: 'chat'`.
+- Inspector: selector semántica/texto, `q` con `contains` insensible sobre contenido/fuente, exportación JSON de lo visible y restauración de archivados.
+- Conflictos conservadores al guardar: similitud ≥ 0,82 + negación o marca de cambio; solo avisa y permite archivar la anterior, nunca borra ni archiva sola.
+- Archivos nuevos: `app/lib/memory-meta.ts`, `app/lib/memory-export.ts`, `app/components/MemoryConflicts.tsx`; tests de conflictos, filtro y exportación.
+- Tests: **55 archivos / 560 unitarios**; `lint`, `typecheck` y `build` en verde. Sin deploy ni push en esta sesión.
+
 ## Regla para futuras sesiones
 
 Al cerrar una sesión, añadir aquí una entrada corta y actualizar [[Estado actual]] + la nota de fase correspondiente.

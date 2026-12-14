@@ -44,6 +44,9 @@ updated: 2026-11-23
 | 2026-12-13 | Guardar sin embedding si Workers AI falla | Perder la memoria es peor que guardarla sin vector y reindexar después |
 | 2026-12-13 | Callback OAuth canónica sin query | El proveedor ya viaja en `state`; se registra una sola URL pública |
 | 2026-12-13 | El login de producción exige callback pública | La OAuth App tenía `localhost`; GitHub devolvía `redirect_uri_mismatch` |
+| 2026-12-14 | Conflictos de memoria conservadores (similitud ≥ 0,82 + negación/cambio) | Evita archivar memorias complementarias por un simple cambio de valor |
+| 2026-12-14 | Archivar la memoria anterior, nunca borrarla | La decisión es del usuario y se puede restaurar desde el Inspector |
+| 2026-12-14 | Exportar solo las memorias visibles | El JSON coincide con los filtros de la pantalla y no sorprende |
 
 ## Enlaces
 

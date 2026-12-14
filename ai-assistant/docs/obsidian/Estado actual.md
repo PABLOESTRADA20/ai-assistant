@@ -1,17 +1,17 @@
 ---
 title: ARIA — Estado actual
 tags: [aria, estado, versiones]
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Estado actual
 
 > [!tip] Fecha de corte
-> 2026-12-13, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth y memoria explícita).
+> 2026-12-14, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth, memoria explícita y M2 de memoria).
 
 ## Repositorio
 
-- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `ac37238` (memoria explícita), `b6ad251` (callback OAuth canónica) y `92495ed` (limpieza de WhatsApp/Meta).
+- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `ac37238` (memoria explícita), `b6ad251` (callback OAuth canónica) y `92495ed` (limpieza de WhatsApp/Meta). El cierre **M2 de memoria** se documenta en [[Fases/Fase 4]].
 - Deploy verificado el 2026-12-13 (versión `0306d5af`): `/api/health` → 200; `/api/whatsapp/webhook` y `/api/cron/daily-summary` → 404.
 - Las ramas ya fusionadas no se borran: `feat/piloto-signal-quality`, `fix/audit-idempotente`, `feat/testgen-dataset`, `feat/oauth-fase7` y el resto siguen vivas.
 - PRs fusionados con **merge commit**: #3 → `59974dc`, #13 → `c1ea9e3`, #14 → `eb68f0b`, #17 → `c69e070`, #18 → `58250b7`, #19 → `3530f64`, #20 → `1e66de9`, #21 → `1ea90f0`, #16 → `af0032b`, #15 → `b795264`, #22 → `527137b`, #23 → `a835beb`, #24 → `93269a9`, #26 → `d3f64ea`, #27 → `d0c2557`, #28 → `fda75f9`, #29 → `41042bb`, #30 → `2bc43c6`. Ver [[Registro de PRs]].
@@ -25,7 +25,7 @@ updated: 2026-12-13
 | 1 | ✅ | Parches exactos, PR real #1 en `web_anime` |
 | 2 | ✅ | CI consultada antes de decir "listo" |
 | 3 | ✅ | Índice completo; detalle de recuentos en [[Fases/Fase 3]] |
-| 4 | ✅ | Edición por id, `ChangeLog` y reversión; 2026-12-13: `save_memory`/`forget_memory` y embeddings tolerantes a fallos |
+| 4 | ✅ | Edición por id, `ChangeLog` y reversión; 2026-12-13: `save_memory`/`forget_memory` y embeddings tolerantes a fallos; 2026-12-14: M2 (memoria desde el chat, filtro/exportación y conflictos reversibles) |
 | 5 | ❌ | Clasificador no construido: las regex bastaron |
 | 6 | ❌ | `aria-v1` entrenado, evaluado, no mejora y borrado |
 | 7 | 🟦 | Parte A/B y OAuth desplegados; la OAuth App aún tiene la callback en `localhost`, falta cambiarla y probar el login real |
@@ -45,11 +45,11 @@ updated: 2026-12-13
 
 ## Calidad
 
-- Última corrida local: `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**53 archivos / 548 tests**), `build` ✅ y `build:worker` ✅ (16 imports WASM parcheados).
+- Última corrida local: `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**55 archivos / 560 tests**), `build` ✅ y `build:worker` ✅ (16 imports WASM parcheados).
 - Deploy del 2026-12-13 en Cloudflare (versión `0306d5af`), con `/api/health` en 200 y las rutas de WhatsApp/cron en 404.
 - CI de #22, #23, #24, #26–#33: 3/3 checks en verde. #15, #16, #21 y los Dependabot #4–#7 y #10 también cerraron con 3/3.
 - Variables usadas para validar: `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`.
-- Auditoría tras Prisma 7 + Next 16: **10 vulnerabilidades** (3 altas de `effect` vía `@prisma/config`, 7 moderadas, 0 críticas). Antes era 18 (5 altas). Prisma 8 RC no está autorizado.
+- Auditoría actual (`npm audit --omit=dev`): **17 avisos** (1 crítica de `cross-spawn` en build/Windows, 6 altas: `ws`, `miniflare`, `wrangler`, `effect`, `prisma` y `@prisma/config`; 10 moderadas). No se actualizaron las dependencias en M2; Prisma 8 RC no está autorizado.
 
 ## Datos y piloto
 

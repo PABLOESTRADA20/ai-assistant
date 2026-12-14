@@ -27,7 +27,7 @@ vi.mock('@/app/lib/llm-embed', () => ({
   EMBEDDING_DIM: 1024,
 }))
 
-const { createMemory } = await import('@/app/lib/memory')
+const { createMemory, detectConflictReason } = await import('@/app/lib/memory')
 
 const MEM_ID = '11111111-1111-4111-8111-111111111111'
 
@@ -102,5 +102,78 @@ describe('createMemory', () => {
     await expect(createMemory({ ...input, content: '   ' })).rejects.toThrow('Contenido vacío')
     expect(embedMod.embed).not.toHaveBeenCalled()
     expect(db.prisma.$executeRaw).not.toHaveBeenCalled()
+  })
+
+  it('avisa de una negación compatible pero no archiva nada', async () => {
+    embedMod.embed.mockResolvedValue('[0.1,0.2]')
+    db.prisma.$queryRaw.mockResolvedValue([
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        type: 'long_term',
+        category: 'preference',
+        content: 'al usuario no le gusta el café',
+        importance: 0.6,
+        confidence: 0.7,
+        tags: [],
+        source: 'assistant',
+        isCompressed: false,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        similarity: 0.88,
+      },
+    ])
+
+    const memory = await createMemory(input)
+
+    expect(memory.conflicts).toEqual([
+      expect.objectContaining({
+        content: 'al usuario no le gusta el café',
+        similarity: 0.88,
+        reason: 'negation',
+      }),
+    ])
+    // Solo el INSERT; nada de UPDATE/archivado automático.
+    expect(db.prisma.$executeRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignora vecinos por debajo del umbral de conflicto', async () => {
+    embedMod.embed.mockResolvedValue('[0.1,0.2]')
+    db.prisma.$queryRaw.mockResolvedValue([
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        type: 'long_term',
+        category: 'preference',
+        content: 'al usuario no le gusta el café',
+        importance: 0.6,
+        confidence: 0.7,
+        tags: [],
+        source: 'assistant',
+        isCompressed: false,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        similarity: 0.5,
+      },
+    ])
+
+    const memory = await createMemory(input)
+
+    expect(memory.conflicts).toBeUndefined()
+  })
+})
+
+describe('detectConflictReason', () => {
+  it('detecta una afirmación frente a su negación', () => {
+    expect(detectConflictReason('al usuario le gusta el café', 'al usuario no le gusta el café')).toBe(
+      'negation',
+    )
+  })
+
+  it('detecta marcas explícitas de cambio', () => {
+    expect(detectConflictReason('ahora uso VS Code', 'uso WebStorm')).toBe('change')
+    expect(detectConflictReason('uso WebStorm', 'ya no uso WebStorm')).toBe('negation')
+  })
+
+  it('no marca preferencias compatibles ni cambios de valor sin señal', () => {
+    expect(detectConflictReason('al usuario le gusta el café', 'al usuario le gusta el té')).toBeNull()
+    expect(detectConflictReason('mi color favorito es azul', 'mi color favorito es rojo')).toBeNull()
+    expect(detectConflictReason('', 'algo')).toBeNull()
   })
 })
