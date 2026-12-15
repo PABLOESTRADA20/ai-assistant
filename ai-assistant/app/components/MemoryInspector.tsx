@@ -82,15 +82,21 @@ export default function MemoryInspector({ open, onClose }: Props) {
   }, [filterType, filterCategory, showCompressed])
 
   useEffect(() => {
-    if (open) void load()
-  }, [open, load])
+    // En modo semántico el listado se recarga al abrir o cambiar filtros; en
+    // modo texto lo maneja el efecto con debounce de abajo.
+    if (open && searchMode === 'semantic') void load()
+  }, [open, searchMode, load])
 
   // En modo texto, filtrar mientras se escribe (con debounce) sin gastar
-  // embeddings ni esperar a que el usuario presione Enter.
+  // embeddings ni esperar a que el usuario presione Enter. Si se borra la
+  // consulta, vuelve al listado completo.
   useEffect(() => {
     if (!open || searchMode !== 'text') return
     const q = query.trim()
-    if (!q) return
+    if (!q) {
+      void load()
+      return
+    }
     const timer = setTimeout(() => void load({ q }), 350)
     return () => clearTimeout(timer)
   }, [open, searchMode, query, load])
