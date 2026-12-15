@@ -2,7 +2,7 @@
 title: Fase 4 — Modificar memorias y notas
 tags: [aria, fase4, datos, auditoria]
 estado: hecha
-fecha: 2026-10-15 (extensiones de memoria: 2026-12-13 y 2026-12-14)
+fecha: 2026-10-15 (extensiones de memoria: 2026-12-13, 2026-12-14 y 2026-12-15)
 ---
 
 # Fase 4 — Modificar memorias y notas ✅
@@ -37,7 +37,16 @@ fecha: 2026-10-15 (extensiones de memoria: 2026-12-13 y 2026-12-14)
 - **Conflictos conservadores**: al crear una memoria se buscan vecinos con similitud ≥ **0,82**; solo se avisa si hay negación en uno de los dos textos o una marca explícita de cambio (`ahora`, `ya no`, `cambié`…). Los cambios de valor sin esas señales no se marcan.
 - **Archivado reversible**: el aviso permite archivar la memoria anterior (`PATCH /api/memory/:id` con `isCompressed: true`). No se borra ni se archiva automáticamente; el Inspector las muestra con **Archivados** y permite restaurarlas.
 - **Separación cliente/servidor**: `app/lib/memory-meta.ts` centraliza tipos, categorías, etiquetas y topes sin importar Prisma; `app/lib/memory-export.ts` contiene la serialización y el nombre del archivo.
-- Tests: `memory-create.test.ts` (detección de negación/cambio y conflictos), `memory-search.test.ts` (`q` e inclusion de archivados), `memory-export.test.ts` y `data-change.test.ts` (`save_memory` con conflictos). Total: **55 archivos / 560 unitarios**.
+- Tests: `memory-create.test.ts` (detección de negación/cambio y conflictos), `memory-search.test.ts` (`q` e inclusion de archivados), `memory-export.test.ts` y `data-change.test.ts` (`save_memory` con conflictos). Total en el cierre de M2: **55 archivos / 560 unitarios**.
+
+## Extensión 2026-12-15 — M3: búsqueda híbrida y dedupe con etiquetas
+
+- **Búsqueda híbrida** (`searchMemoriesHybrid`): corre en paralelo la vía vectorial y la léxica (`ts_rank_cd` en español sobre contenido + fuente), funde por id con `orFuse` y marca cada resultado con `match: 'semantic' | 'text' | 'both'`. `recall_memory` y `/api/memory/search` la usan.
+- **Degradación a texto**: si el embedding falla (cuota o red), la búsqueda sigue con la vía léxica; no devuelve vacío. Los helpers puros (`orFuse`, `lexicalSim`, `normalizeLexical`) se movieron a `app/lib/search-fusion.ts` y `brain.ts` los reexporta para no romper tests.
+- **Dedupe con etiquetas**: al detectar una memoria casi idéntica (≥ 0,92) se refuerza la existente, se **unen las etiquetas** (máx. 8) y se devuelve `merged: true`; la API, el chat y el Inspector lo muestran como "memoria existente reforzada".
+- **Conflictos más finos**: `sin` ya no cuenta como negación (aparece en complementos como "sin azúcar") y "no solo" tampoco; las marcas de cambio cubren verbos habituales ("me mudé", "dejé de", "cambié", "pasé a/de", "empecé/comencé a", "renuncié", "terminé"). Sigue siendo conservador: no archiva nada solo.
+- **UX del Inspector**: el filtro de texto busca mientras se escribe (debounce de 350 ms), cada tarjeta indica si vino por semántica, texto o ambas, y ofrece **Archivar** (reversible) o **Borrar definitivamente** con confirmación explícita.
+- Tests: `memory-hybrid.test.ts` (fusión, solo-léxica, fallback y umbral), `memory-create.test.ts` (etiquetas fusionadas y conflictos) y `data-change.test.ts` (`merged`). Total: **56 archivos / 568 unitarios**.
 
 ## Aceptación en vivo (2026-10-15)
 

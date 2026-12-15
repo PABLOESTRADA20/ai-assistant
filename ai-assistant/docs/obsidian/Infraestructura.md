@@ -8,7 +8,7 @@ updated: 2026-12-13
 
 ## Stack
 
-Next 16.4.6 · React 18.3.1 · Tailwind 3.4.x · Prisma 7.10.1 · OpenNext 1.20.17 · wrangler 4.164.0 · Vitest 5.1.0 · ESLint 9.39.5 · @types/node 24.19.1.
+Next 16.4.6 · React 18.3.x · Tailwind 3.4.x · Prisma 7.10.1 · OpenNext 1.21.0 · wrangler 4.173.1 · Vitest 5.1.2 · ESLint 9.39.5 · @types/node 24.19.5.
 
 ## Runtime y build
 
@@ -18,7 +18,7 @@ Next 16.4.6 · React 18.3.1 · Tailwind 3.4.x · Prisma 7.10.1 · OpenNext 1.20.
 
 ## CI
 
-Tres checks: `Lint, typecheck, unit tests and build`, `Integration tests (Postgres)` y `Audit (no bloqueante)`. Validaciones locales con `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`. Última corrida local: 53 archivos / 548 tests en verde; `build:worker` parchea los 16 imports WASM y compila el Worker. Deploy del 2026-12-13 verificado (versión `0306d5af`): `/api/health` 200 y las rutas retiradas de WhatsApp/cron 404.
+Tres checks: `Lint, typecheck, unit tests and build`, `Integration tests (Postgres)` y `Audit (no bloqueante)`. Validaciones locales con `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`. Última corrida local (2026-12-15): 56 archivos / 568 tests en verde con OpenNext 1.21.0; `build:worker` parchea los 16 imports WASM y compila el Worker. Deploy del 2026-12-13 verificado (versión `0306d5af`): `/api/health` 200 y las rutas retiradas de WhatsApp/cron 404. M3 aún no está desplegado.
 
 ## Variables de entorno (solo nombres, nunca valores)
 
@@ -33,7 +33,7 @@ Tres checks: `Lint, typecheck, unit tests and build`, `Integration tests (Postgr
 
 ## Pendiente de infraestructura
 
-`npm run preview` no se pudo abrir aquí porque OpenNext pide sesión de Cloudflare. Auditoría tras Prisma 7 + Next 16: **10 vulnerabilidades** (3 altas de `effect` vía `@prisma/config`, 7 moderadas, 0 críticas). Ver [[Pendientes]].
+`npm run preview` no se pudo abrir aquí porque OpenNext pide sesión de Cloudflare. Auditoría tras actualizar OpenNext/Wrangler/uuid: **7 vulnerabilidades** (3 altas de `effect` vía `@prisma/config` → `prisma`, 4 moderadas de `terser` vía OpenNext, 0 críticas). `npm audit fix --force` propone downgrades rotos y no se aplica. Ver [[Pendientes]].
 
 ## Enlaces
 

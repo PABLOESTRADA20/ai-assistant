@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Decisiones
 tags: [aria, decisiones, adr]
-updated: 2026-11-23
+updated: 2026-12-15
 ---
 
 # Decisiones
@@ -47,6 +47,13 @@ updated: 2026-11-23
 | 2026-12-14 | Conflictos de memoria conservadores (similitud ≥ 0,82 + negación/cambio) | Evita archivar memorias complementarias por un simple cambio de valor |
 | 2026-12-14 | Archivar la memoria anterior, nunca borrarla | La decisión es del usuario y se puede restaurar desde el Inspector |
 | 2026-12-14 | Exportar solo las memorias visibles | El JSON coincide con los filtros de la pantalla y no sorprende |
+| 2026-12-15 | Búsqueda de memoria híbrida (vectorial + léxica) fundida con OR probabilístico | La semántica cubre paráfrasis; la léxica rescata nombres propios, siglas y términos exactos que el embedding diluye. `match` explica de dónde salió cada resultado |
+| 2026-12-15 | Si falla el embedding, buscar solo por texto | Es preferible una búsqueda parcial a un error o a una lista vacía cuando Workers AI agota cuota |
+| 2026-12-15 | Al deduplicar (≥ 0,92), unir etiquetas y devolver `merged` | Reforzar la memoria existente sin perder el contexto nuevo; el aviso evita que el usuario crea que se creó otra fila |
+| 2026-12-15 | Filtro de texto del Inspector con debounce de 350 ms | Busca mientras se escribe sin lanzar una consulta por tecla ni gastar embeddings |
+| 2026-12-15 | Afinar conflictos: excluir "sin"/"no solo" y sumar verbos de cambio | "Sin azúcar" no es una negación lógica y "no solo" suma; los verbos ("me mudé", "dejé de") expresan cambios reales sin abrir la puerta a falsos positivos por valores aislados |
+| 2026-12-15 | El Inspector separa Archivar de Borrar definitivamente | Archivar es reversible y debe ser la acción visible; el borrado duro queda con confirmación explícita y no se confunde con "Olvidar" |
+| 2026-12-15 | Actualizar OpenNext/Wrangler/uuid/resaltador sin `audit fix --force` | Reduce avisos reales sin aceptar los downgrades rotos que propone npm; Prisma 8 RC y React 19 siguen sin autorización |
 
 ## Enlaces
 

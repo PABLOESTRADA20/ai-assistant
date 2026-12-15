@@ -95,6 +95,16 @@ updated: 2026-11-24
 - Archivos nuevos: `app/lib/memory-meta.ts`, `app/lib/memory-export.ts`, `app/components/MemoryConflicts.tsx`; tests de conflictos, filtro y exportación.
 - Tests: **55 archivos / 560 unitarios**; `lint`, `typecheck` y `build` en verde. Sin deploy ni push en esta sesión.
 
+## 2026-12-15 — M3 de memoria y dependencias
+
+- Búsqueda híbrida: `searchMemoriesHybrid` corre en paralelo la vía vectorial y la léxica en español (`ts_rank_cd`), funde por id con `orFuse` y marca cada memoria con `match: 'semantic' | 'text' | 'both'`. La usan `recall_memory` y `/api/memory/search`.
+- Degradación: si Workers AI no puede calcular el embedding, la búsqueda sigue solo con la vía léxica. Los helpers puros se movieron a `app/lib/search-fusion.ts`; `brain.ts` los reexporta para no romper consumidores.
+- Dedupe: al reforzar una memoria casi idéntica (≥ 0,92) se unen las etiquetas (máx. 8) y se devuelve `merged: true`; la API, el chat y el Inspector lo muestran.
+- Conflictos: "sin" y "no solo" dejan de contar como negación; se reconocen cambios con verbos ("me mudé", "dejé de", "cambié", "pasé a/de", "empecé/comencé a", "renuncié", "terminé"). Sigue sin archivar nada automáticamente.
+- Inspector: el filtro de texto busca con debounce de 350 ms mientras se escribe; cada tarjeta indica si vino por semántica, texto o ambas y permite Archivar (reversible) o Borrar definitivamente.
+- Dependencias: OpenNext 1.21.0, Wrangler 4.173.1, Vitest 5.1.2, uuid 11.1.1, `react-syntax-highlighter` 16.1.2 y ajustes menores de tipos/PostCSS/tsx. Se quitó `@types/uuid` (uuid 11 trae tipos). Auditoría: **10 → 7 avisos** (3 altas de Prisma/effect, 4 moderadas de terser/OpenNext, 0 críticas), sin forzar downgrades.
+- Tests: **56 archivos / 568 unitarios**; `lint`, `typecheck`, `build` y `build:worker` en verde. `test:integration` no corrió por falta de Postgres/Docker. Sin deploy ni push.
+
 ## Regla para futuras sesiones
 
 Al cerrar una sesión, añadir aquí una entrada corta y actualizar [[Estado actual]] + la nota de fase correspondiente.

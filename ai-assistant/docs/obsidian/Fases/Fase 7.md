@@ -2,7 +2,7 @@
 title: Fase 7 — Borrar, ramas libres y auto-fusión
 tags: [aria, fase7, github, gitlab, oauth]
 estado: en curso
-fecha: 2026-10-16 a 2026-12-13
+fecha: 2026-10-16 a 2026-12-15
 ---
 
 # Fase 7 — Escritura avanzada 🟦 En curso
@@ -55,6 +55,54 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 
 - **Pendiente:** cambiar la callback de la OAuth App a la URL pública y probar el login real; después, Google OAuth y GitLab con token real.
 - **Pendiente:** prueba en vivo de `github_delete_file` y `github_merge_pull_request` con CI verde. `GITHUB_AUTO_MERGE` debe quedar en `false` salvo durante esa prueba.
+
+### Checklist de prueba en vivo
+
+> [!warning] Antes de empezar
+> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker actual (`0306d5af`) ya tiene la callback canónica; M3 todavía no está desplegado.
+
+**1. Callback y configuración (acción del usuario en el navegador)**
+
+- [ ] En GitHub → Settings → Developer settings → OAuth Apps, poner *Authorization callback URL* en `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` (sin `?provider=`).
+- [ ] Confirmar que `GITHUB_OAUTH_ALLOWED_LOGIN` es el **usuario** de GitHub, no el email ni el nombre visible.
+- [ ] Confirmar que `ARIA_OAUTH_REDIRECT_BASE` es la URL pública y que `ARIA_SESSION_SECRET` está definido.
+- [ ] Para GitLab: crear token con `api` + `read_repository` + `write_repository` y cargarlo como `GITLAB_TOKEN`.
+- [ ] Para probar escritura en GitHub: cargar `GITHUB_TOKEN` con permiso sobre un repo de prueba y `GITHUB_WRITE_ENABLED=true`; dejar `GITHUB_AUTO_MERGE=false` hasta el paso de fusión.
+
+**2. Humo de OAuth**
+
+- [ ] `GET /api/health` → 200.
+- [ ] `GET /api/auth` → `required: true` y GitHub entre los proveedores configurados.
+- [ ] `GET /api/auth/oauth/start?provider=github` → 302 a GitHub con la callback pública y `state=github.<uuid>`.
+- [ ] Login completo en el navegador; la sesión queda en `localStorage` y una llamada autenticada con `Authorization: Bearer` funciona.
+- [ ] Cerrar sesión y verificar que el token local se borra.
+
+**3. GitHub en vivo (repo de prueba, nunca `main` directo)**
+
+- [ ] Lectura: `github_list_repos`, `github_browse_repo` y `github_read_file`.
+- [ ] Escritura: `github_apply_patch` crea una rama y un PR; `main` queda intacta.
+- [ ] Borrado: `github_delete_file` abre un PR de borrado y rechaza rutas prohibidas (`.github/workflows`, carpetas).
+- [ ] Fusión: con CI en verde y `GITHUB_AUTO_MERGE=true` solo durante la prueba, `github_merge_pull_request` verifica los checks y fusiona; después volver a `GITHUB_AUTO_MERGE=false`.
+- [ ] Confirmar que un CI en cola/rojo y un conflicto bloquean la fusión.
+- [ ] Limpiar ramas/PRs de prueba.
+
+**4. GitLab en vivo**
+
+- [ ] Ruteo con `gitlab:grupo/proyecto` o URL de GitLab.
+- [ ] Lectura y escritura por rama; apertura de MR.
+- [ ] Consulta de pipelines/checks y auto-fusión solo con CI en verde.
+- [ ] Verificar que un token ausente o sin permisos devuelve un error claro, no un 500.
+
+**5. Google OAuth (si hay credenciales)**
+
+- [ ] Configurar cliente y callback pública; probar login y lista blanca.
+- [ ] Si no hay credenciales, dejar constancia y no bloquear GitHub/GitLab.
+
+**6. Cierre**
+
+- [ ] Registrar evidencia sin secretos en esta nota y en [[Pendientes]].
+- [ ] Si todo pasa, actualizar el estado de Fase 7; si algo falla, anotar el error exacto y el paso que lo reprodujo.
+- [ ] No hacer deploy ni push sin autorización explícita.
 
 ## Guardarraíles que no se relajan
 

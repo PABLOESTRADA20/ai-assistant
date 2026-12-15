@@ -1,17 +1,17 @@
 ---
 title: ARIA — Estado actual
 tags: [aria, estado, versiones]
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Estado actual
 
 > [!tip] Fecha de corte
-> 2026-12-14, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth, memoria explícita y M2 de memoria).
+> 2026-12-15, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth, memoria explícita, M2 y **M3 de memoria**).
 
 ## Repositorio
 
-- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `ac37238` (memoria explícita), `b6ad251` (callback OAuth canónica) y `92495ed` (limpieza de WhatsApp/Meta). El cierre **M2 de memoria** se documenta en [[Fases/Fase 4]].
+- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `3847c0b` (M3 de memoria), `a11a0d4` (dependencias), `b65bf83` (M2 de memoria), `ac37238` (memoria explícita) y `b6ad251` (callback OAuth canónica). El detalle de **M3** está en [[Fases/Fase 4]].
 - Deploy verificado el 2026-12-13 (versión `0306d5af`): `/api/health` → 200; `/api/whatsapp/webhook` y `/api/cron/daily-summary` → 404.
 - Las ramas ya fusionadas no se borran: `feat/piloto-signal-quality`, `fix/audit-idempotente`, `feat/testgen-dataset`, `feat/oauth-fase7` y el resto siguen vivas.
 - PRs fusionados con **merge commit**: #3 → `59974dc`, #13 → `c1ea9e3`, #14 → `eb68f0b`, #17 → `c69e070`, #18 → `58250b7`, #19 → `3530f64`, #20 → `1e66de9`, #21 → `1ea90f0`, #16 → `af0032b`, #15 → `b795264`, #22 → `527137b`, #23 → `a835beb`, #24 → `93269a9`, #26 → `d3f64ea`, #27 → `d0c2557`, #28 → `fda75f9`, #29 → `41042bb`, #30 → `2bc43c6`. Ver [[Registro de PRs]].
@@ -25,7 +25,7 @@ updated: 2026-12-14
 | 1 | ✅ | Parches exactos, PR real #1 en `web_anime` |
 | 2 | ✅ | CI consultada antes de decir "listo" |
 | 3 | ✅ | Índice completo; detalle de recuentos en [[Fases/Fase 3]] |
-| 4 | ✅ | Edición por id, `ChangeLog` y reversión; 2026-12-13: `save_memory`/`forget_memory` y embeddings tolerantes a fallos; 2026-12-14: M2 (memoria desde el chat, filtro/exportación y conflictos reversibles) |
+| 4 | ✅ | Edición por id, `ChangeLog` y reversión; 2026-12-13: `save_memory`/`forget_memory` y embeddings tolerantes a fallos; 2026-12-14: M2 (memoria desde el chat, filtro/exportación y conflictos reversibles); 2026-12-15: M3 (búsqueda híbrida, dedupe con etiquetas, conflictos más finos y UX de archivar/borrar) |
 | 5 | ❌ | Clasificador no construido: las regex bastaron |
 | 6 | ❌ | `aria-v1` entrenado, evaluado, no mejora y borrado |
 | 7 | 🟦 | Parte A/B y OAuth desplegados; la OAuth App aún tiene la callback en `localhost`, falta cambiarla y probar el login real |
@@ -34,22 +34,24 @@ updated: 2026-12-14
 
 | Paquete | Versión |
 |---|---|
-| `next` | 15.5.29 |
-| `@opennextjs/cloudflare` | 1.20.17 |
-| `prisma` / `@prisma/client` | 6.19.3 |
-| `react` | 18 |
+| `next` | 16.4.6 |
+| `@opennextjs/cloudflare` | 1.21.0 |
+| `prisma` / `@prisma/client` | 7.10.1 |
+| `react` | 18.3.x (aviso de deprecación para Next 17) |
 | `tailwindcss` | 3.4.x |
-| `wrangler` | 4.164.0 (antes 4.158.0 y 4.130.0) |
-| `@types/node` | 24.19.1 |
-| `vitest` | 5.1.0 |
+| `wrangler` | 4.173.1 (antes 4.164.0) |
+| `@types/node` | 24.19.5 |
+| `vitest` | 5.1.2 |
+| `uuid` | 11.1.1 |
+| `react-syntax-highlighter` | 16.1.2 |
 
 ## Calidad
 
-- Última corrida local: `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**55 archivos / 560 tests**), `build` ✅ y `build:worker` ✅ (16 imports WASM parcheados).
+- Última corrida local (2026-12-15): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**56 archivos / 568 tests**), `build` ✅ y `build:worker` ✅ con OpenNext 1.21.0 (16 imports WASM parcheados). `test:integration` no se pudo ejecutar: no hay Docker ni `TEST_DATABASE_URL` en esta PC.
 - Deploy del 2026-12-13 en Cloudflare (versión `0306d5af`), con `/api/health` en 200 y las rutas de WhatsApp/cron en 404.
 - CI de #22, #23, #24, #26–#33: 3/3 checks en verde. #15, #16, #21 y los Dependabot #4–#7 y #10 también cerraron con 3/3.
 - Variables usadas para validar: `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`.
-- Auditoría actual (`npm audit --omit=dev`): **17 avisos** (1 crítica de `cross-spawn` en build/Windows, 6 altas: `ws`, `miniflare`, `wrangler`, `effect`, `prisma` y `@prisma/config`; 10 moderadas). No se actualizaron las dependencias en M2; Prisma 8 RC no está autorizado.
+- Auditoría actual (`npm audit --omit=dev`): **7 avisos** (3 altas de `effect` → `@prisma/config` → `prisma`; 4 moderadas de `terser` → `@node-minify/terser` → `@opennextjs/aws` → `@opennextjs/cloudflare`; 0 críticas). `npm audit fix --force` no es una opción: bajaría Prisma a 6.12 o OpenNext a 0.2.1. Las altas se resolverían con Prisma 8 RC, no autorizado; las moderadas dependen de que OpenNext actualice su cadena de minificación.
 
 ## Datos y piloto
 
@@ -63,9 +65,10 @@ updated: 2026-12-14
 - **OAuth de GitHub:** el código ya usa la callback canónica y producción está desplegada. La OAuth App tiene registrada `http://localhost:3000/api/auth/oauth/callback`; hay que cambiarla a `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` y confirmar que `GITHUB_OAUTH_ALLOWED_LOGIN` sea el usuario real de GitHub. Sin eso, GitHub responde `redirect_uri_mismatch`.
 - Fase 7 en vivo: faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`; Google OAuth sigue sin credenciales. El flujo OAuth de GitHub está cubierto con mocks y probado hasta el canje.
 - Deploy en Cloudflare verificado.
-- 5 vulnerabilidades altas pendientes de aplicar los saltos ya autorizados (Prisma 7 / Next 16).
+- 3 vulnerabilidades altas quedan en la cadena de Prisma (`effect`); solo se resolverían con Prisma 8 RC, que no está autorizado. Las 4 moderadas restantes son de la cadena de `terser` de OpenNext y no tienen parche compatible.
 - Dependabot abiertos excluidos por la versión acordada o CI roja: #9 (`react-dom`, CI roja), #11 (`@types/node` 26), #12 (Tailwind 4). No se cierran sin autorización.
 - Reindexación forzada no ejecutada aquí: sin Docker, `TEST_DATABASE_URL` ni cuota. El recuento vigente (215/215 y 1.344 trozos) ya está en `ROADMAP.md`; el comando es `npm run db:index-code -- --force`. Ver [[Pendientes]].
+- Prueba en vivo de M3 pendiente: la búsqueda híbrida y la fusión de etiquetas están cubiertas con mocks, pero falta probarlas contra Postgres/Worker reales. El checklist de OAuth y pruebas en vivo está en [[Fases/Fase 7#Checklist de prueba en vivo]].
 
 ## Reglas operativas
 

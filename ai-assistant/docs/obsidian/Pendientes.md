@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Pendientes
 tags: [aria, pendientes, bloqueos]
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 
 # Pendientes
@@ -11,7 +11,7 @@ updated: 2026-12-13
 
 ## Bloqueos externos
 
-1. **OAuth de GitHub**: en GitHub → Settings → Developer settings → OAuth Apps, cambiar la *Authorization callback URL* a `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` (sin query) y probar el login real. Verificar que `GITHUB_OAUTH_ALLOWED_LOGIN` sea el usuario de GitHub (no el email). Google OAuth sigue sin credenciales.
+1. **OAuth de GitHub**: en GitHub → Settings → Developer settings → OAuth Apps, cambiar la *Authorization callback URL* a `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` (sin query) y probar el login real. Verificar que `GITHUB_OAUTH_ALLOWED_LOGIN` sea el usuario de GitHub (no el email). Google OAuth sigue sin credenciales. Checklist detallado en [[Fases/Fase 7#Checklist de prueba en vivo]].
 2. Token de **GitLab** y prueba en vivo de lectura/escritura, MR, pipelines y auto-fusión.
 3. Prueba real en GitHub de `github_delete_file` y `github_merge_pull_request` con CI verde (`GITHUB_AUTO_MERGE=false` salvo durante la prueba).
 4. Credenciales y entorno: faltan `GITHUB_TOKEN`, `GITLAB_TOKEN` y `kaggle.json`; las credenciales de GitHub OAuth (`GITHUB_OAUTH_CLIENT_ID`/`SECRET`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`) ya están cargadas.
@@ -19,8 +19,11 @@ updated: 2026-12-13
 ## Deuda técnica
 
 - [x] Prisma 7 y Next 16 ejecutados el 2026-11-25 con autorización explícita (PR #32, #33 y salto de Next). La auditoría bajó de 18 a **10** avisos: 3 altas (`effect` → `@prisma/config` → `prisma`), 7 moderadas, 0 críticas. Prisma 8 RC sigue sin autorizarse.
+- [x] Dependencias actualizadas el 2026-12-15 sin saltos mayores: OpenNext 1.21.0, Wrangler 4.173.1, Vitest 5.1.2, uuid 11.1.1, `react-syntax-highlighter` 16.1.2 y ajustes de tipos/PostCSS/tsx. Auditoría: **7 avisos** (3 altas de `effect` vía Prisma, 4 moderadas de `terser` vía OpenNext; 0 críticas). `npm audit fix --force` no se aplica porque propone bajar Prisma a 6.12 o OpenNext a 0.2.1.
 - Dependabot actualizado el 2026-11-25: fusionados #15, #16, #4–#7, #10, #32 y #33 (todos con CI verde). Siguen abiertos #9 (CI roja), #11 (`@types/node` 26) y #12 (Tailwind 4), excluidos por las versiones acordadas; #8 estaba cerrado. No se cierran sin decisión explícita.
-- [x] OpenNext 1.20.17 admite Next 16.4.6 (`>=16.4.5`); se quitó `--dangerouslyUseUnsupportedNextVersion` y el parche de WASM sigue aplicando. `next dev/build` fuerzan webpack por el externalizado del WASM de Prisma.
+- [x] M3 de memoria (2026-12-15): búsqueda híbrida vectorial+léxica con `match`, degradación a solo-texto si falla el embedding, dedupe con unión de etiquetas (`merged`) y filtro con debounce en el Inspector. Tests: `memory-hybrid.test.ts`, `memory-create.test.ts` y `data-change.test.ts`; **56 archivos / 568 unitarios**.
+- [ ] Prueba en vivo de M3 contra Postgres/Worker: confirmar la consulta `websearch_to_tsquery('spanish', …)`, la fusión de puntajes y la unión de etiquetas en una fila real. Requiere BD y cuota de Workers AI.
+- [x] OpenNext 1.21.0 admite Next 16.4.6 (`>=16.4.5`); se quitó `--dangerouslyUseUnsupportedNextVersion` y el parche de WASM sigue aplicando. `next dev/build` fuerzan webpack por el externalizado del WASM de Prisma.
 - [x] `ROADMAP.md` actualizado al recuento real: 215/215 ficheros y 1.344 trozos. Existe `npm run db:index-code -- --force` para repetir la indexación tras cambiar el chunker.
 - [x] Matiz de Fase 2 resuelto: PR recién abierto sin checks → `pending` + `checks_registered:false`; la auto-fusión espera.
 - [x] Fase 4: añadido `tests/integration/changelog.test.ts` para el SQL crudo (se omite sin `TEST_DATABASE_URL`). 2026-12-13: `save_memory`/`forget_memory`, olvido reversible y guardado sin embedding; falta la prueba en vivo con cuota de Workers AI agotada y sigue el solapamiento "nota" con el vault.
