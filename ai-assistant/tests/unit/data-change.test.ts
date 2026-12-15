@@ -201,6 +201,16 @@ describe('save_memory', () => {
     )
   })
 
+  it('informa cuando la memoria se fusionó con una casi idéntica', async () => {
+    memoryMod.createMemory.mockResolvedValue(memoryRow({ merged: true }))
+
+    const res = JSON.parse(await call('save_memory', { content: 'al usuario le gusta el café' }))
+
+    expect(res.success).toBe(true)
+    expect(res.merged).toBe(true)
+    expect(res.message).toMatch(/reforzada/)
+  })
+
   it('devuelve conflictos y combina los avisos sin borrar nada', async () => {
     memoryMod.createMemory.mockResolvedValue(
       memoryRow({

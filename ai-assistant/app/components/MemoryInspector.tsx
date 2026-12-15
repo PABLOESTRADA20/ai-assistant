@@ -85,6 +85,16 @@ export default function MemoryInspector({ open, onClose }: Props) {
     if (open) void load()
   }, [open, load])
 
+  // En modo texto, filtrar mientras se escribe (con debounce) sin gastar
+  // embeddings ni esperar a que el usuario presione Enter.
+  useEffect(() => {
+    if (!open || searchMode !== 'text') return
+    const q = query.trim()
+    if (!q) return
+    const timer = setTimeout(() => void load({ q }), 350)
+    return () => clearTimeout(timer)
+  }, [open, searchMode, query, load])
+
   const runSearch = async () => {
     const q = query.trim()
     if (!q) {
@@ -135,13 +145,19 @@ export default function MemoryInspector({ open, onClose }: Props) {
   }
 
   const remove = async (id: string) => {
-    if (!window.confirm('¿Olvidar esta memoria? Esta acción no se puede deshacer.')) return
+    if (
+      !window.confirm(
+        '¿Borrar esta memoria para siempre? No se puede deshacer. Para conservarla, usá Archivar.',
+      )
+    ) {
+      return
+    }
     setBusyId(id)
     try {
       const res = await apiFetch(`/api/memory/${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('No se pudo borrar')
       setRecords((prev) => prev.filter((r) => r.id !== id))
-      setNotice('Memoria olvidada')
+      setNotice('Memoria borrada definitivamente')
       void load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al borrar')
@@ -179,11 +195,13 @@ export default function MemoryInspector({ open, onClose }: Props) {
       setAdding(false)
       setConflicts(nextConflicts)
       setNotice(
-        typeof data.warning === 'string'
-          ? data.warning
-          : nextConflicts.length > 0
-            ? 'Memoria añadida. Revisá la posible contradicción.'
-            : 'Memoria añadida',
+        data.merged
+          ? 'Ya existía una memoria casi idéntica; se reforzó'
+          : typeof data.warning === 'string'
+            ? data.warning
+            : nextConflicts.length > 0
+              ? 'Memoria añadida. Revisá la posible contradicción.'
+              : 'Memoria añadida',
       )
       await load()
     } catch (e) {
@@ -513,6 +531,15 @@ export default function MemoryInspector({ open, onClose }: Props) {
                       <Archive size={9} /> archivada
                     </span>
                   )}
+                  {m.match && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-md"
+                      style={{ background: 'var(--surface-3)', color: 'var(--text-muted)' }}
+                      title="Vía por la que apareció: semántica, texto o ambas"
+                    >
+                      {m.match === 'both' ? 'híbrida' : m.match === 'text' ? 'texto' : 'semántica'}
+                    </span>
+                  )}
                   {typeof m.similarity === 'number' && (
                     <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                       sim {Math.round(m.similarity * 100)}%
@@ -592,7 +619,7 @@ export default function MemoryInspector({ open, onClose }: Props) {
                       >
                         <Pencil size={11} />
                       </button>
-                      {m.isCompressed && (
+                      {m.isCompressed ? (
                         <button
                           onClick={() => void setArchived(m.id, false)}
                           disabled={busy}
@@ -602,13 +629,23 @@ export default function MemoryInspector({ open, onClose }: Props) {
                         >
                           {busy ? <Loader2 size={11} className="animate-spin" /> : <RotateCcw size={11} />}
                         </button>
+                      ) : (
+                        <button
+                          onClick={() => void setArchived(m.id, true)}
+                          disabled={busy}
+                          className="w-6 h-6 rounded-lg flex items-center justify-center transition hover:opacity-70 disabled:opacity-40"
+                          style={{ color: 'var(--text-muted)' }}
+                          title="Archivar (se puede restaurar)"
+                        >
+                          {busy ? <Loader2 size={11} className="animate-spin" /> : <Archive size={11} />}
+                        </button>
                       )}
                       <button
                         onClick={() => remove(m.id)}
                         disabled={busy}
                         className="w-6 h-6 rounded-lg flex items-center justify-center transition hover:bg-red-500/20 disabled:opacity-40"
                         style={{ color: '#f87171' }}
-                        title="Olvidar"
+                        title="Borrar definitivamente"
                       >
                         {busy ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
                       </button>

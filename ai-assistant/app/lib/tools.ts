@@ -1181,7 +1181,7 @@ async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
 
   return JSON.stringify({
     success: true,
-    message: 'Memoria guardada.',
+    message: saved.merged ? 'Memoria existente reforzada.' : 'Memoria guardada.',
     id: saved.id,
     memory: {
       content: saved.content,
@@ -1190,6 +1190,7 @@ async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
       importance: saved.importance,
       tags: saved.tags,
     },
+    ...(saved.merged ? { merged: true } : {}),
     ...(saved.conflicts && saved.conflicts.length > 0
       ? { conflicts: saved.conflicts }
       : {}),
@@ -1594,8 +1595,8 @@ async function semanticSearchVault(query: string): Promise<string> {
 
 async function recallMemory(query: string): Promise<string> {
   try {
-    const { searchSemanticMemories } = await import('@/app/lib/memory')
-    const memories = await searchSemanticMemories(query, 5, 0.4)
+    const { searchMemoriesHybrid } = await import('@/app/lib/memory')
+    const memories = await searchMemoriesHybrid(query, 5, 0.4)
     if (memories.length === 0) {
       return JSON.stringify({ memories: [], note: 'No hay memorias relevantes sobre este tema' })
     }
@@ -1608,6 +1609,7 @@ async function recallMemory(query: string): Promise<string> {
         content: m.content,
         importance: m.importance,
         similarity: m.similarity,
+        match: m.match,
         recalledAt: m.createdAt.toISOString(),
       })),
     })

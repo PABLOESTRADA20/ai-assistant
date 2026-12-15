@@ -165,11 +165,13 @@ function MemoryEditor({ text, onClose }: { text: string; onClose: () => void }) 
       const nextConflicts = Array.isArray(data.conflicts) ? data.conflicts : []
       setConflicts(nextConflicts)
       setNotice(
-        typeof data.warning === 'string'
-          ? data.warning
-          : nextConflicts.length > 0
-            ? 'Guardado. Revisá la posible contradicción.'
-            : 'Guardado en memoria',
+        data.merged
+          ? 'Ya existía una memoria casi idéntica; se reforzó'
+          : typeof data.warning === 'string'
+            ? data.warning
+            : nextConflicts.length > 0
+              ? 'Guardado. Revisá la posible contradicción.'
+              : 'Guardado en memoria',
       )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al guardar')

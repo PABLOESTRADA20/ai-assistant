@@ -80,11 +80,12 @@ export const POST = withAuth(async (req: Request) => {
       tags,
       source: typeof body.source === 'string' ? body.source : 'manual',
     })
-    const { conflicts, ...memory } = saved
+    const { conflicts, merged, ...memory } = saved
 
     return NextResponse.json(
       {
         memory,
+        ...(merged ? { merged: true } : {}),
         ...(conflicts && conflicts.length > 0 ? { conflicts } : {}),
         ...(memory.embeddingPending
           ? {

@@ -74,17 +74,31 @@ describe('createMemory', () => {
     expect(memory.embeddingPending).toBeUndefined()
   })
 
-  it('reutiliza una memoria casi idéntica en vez de duplicarla', async () => {
+  it('reutiliza una memoria casi idéntica y une sus etiquetas', async () => {
     embedMod.embed.mockResolvedValue('[0.1,0.2]')
     db.prisma.$queryRaw.mockResolvedValue([
-      { id: MEM_ID, importance: 0.5, confidence: 0.5, similarity: 0.97 },
+      {
+        id: MEM_ID,
+        importance: 0.5,
+        confidence: 0.5,
+        tags: ['café'],
+        similarity: 0.97,
+      },
     ])
 
-    const memory = await createMemory(input)
+    const memory = await createMemory({ ...input, tags: ['bebida'] })
 
     // Solo el UPDATE de refuerzo; nada de INSERT.
     expect(db.prisma.$executeRaw).toHaveBeenCalledTimes(1)
     expect(memory.id).toBe(MEM_ID)
+    expect(memory.merged).toBe(true)
+    // El JSON de etiquetas viaja como valor del SQL crudo: conserva ambas.
+    const values = db.prisma.$executeRaw.mock.calls[0].slice(1)
+    expect(
+      values.some(
+        (v) => typeof v === 'string' && v.includes('café') && v.includes('bebida'),
+      ),
+    ).toBe(true)
   })
 
   it('si el embedding falla guarda igual con vector nulo y lo avisa', async () => {
@@ -175,5 +189,17 @@ describe('detectConflictReason', () => {
     expect(detectConflictReason('al usuario le gusta el café', 'al usuario le gusta el té')).toBeNull()
     expect(detectConflictReason('mi color favorito es azul', 'mi color favorito es rojo')).toBeNull()
     expect(detectConflictReason('', 'algo')).toBeNull()
+  })
+
+  it('no confunde "sin" ni "no solo" con una negación', () => {
+    expect(detectConflictReason('tomo café sin azúcar', 'tomo café con azúcar')).toBeNull()
+    expect(detectConflictReason('no solo me gusta el café', 'me gusta el café')).toBeNull()
+  })
+
+  it('detecta cambios expresados con verbos frecuentes', () => {
+    expect(detectConflictReason('me mudé a Madrid', 'vivo en Barcelona')).toBe('change')
+    expect(detectConflictReason('dejé de fumar', 'fumo')).toBe('change')
+    expect(detectConflictReason('cambié de editor', 'uso VS Code')).toBe('change')
+    expect(detectConflictReason('comencé a usar TypeScript', 'uso JavaScript')).toBe('change')
   })
 })
