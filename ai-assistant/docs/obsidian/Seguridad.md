@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Seguridad
 tags: [aria, seguridad, auth]
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 
 # Seguridad
@@ -10,7 +10,7 @@ updated: 2026-12-13
 
 - La app acepta **solo** `Authorization: Bearer`: la clave compartida o una sesión OAuth firmada (HMAC-SHA256). La cookie `aria_token` **ya no autoriza**; `aria_oauth_state` es solo anti-CSRF.
 - En producción la app falla cerrada si falta `ARIA_ACCESS_TOKEN` (guard en el deploy + tests). `requireAuth` sí acepta una sesión OAuth válida aunque falte esa clave.
-- OAuth de GitHub/Google **en código y desplegado**: `state` en cookie HttpOnly, canje de código, lista blanca de un solo usuario y sesión de 7 días por defecto (`ARIA_SESSION_TTL_SECONDS`). La callback es `https://TU_DOMINIO/api/auth/oauth/callback` (sin query). El login real de GitHub quedó bloqueado porque la OAuth App tiene registrada `http://localhost:3000/...`; hay que cambiarla por la URL pública y confirmar la lista blanca. Ver [[Fases/Fase 7]].
+- OAuth de GitHub/Google **en código y desplegado**: `state` en cookie HttpOnly, canje de código, lista blanca de un solo usuario y sesión de 7 días por defecto (`ARIA_SESSION_TTL_SECONDS`). La callback es `https://TU_DOMINIO/api/auth/oauth/callback` (sin query). El login real de **GitHub** se verificó en producción el 2026-12-16 con la GitHub App `ARIA` (sesión firmada en `localStorage`, `provider: github`, usuario `PABLOESTRADA20`; `/api/conversations` respondió 200 con Bearer). Google sigue sin credenciales. Ver [[Fases/Fase 7]].
 
 ## Agente local
 

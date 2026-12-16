@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Decisiones
 tags: [aria, decisiones, adr]
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Decisiones
@@ -54,6 +54,7 @@ updated: 2026-12-15
 | 2026-12-15 | Afinar conflictos: excluir "sin"/"no solo" y sumar verbos de cambio | "Sin azúcar" no es una negación lógica y "no solo" suma; los verbos ("me mudé", "dejé de") expresan cambios reales sin abrir la puerta a falsos positivos por valores aislados |
 | 2026-12-15 | El Inspector separa Archivar de Borrar definitivamente | Archivar es reversible y debe ser la acción visible; el borrado duro queda con confirmación explícita y no se confunde con "Olvidar" |
 | 2026-12-15 | Actualizar OpenNext/Wrangler/uuid/resaltador sin `audit fix --force` | Reduce avisos reales sin aceptar los downgrades rotos que propone npm; Prisma 8 RC y React 19 siguen sin autorización |
+| 2026-12-16 | Usar la GitHub App `ARIA` con varias Redirect URIs (pública + `localhost`) | Una OAuth App clásica solo admite una callback; con la pública registrada, el login real de producción quedó verificado |
 
 ## Enlaces
 

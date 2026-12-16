@@ -1,7 +1,7 @@
 ---
 title: ARIA — Cronología
 tags: [aria, historia, linea-de-tiempo]
-updated: 2026-11-24
+updated: 2026-12-16
 ---
 
 # Cronología
@@ -104,6 +104,13 @@ updated: 2026-11-24
 - Inspector: el filtro de texto busca con debounce de 350 ms mientras se escribe; cada tarjeta indica si vino por semántica, texto o ambas y permite Archivar (reversible) o Borrar definitivamente.
 - Dependencias: OpenNext 1.21.0, Wrangler 4.173.1, Vitest 5.1.2, uuid 11.1.1, `react-syntax-highlighter` 16.1.2 y ajustes menores de tipos/PostCSS/tsx. Se quitó `@types/uuid` (uuid 11 trae tipos). Auditoría: **10 → 7 avisos** (3 altas de Prisma/effect, 4 moderadas de terser/OpenNext, 0 críticas), sin forzar downgrades.
 - Tests: **56 archivos / 568 unitarios**; `lint`, `typecheck`, `build` y `build:worker` en verde. `test:integration` no corrió por falta de Postgres/Docker. Sin deploy ni push.
+
+## 2026-12-16 — login real de GitHub en producción
+
+- GitHub App `ARIA`: el usuario agregó `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` a **Redirect URIs** conservando `localhost`, y completó el login en el navegador.
+- Verificación en vivo sin imprimir el token: `/api/auth` devolvió `required: true` y `providers: ['github']`; `/api/auth/oauth/start?provider=github` redirigió a GitHub con la callback pública; el callback entregó una sesión firmada en `localStorage` (`provider: github`, usuario `PABLOESTRADA20`, vence el 2026-12-23) y `GET /api/conversations` con `Authorization: Bearer` respondió 200.
+- Limpieza de sesión: al alterar el token local, `/api/conversations` devolvió 401, la app borró `aria_access_token` de `localStorage` y mostró el login; se restauró la sesión original (200 de nuevo). No hay botón visible de cerrar sesión: anotado en [[Pendientes]] como mejora.
+- Documentación actualizada (README, ROADMAP, vault). Sin deploy, sin push y sin cambios de código; M3 sigue sin desplegar y faltan las pruebas de escritura GitHub/GitLab y Google OAuth.
 
 ## Regla para futuras sesiones
 

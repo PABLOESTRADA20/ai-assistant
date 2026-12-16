@@ -1,17 +1,17 @@
 ---
 title: ARIA — Estado actual
 tags: [aria, estado, versiones]
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Estado actual
 
 > [!tip] Fecha de corte
-> 2026-12-15, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth, memoria explícita, M2 y **M3 de memoria**).
+> 2026-12-16, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth, memoria explícita, M2 y **M3 de memoria**; el login real de GitHub ya está verificado en producción).
 
 ## Repositorio
 
-- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `3847c0b` (M3 de memoria), `a11a0d4` (dependencias), `b65bf83` (M2 de memoria), `ac37238` (memoria explícita) y `b6ad251` (callback OAuth canónica). El detalle de **M3** está en [[Fases/Fase 4]].
+- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `1430b42` (fix filtro de texto), `24e64f1` (docs M3 y checklist), `3847c0b` (M3 de memoria), `a11a0d4` (dependencias) y `b65bf83` (M2 de memoria). El detalle de **M3** está en [[Fases/Fase 4]].
 - Deploy verificado el 2026-12-13 (versión `0306d5af`): `/api/health` → 200; `/api/whatsapp/webhook` y `/api/cron/daily-summary` → 404.
 - Las ramas ya fusionadas no se borran: `feat/piloto-signal-quality`, `fix/audit-idempotente`, `feat/testgen-dataset`, `feat/oauth-fase7` y el resto siguen vivas.
 - PRs fusionados con **merge commit**: #3 → `59974dc`, #13 → `c1ea9e3`, #14 → `eb68f0b`, #17 → `c69e070`, #18 → `58250b7`, #19 → `3530f64`, #20 → `1e66de9`, #21 → `1ea90f0`, #16 → `af0032b`, #15 → `b795264`, #22 → `527137b`, #23 → `a835beb`, #24 → `93269a9`, #26 → `d3f64ea`, #27 → `d0c2557`, #28 → `fda75f9`, #29 → `41042bb`, #30 → `2bc43c6`. Ver [[Registro de PRs]].
@@ -28,7 +28,7 @@ updated: 2026-12-15
 | 4 | ✅ | Edición por id, `ChangeLog` y reversión; 2026-12-13: `save_memory`/`forget_memory` y embeddings tolerantes a fallos; 2026-12-14: M2 (memoria desde el chat, filtro/exportación y conflictos reversibles); 2026-12-15: M3 (búsqueda híbrida, dedupe con etiquetas, conflictos más finos y UX de archivar/borrar) |
 | 5 | ❌ | Clasificador no construido: las regex bastaron |
 | 6 | ❌ | `aria-v1` entrenado, evaluado, no mejora y borrado |
-| 7 | 🟦 | Parte A/B y OAuth desplegados; la OAuth App aún tiene la callback en `localhost`, falta cambiarla y probar el login real |
+| 7 | 🟦 | Parte A/B y OAuth desplegados; login real de GitHub verificado el 2026-12-16; faltan pruebas de escritura en GitHub, GitLab y Google |
 
 ## Versiones instaladas
 
@@ -62,8 +62,8 @@ updated: 2026-12-15
 
 ## Bloqueos
 
-- **OAuth de GitHub:** el código ya usa la callback canónica y producción está desplegada. La OAuth App tiene registrada `http://localhost:3000/api/auth/oauth/callback`; hay que cambiarla a `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` y confirmar que `GITHUB_OAUTH_ALLOWED_LOGIN` sea el usuario real de GitHub. Sin eso, GitHub responde `redirect_uri_mismatch`.
-- Fase 7 en vivo: faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`; Google OAuth sigue sin credenciales. El flujo OAuth de GitHub está cubierto con mocks y probado hasta el canje.
+- **OAuth de GitHub: ✅ verificado en producción el 2026-12-16.** La app es una **GitHub App** (`ARIA`) y se agregó la Redirect URI pública a `Redirect URIs` (conservando `localhost`). El flujo completo `start → GitHub → callback → localStorage` entregó una sesión firmada (`provider: github`, usuario `PABLOESTRADA20`, vence el 2026-12-23) y `/api/conversations` respondió 200 con `Authorization: Bearer`. No se imprimió el token. La limpieza del token ante un 401 quedó verificada con un token alterado; no hay botón dedicado de cerrar sesión (ver [[Pendientes]]).
+- Fase 7 en vivo: faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`; Google OAuth sigue sin credenciales. Pendientes: `github_delete_file`, `github_merge_pull_request` con CI verde y GitLab lectura/escritura/MR/pipelines/auto-fusión.
 - Deploy en Cloudflare verificado.
 - 3 vulnerabilidades altas quedan en la cadena de Prisma (`effect`); solo se resolverían con Prisma 8 RC, que no está autorizado. Las 4 moderadas restantes son de la cadena de `terser` de OpenNext y no tienen parche compatible.
 - Dependabot abiertos excluidos por la versión acordada o CI roja: #9 (`react-dom`, CI roja), #11 (`@types/node` 26), #12 (Tailwind 4). No se cierran sin autorización.

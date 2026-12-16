@@ -197,12 +197,11 @@ Puntos críticos:
 > cabecera `Authorization: Bearer` que la clave, así que el SSE del chat no
 > cambia. La cookie `aria_oauth_state` solo evita CSRF: **nunca autoriza**.
 > El callback canónico es `https://TU_DOMINIO/api/auth/oauth/callback`, **sin
-> query string**. En GitHub, la *Authorization callback URL* de la OAuth App
-> debe ser exactamente esa URL pública; si apunta a `http://localhost:3000/...`,
-> el login de producción falla con `redirect_uri_mismatch` aunque el código esté
-> bien. Una OAuth App clásica admite una sola callback: para alternar entre local
-> y producción, usa un túnel o crea otra app. El flujo ya está desplegado y
-> probado hasta el canje; falta actualizar la callback de la app para el login real.
+> query string**. En GitHub debe figurar exactamente en las **Redirect URIs** de
+> la GitHub App (una OAuth App clásica solo admite una callback: para alternar
+> entre local y producción, usa un túnel o crea otra app). El login real de
+> GitHub quedó **verificado en producción el 2026-12-16**; Google OAuth y las
+> pruebas de escritura con tokens reales siguen pendientes.
 
 > **Dictado por voz**: el audio se graba en el navegador y se manda a
 > `/api/transcribe`, que lo pasa a **Groq Whisper** (usa la misma `GROQ_API_KEY`;

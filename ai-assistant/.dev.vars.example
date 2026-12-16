@@ -41,11 +41,12 @@ ARIA_SESSION_SECRET=
 ARIA_SESSION_TTL_SECONDS=604800
 # URL pública exacta del callback. Si se deja vacía se usa el origen de la
 # petición; en producción conviene fijarla para no depender de la cabecera Host.
-# Debe ser EXACTAMENTE la "Authorization callback URL" de la OAuth App:
+# Debe ser EXACTAMENTE una callback registrada:
 #   https://TU_WORKER.workers.dev/api/auth/oauth/callback
-# Sin query string. Ojo: una OAuth App clásica admite una sola callback; si la
-# tienes en http://localhost:3000, el login de producción falla con
-# "redirect_uri_mismatch" aunque el código esté bien. Cámbiala por la pública.
+# Sin query string. En GitHub se agrega en las Redirect URIs de la GitHub App
+# (que admite varias, p. ej. localhost y producción). Una OAuth App clásica solo
+# admite una callback: si la tienes en http://localhost:3000, el login de
+# producción falla con "redirect_uri_mismatch" aunque el código esté bien.
 ARIA_OAUTH_REDIRECT_BASE=
 GITHUB_OAUTH_CLIENT_ID=
 GITHUB_OAUTH_CLIENT_SECRET=

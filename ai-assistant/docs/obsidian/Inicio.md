@@ -2,7 +2,7 @@
 title: ARIA — Inicio
 aliases: [MOC, Índice ARIA]
 tags: [aria, indice, moc]
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # ARIA — Inicio
@@ -48,7 +48,7 @@ updated: 2026-12-15
 > [!warning] Reglas que no cambian
 > - No se escribe directamente en `main`: todo pasa por rama + PR + CI.
 > - **Fase 6 sigue descartada**; el piloto no la reabre.
-> - **Fase 7 no se cierra** hasta probarla con tokens y OAuth reales.
+> - **Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales; el login OAuth de GitHub ya está verificado.
 > - No se despliega, no se imprimen secretos y no se sube Prisma 8 RC ni React 19 sin autorización (Prisma 7 y Next 16 ya fueron autorizados).
 
 ## Cómo se mantiene

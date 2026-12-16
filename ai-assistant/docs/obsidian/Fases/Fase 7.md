@@ -2,7 +2,7 @@
 title: Fase 7 — Borrar, ramas libres y auto-fusión
 tags: [aria, fase7, github, gitlab, oauth]
 estado: en curso
-fecha: 2026-10-16 a 2026-12-15
+fecha: 2026-10-16 a 2026-12-16
 ---
 
 # Fase 7 — Escritura avanzada 🟦 En curso
@@ -53,29 +53,30 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - Una OAuth App clásica admite una sola callback: al pasar a producción, el login local con `http://localhost:3000` deja de coincidir. Para ambos entornos hace falta un túnel o una GitHub App con varias callbacks.
 - Tests actualizados: `oauth.test.ts` y `oauth-routes.test.ts` ya esperan la URL sin query (40 tests de OAuth en verde).
 
-- **Pendiente:** cambiar la callback de la OAuth App a la URL pública y probar el login real; después, Google OAuth y GitLab con token real.
+- **Resuelto 2026-12-16 — login real de GitHub:** la app es una **GitHub App** (`ARIA`), no una OAuth App clásica, así que el campo es **Redirect URIs** y admite varias. El usuario agregó `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` conservando `localhost`. Verificación en vivo: `start` → login de GitHub → callback → sesión firmada en `localStorage` (`provider: github`, usuario `PABLOESTRADA20`, vence 2026-12-23) → `GET /api/conversations` con `Authorization: Bearer` respondió 200. El token no se imprimió. Al alterar el token local, un 401 borró `aria_access_token` y mostró el login; se restauró la sesión original. No hay botón visible de cerrar sesión (ver [[Pendientes]]).
 - **Pendiente:** prueba en vivo de `github_delete_file` y `github_merge_pull_request` con CI verde. `GITHUB_AUTO_MERGE` debe quedar en `false` salvo durante esa prueba.
+- **Pendiente:** Google OAuth y GitLab con token real.
 
 ### Checklist de prueba en vivo
 
 > [!warning] Antes de empezar
-> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker actual (`0306d5af`) ya tiene la callback canónica; M3 todavía no está desplegado.
+> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker actual (`0306d5af`) ya tiene la callback canónica y el login de GitHub está verificado; M3 todavía no está desplegado.
 
 **1. Callback y configuración (acción del usuario en el navegador)**
 
-- [ ] En GitHub → Settings → Developer settings → OAuth Apps, poner *Authorization callback URL* en `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` (sin `?provider=`).
-- [ ] Confirmar que `GITHUB_OAUTH_ALLOWED_LOGIN` es el **usuario** de GitHub, no el email ni el nombre visible.
-- [ ] Confirmar que `ARIA_OAUTH_REDIRECT_BASE` es la URL pública y que `ARIA_SESSION_SECRET` está definido.
+- [x] En GitHub → Settings → Developer settings → GitHub Apps → `ARIA` → **Redirect URIs**, agregar `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` (sin `?provider=`), conservando `localhost` (hecho 2026-12-16).
+- [x] Confirmar que `GITHUB_OAUTH_ALLOWED_LOGIN` es el **usuario** de GitHub, no el email ni el nombre visible (el login de `PABLOESTRADA20` fue aceptado).
+- [x] Confirmar que `ARIA_OAUTH_REDIRECT_BASE` es la URL pública y que `ARIA_SESSION_SECRET` está definido (la sesión firmada se verificó en `/api/conversations`).
 - [ ] Para GitLab: crear token con `api` + `read_repository` + `write_repository` y cargarlo como `GITLAB_TOKEN`.
 - [ ] Para probar escritura en GitHub: cargar `GITHUB_TOKEN` con permiso sobre un repo de prueba y `GITHUB_WRITE_ENABLED=true`; dejar `GITHUB_AUTO_MERGE=false` hasta el paso de fusión.
 
 **2. Humo de OAuth**
 
-- [ ] `GET /api/health` → 200.
-- [ ] `GET /api/auth` → `required: true` y GitHub entre los proveedores configurados.
-- [ ] `GET /api/auth/oauth/start?provider=github` → 302 a GitHub con la callback pública y `state=github.<uuid>`.
-- [ ] Login completo en el navegador; la sesión queda en `localStorage` y una llamada autenticada con `Authorization: Bearer` funciona.
-- [ ] Cerrar sesión y verificar que el token local se borra.
+- [x] `GET /api/health` → 200.
+- [x] `GET /api/auth` → `required: true` y GitHub entre los proveedores configurados.
+- [x] `GET /api/auth/oauth/start?provider=github` → 302 a GitHub con la callback pública y `state=github.<uuid>`.
+- [x] Login completo en el navegador; la sesión queda en `localStorage` y una llamada autenticada con `Authorization: Bearer` funciona (`/api/conversations` → 200).
+- [x] Limpieza de sesión ante 401: al alterar el token local, `/api/conversations` devolvió 401, la app borró `aria_access_token` de `localStorage`, mostró el login y luego se restauró la sesión original. No hay botón visible de cerrar sesión (anotado en [[Pendientes]]).
 
 **3. GitHub en vivo (repo de prueba, nunca `main` directo)**
 
@@ -114,7 +115,7 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 
 ## Cierre
 
-**Fase 7 no se cierra** hasta probarla con tokens y OAuth reales y verificar el deploy en Cloudflare. Ver [[Pendientes]].
+**Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales y completar Google OAuth; el login real de GitHub ya está verificado en producción. Ver [[Pendientes]].
 
 ## Enlaces
 
