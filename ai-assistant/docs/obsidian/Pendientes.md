@@ -39,7 +39,9 @@ updated: 2026-12-16
 
 - [x] Acumular más trazas con veredicto real: 30 LLM sobre commits reales (21 aprobadas / 9 rechazadas; tests 7/16).
 - [x] Dataset **ReAct/CoT** con held-out, early stopping y auditoría listo para el **generador de tests** (16 ejemplos: 7 aprobados y 9 correcciones; 12 train / 4 valid). Ver [[Piloto/Trazas y evaluación]].
-- **No reabrir Fase 6** hasta tener un dataset mucho mayor (cientos/miles de ejemplos); los 16 actuales solo validan el formato y la puerta de calidad.
+- [x] **Fase 1 de IA propia (2026-12-16)**: recolector `gold` (42 ejemplos verificados de 58 tests en 45 commits; 16 rechazos estáticos), `pilot:batch` reanudable (140 commits con producción, 9 procesados, 131 pendientes), `pilot:eval` por `baseCommit` histórico (verificado en `aba7abe`), dataset v2 con split por grupo (58 ejemplos: 49 `ci-passed` / 9 `ci-failed`; 37 train / 12 valid / 9 test; 46 grupos; auditoría limpia; baseline 7/16) y `pilot:status`. El v1 de 16 ejemplos queda como smoke test.
+- [ ] **Gate B bloqueado**: faltan 58/300 ejemplos, 49/100 `ci-passed`, 21/75 en `valid`+`test` y 46/30 grupos. Siguiente paso: lotes chicos opt-in con `pilot:batch -- --live --limit=...` sobre los 131 commits pendientes, `pilot:eval` y regenerar `pilot:dataset:v2`.
+- **No reabrir Fase 6 ni entrenar** hasta superar Gate B con auditoría limpia y sin fugas entre splits; los 16 ejemplos de v1 solo validan el formato y los 58 de v2 todavía son pocos.
 
 ## Enlaces
 

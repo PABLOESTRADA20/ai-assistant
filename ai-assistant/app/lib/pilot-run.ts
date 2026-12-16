@@ -22,6 +22,8 @@ export interface PilotRunInput {
   existingTests?: string[]
   complete: (prompt: string, task: PilotTaskName) => string | Promise<string>
   sink: TraceSink
+  /** Por defecto corre las dos tareas. `pilot:batch` pide solo test-generation. */
+  tasks?: PilotTaskName[]
   verdict?: PilotVerdict
   score?: number
   meta?: Record<string, unknown>
@@ -69,74 +71,90 @@ export async function runPilot(input: PilotRunInput): Promise<PilotRunResult> {
   const repo = safe(input.repo)
   const logger = createTraceLogger(input.sink)
 
-  const testCounts = addCounts([diff, systemPrompt, repo, ...changedFiles])
-  const prCounts = addCounts([diff, systemPrompt, repo, ...commits])
+  const tasks = new Set<PilotTaskName>(
+    input.tasks ?? ['test-generation', 'pr-summary'],
+  )
+  if (tasks.size === 0) throw new Error('El piloto necesita al menos una tarea.')
 
-  const testPrompt = buildTestGenerationPrompt({
-    diff: diff.text,
-    changedFiles: changedFiles.map((item) => item.text),
-    systemPrompt: systemPrompt.text,
-    existingTests: input.existingTests,
-  })
-  const testOutput = await input.complete(testPrompt, 'test-generation')
-  const testProposal = parseTestProposal(testOutput)
-  if (!testProposal) {
-    throw new Error(
-      `El generador de tests devolvió un formato inválido: ${testOutput.slice(0, 500)}`,
-    )
-  }
+  let testPath = ''
+  let prTitle = ''
+  let redactions = 0
+  let traces = 0
 
-  const testTrace = logger.record({
-    task: 'test-generation',
-    prompt: testPrompt,
-    output: testOutput,
-    tools: [{ name: 'git_diff', result: diff.text }],
-    verdict: input.verdict ?? 'needs-review',
-    score: input.score,
-    repo: repo.text,
-    extraRedactions: testCounts.redactions,
-    extraByKind: testCounts.byKind,
-    meta: {
-      ...(input.meta ?? {}),
+  if (tasks.has('test-generation')) {
+    const testCounts = addCounts([diff, systemPrompt, repo, ...changedFiles])
+    const testPrompt = buildTestGenerationPrompt({
+      diff: diff.text,
       changedFiles: changedFiles.map((item) => item.text),
-      proposalPath: testProposal.path,
-      notes: testProposal.notes,
-    },
-  })
+      systemPrompt: systemPrompt.text,
+      existingTests: input.existingTests,
+    })
+    const testOutput = await input.complete(testPrompt, 'test-generation')
+    const testProposal = parseTestProposal(testOutput)
+    if (!testProposal) {
+      throw new Error(
+        `El generador de tests devolvió un formato inválido: ${testOutput.slice(0, 500)}`,
+      )
+    }
 
-  const prPrompt = buildPrSummaryPrompt({
-    diff: diff.text,
-    commits: commits.map((item) => item.text),
-    systemPrompt: systemPrompt.text,
-    repo: repo.text,
-  })
-  const prOutput = await input.complete(prPrompt, 'pr-summary')
-  const prProposal = parsePrSummary(prOutput)
-  if (!prProposal) {
-    throw new Error(`El resumidor de PR devolvió un formato inválido: ${prOutput.slice(0, 500)}`)
+    const testTrace = logger.record({
+      task: 'test-generation',
+      prompt: testPrompt,
+      output: testOutput,
+      tools: [{ name: 'git_diff', result: diff.text }],
+      verdict: input.verdict ?? 'needs-review',
+      score: input.score,
+      repo: repo.text,
+      extraRedactions: testCounts.redactions,
+      extraByKind: testCounts.byKind,
+      meta: {
+        ...(input.meta ?? {}),
+        changedFiles: changedFiles.map((item) => item.text),
+        proposalPath: testProposal.path,
+        notes: testProposal.notes,
+      },
+    })
+
+    testPath = testProposal.path
+    redactions += testTrace.redactions
+    traces += 1
   }
 
-  const prTrace = logger.record({
-    task: 'pr-summary',
-    prompt: prPrompt,
-    output: prOutput,
-    tools: [{ name: 'git_log', result: commits.map((item) => item.text).join('\n') }],
-    verdict: input.verdict ?? 'needs-review',
-    score: input.score,
-    repo: repo.text,
-    extraRedactions: prCounts.redactions,
-    extraByKind: prCounts.byKind,
-    meta: {
-      ...(input.meta ?? {}),
-      proposalTitle: prProposal.title,
-      changedFiles: changedFiles.map((item) => item.text),
-    },
-  })
+  if (tasks.has('pr-summary')) {
+    const prCounts = addCounts([diff, systemPrompt, repo, ...commits])
+    const prPrompt = buildPrSummaryPrompt({
+      diff: diff.text,
+      commits: commits.map((item) => item.text),
+      systemPrompt: systemPrompt.text,
+      repo: repo.text,
+    })
+    const prOutput = await input.complete(prPrompt, 'pr-summary')
+    const prProposal = parsePrSummary(prOutput)
+    if (!prProposal) {
+      throw new Error(`El resumidor de PR devolvió un formato inválido: ${prOutput.slice(0, 500)}`)
+    }
 
-  return {
-    testPath: testProposal.path,
-    prTitle: prProposal.title,
-    redactions: testTrace.redactions + prTrace.redactions,
-    traces: 2,
+    const prTrace = logger.record({
+      task: 'pr-summary',
+      prompt: prPrompt,
+      output: prOutput,
+      tools: [{ name: 'git_log', result: commits.map((item) => item.text).join('\n') }],
+      verdict: input.verdict ?? 'needs-review',
+      score: input.score,
+      repo: repo.text,
+      extraRedactions: prCounts.redactions,
+      extraByKind: prCounts.byKind,
+      meta: {
+        ...(input.meta ?? {}),
+        proposalTitle: prProposal.title,
+        changedFiles: changedFiles.map((item) => item.text),
+      },
+    })
+
+    prTitle = prProposal.title
+    redactions += prTrace.redactions
+    traces += 1
   }
+
+  return { testPath, prTitle, redactions, traces }
 }

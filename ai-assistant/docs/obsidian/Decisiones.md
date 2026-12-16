@@ -55,6 +55,10 @@ updated: 2026-12-16
 | 2026-12-15 | El Inspector separa Archivar de Borrar definitivamente | Archivar es reversible y debe ser la acción visible; el borrado duro queda con confirmación explícita y no se confunde con "Olvidar" |
 | 2026-12-15 | Actualizar OpenNext/Wrangler/uuid/resaltador sin `audit fix --force` | Reduce avisos reales sin aceptar los downgrades rotos que propone npm; Prisma 8 RC y React 19 siguen sin autorización |
 | 2026-12-16 | Usar la GitHub App `ARIA` con varias Redirect URIs (pública + `localhost`) | Una OAuth App clásica solo admite una callback; con la pública registrada, el login real de producción quedó verificado |
+| 2026-12-16 | `meta.baseCommit` es el commit candidato (donde existe el cambio de producción), no su padre | El test propuesto debe correr en el árbol donde el código nuevo existe; el padre (`meta.parent`) solo sirve para reconstruir el diff y los tests existentes |
+| 2026-12-16 | La fuente `gold` usa tests reales del historial, sin tests en el diff de entrada y verificados en worktree | Aporta ejemplos 100 % reales sin gastar cuota de Groq; los rechazos estáticos se informan aparte y no se cuentan como fallos del modelo |
+| 2026-12-16 | Split v2 por grupo en 3 vías (`train`/`valid`/`test`), con `test` reservado, y Gate B obligatorio antes de entrenar | Evita fugas entre splits por commit/PR; con 58 ejemplos el entrenamiento no se justifica y Fase 6 sigue cerrada |
+| 2026-12-16 | Preservar SHA completos en `meta` de las trazas sin pasarlos por `scrubText` | Sin el SHA completo no se puede crear el worktree en `baseCommit`; se preserva solo si tiene forma de SHA y no infla las redacciones |
 
 ## Enlaces
 

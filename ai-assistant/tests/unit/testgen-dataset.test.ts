@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assignThreeWaySplits,
   auditTestgenExamples,
   buildTestgenDataset,
+  buildTestgenV2Dataset,
   bucketFor,
+  gateProgress,
   groupOf,
   hash32,
   inventedSymbol,
   parseJsonl,
   parseOptions,
   serializeTestgenJsonl,
+  serializeTestgenRecords,
   TESTGEN_SYSTEM,
   type TestgenExample,
   type TestgenOptions,
@@ -80,6 +84,48 @@ function fixtures() {
     evalRecord('t6', 'ci-passed', '2026-11-23T00:00:00.000Z'),
   ]
   return { traces, evals }
+}
+
+function goldExample(
+  index: number,
+  overrides: Partial<TestgenExample> = {},
+): TestgenExample {
+  const short = `a${index.toString(16).padStart(6, '0')}`
+  const full = `${short}${'0'.repeat(40 - short.length)}`.slice(0, 40)
+  const example: TestgenExample = {
+    id: `gold-${index}`,
+    group: `commit:${full}`,
+    source: 'gold',
+    split: 'train',
+    verdict: 'ci-passed',
+    score: 5,
+    messages: [
+      { role: 'system', content: TESTGEN_SYSTEM },
+      { role: 'user', content: `diff de produccion ${index}` },
+      {
+        role: 'assistant',
+        content: [
+          'Pensamiento: test real agregado en el commit.',
+          'Respuesta:',
+          `ARCHIVO: tests/unit/gold-${index}.test.ts`,
+          '```ts',
+          "import { describe, expect, it } from 'vitest'",
+          `describe('gold ${index}', () => { it('ok', () => expect(${index}).toBe(${index})) })`,
+          '```',
+        ].join('\n'),
+      },
+    ],
+    meta: {
+      commit: full,
+      shortCommit: short,
+      commitDate: `2026-11-${String((index % 28) + 1).padStart(2, '0')}T10:00:00.000Z`,
+      verified: true,
+      verifiedAt: '2026-12-16T00:00:00.000Z',
+      testPath: `tests/unit/gold-${index}.test.ts`,
+      productionFiles: [`app/lib/gold-${index}.ts`],
+    },
+  }
+  return { ...example, ...overrides }
 }
 
 describe('helpers deterministas', () => {
@@ -326,5 +372,248 @@ describe('auditTestgenExamples', () => {
       split: example.id === passedId ? ('valid' as TestgenSplit) : ('train' as TestgenSplit),
     }))
     expect(auditTestgenExamples(forced)).toContain('missing-verdict-in-valid')
+  })
+
+  it('v2 detecta gold sin verificar, gold fallido, id duplicado y test vacío', () => {
+    const gold = goldExample(1)
+    const unverified: TestgenExample = {
+      ...gold,
+      meta: { ...gold.meta, verified: false },
+    }
+    const badVerdict: TestgenExample = { ...gold, id: 'gold-bad', verdict: 'ci-failed' }
+    const issues = auditTestgenExamples([unverified, gold, badVerdict], {
+      requireTestSplit: true,
+    })
+
+    expect(issues).toContain('unverified-gold')
+    expect(issues).toContain('gold-not-passed')
+    expect(issues).toContain('duplicate-id')
+    expect(issues).toContain('empty-test-split')
+  })
+})
+
+describe('dataset v2 y compuerta B', () => {
+  it('parsea opciones v2 y valida el tamaño del set reservado', () => {
+    const options = parseOptions([
+      '--v2',
+      '--gold=datos/gold.jsonl',
+      '--test-percent=10',
+      '--held-out=20',
+    ])
+    expect(options).toMatchObject({
+      v2: true,
+      goldPath: 'datos/gold.jsonl',
+      testPercent: 10,
+      heldOutPercent: 20,
+    })
+    expect(() => parseOptions(['--v2', '--held-out=60', '--test-percent=50'])).toThrow(
+      /superar 100/,
+    )
+    expect(() => parseOptions(['--test-percent=101'])).toThrow(/0 y 100/)
+  })
+
+  it('une gold y pilot con split de tres vías por grupo y sin fugas', () => {
+    const traces = Array.from({ length: 10 }, (_, i) => trace(`t${i}`, `ref-${i}`))
+    const evals = traces.map((item, i) =>
+      evalRecord(
+        item.id,
+        i % 2 === 0 ? 'ci-passed' : 'ci-failed',
+        '2026-11-23T00:00:00.000Z',
+      ),
+    )
+    const gold = Array.from({ length: 6 }, (_, i) => goldExample(i))
+    const { examples, report, manifest } = buildTestgenV2Dataset({
+      gold,
+      traces,
+      evals,
+      options: opts({ heldOutPercent: 20, testPercent: 20 }),
+    })
+
+    expect(report.examples).toBe(16)
+    expect(report.bySource).toEqual({ gold: 6, pilot: 10 })
+    expect(report.byVerdict).toEqual({ 'ci-passed': 11, 'ci-failed': 5 })
+    expect(report.train).toBeGreaterThan(0)
+    expect(report.valid).toBeGreaterThan(0)
+    expect(report.test).toBeGreaterThan(0)
+    expect(report.train + report.valid + report.test).toBe(16)
+    expect(report.groups).toBe(16)
+    expect(report.heldOutPercent).toBe(20)
+    expect(report.testPercent).toBe(20)
+    expect(report.groupsBySplit.train + report.groupsBySplit.valid + report.groupsBySplit.test).toBe(
+      16,
+    )
+
+    const byGroup = new Map<string, Set<string>>()
+    for (const example of examples) {
+      const splits = byGroup.get(example.group) ?? new Set<string>()
+      splits.add(example.split)
+      byGroup.set(example.group, splits)
+    }
+    for (const splits of byGroup.values()) expect(splits.size).toBe(1)
+
+    const validVerdicts = new Set(
+      examples.filter((example) => example.split === 'valid').map((example) => example.verdict),
+    )
+    expect(validVerdicts).toEqual(new Set(['ci-passed', 'ci-failed']))
+    expect(auditTestgenExamples(examples, { requireTestSplit: true })).toEqual([])
+    expect(manifest).toMatchObject({
+      version: 2,
+      format: 'chat',
+      split: { strategy: 'group-hash-3way', heldOutPercent: 20, testPercent: 20, testReserved: true },
+      privacy: { scrubbed: true, publicUploadForbidden: true },
+      audit: [],
+      baseline: { task: 'test-generation', passed: 5, failed: 5, total: 10, rate: 0.5 },
+    })
+    expect((manifest.gate as { ready: boolean }).ready).toBe(false)
+    expect((manifest.examples as unknown[]).length).toBe(16)
+    expect(
+      (manifest.examples as Array<{ source: string; split: string; verdict: string }>).every(
+        (item) => item.source && item.split && item.verdict,
+      ),
+    ).toBe(true)
+  })
+
+  it('unifica la ref corta del piloto con el gold del mismo commit', () => {
+    const short = '8d16a42'
+    const full = `${short}${'0'.repeat(33)}`
+    const base = goldExample(99)
+    const gold = goldExample(99, {
+      id: 'gold-unificado',
+      group: `commit:${full}`,
+      meta: { ...base.meta, commit: full, shortCommit: short },
+    })
+    const pilot = trace('t-unificado', short)
+    const evals = [evalRecord('t-unificado', 'ci-passed', '2026-11-23T00:00:00.000Z')]
+    const { examples, report } = buildTestgenV2Dataset({
+      gold: [gold],
+      traces: [pilot],
+      evals,
+      options: opts({ heldOutPercent: 50, testPercent: 50 }),
+    })
+
+    expect(report.examples).toBe(2)
+    expect(report.groups).toBe(1)
+    expect(new Set(examples.map((example) => example.group))).toEqual(
+      new Set([`commit:${full}`]),
+    )
+    expect(new Set(examples.map((example) => example.split)).size).toBe(1)
+  })
+
+  it('conserva saltos de línea e indentación en diff y código', () => {
+    const multiline = trace('tm', 'ref-m', {
+      prompt: 'DIFF:\n@@ -1,2 +1,2 @@\n-const a = 1\n+const a = 2\n\n  return a',
+    })
+    const { examples } = buildTestgenDataset(
+      [multiline],
+      [evalRecord('tm', 'ci-passed', '2026-11-25T00:00:00.000Z')],
+      opts({ heldOutPercent: 0 }),
+    )
+    const user = examples[0].messages[1].content
+    const assistant = examples[0].messages[2].content
+
+    expect(user).toContain('@@ -1,2 +1,2 @@\n-const a = 1\n+const a = 2')
+    expect(user).toContain('\n\n  return a')
+    expect(assistant).toContain('\n```ts\n')
+  })
+
+  it('mide la línea base con la última evaluación y reporta el último commit procesado', () => {
+    const { traces, evals } = fixtures()
+    const base = goldExample(1)
+    const gold = goldExample(1, {
+      meta: {
+        ...base.meta,
+        commitDate: '2026-12-15T16:13:50-03:00',
+        shortCommit: '3847c0b',
+      },
+    })
+    const { report, manifest } = buildTestgenV2Dataset({
+      gold: [gold],
+      traces,
+      evals,
+      options: opts({ heldOutPercent: 20, testPercent: 20 }),
+    })
+
+    expect(report.withoutEval).toBe(1)
+    expect(report.baseline).toEqual({
+      task: 'test-generation',
+      passed: 4,
+      failed: 1,
+      total: 5,
+      rate: 0.8,
+    })
+    expect(manifest.lastProcessed).toMatchObject({
+      source: 'gold',
+      ref: '3847c0b',
+      commit: base.meta?.commit,
+    })
+  })
+
+  it('la compuerta B exige todos los mínimos y la auditoría limpia', () => {
+    const { traces, evals } = fixtures()
+    const { report } = buildTestgenDataset(traces, evals, opts({ heldOutPercent: 0 }))
+    const readyReport = {
+      ...report,
+      examples: 300,
+      byVerdict: { 'ci-passed': 100, 'ci-failed': 200 },
+      train: 225,
+      valid: 50,
+      test: 25,
+      groups: 30,
+    }
+
+    expect(gateProgress(readyReport, []).ready).toBe(true)
+    const fewExamples = gateProgress({ ...readyReport, examples: 299 }, [])
+    expect(fewExamples.ready).toBe(false)
+    expect(fewExamples.examples.ok).toBe(false)
+    const fewPassed = gateProgress(
+      { ...readyReport, byVerdict: { 'ci-passed': 99, 'ci-failed': 201 } },
+      [],
+    )
+    expect(fewPassed.ready).toBe(false)
+    const fewHeldOut = gateProgress({ ...readyReport, valid: 49, test: 25 }, [])
+    expect(fewHeldOut.ready).toBe(false)
+    const fewGroups = gateProgress({ ...readyReport, groups: 29 }, [])
+    expect(fewGroups.ready).toBe(false)
+    expect(gateProgress(readyReport, ['group-leak']).ready).toBe(false)
+  })
+
+  it('asigna tres vías deterministas y respeta porcentajes de 0', () => {
+    const groups = Array.from({ length: 12 }, (_, i) => `g-${i}`)
+    const input = {
+      groups,
+      sizes: new Map(groups.map((group) => [group, 1])),
+      strata: new Map(
+        groups.map((group, i) => [
+          group,
+          new Set([i % 3 === 0 ? 'pilot:ci-failed' : 'gold:ci-passed']),
+        ]),
+      ),
+      heldOutPercent: 20,
+      testPercent: 15,
+    }
+    const first = assignThreeWaySplits(input)
+    const second = assignThreeWaySplits(input)
+    expect([...first.byGroup.entries()]).toEqual([...second.byGroup.entries()])
+    expect([...first.byGroup.values()].filter((split) => split === 'test').length).toBeGreaterThan(0)
+    expect([...first.byGroup.values()].filter((split) => split === 'valid').length).toBeGreaterThan(0)
+    expect([...first.byGroup.values()].filter((split) => split === 'train').length).toBeGreaterThan(0)
+
+    const noValid = assignThreeWaySplits({ ...input, heldOutPercent: 0 })
+    expect([...noValid.byGroup.values()].filter((split) => split === 'valid')).toHaveLength(0)
+    const noTest = assignThreeWaySplits({ ...input, testPercent: 0 })
+    expect([...noTest.byGroup.values()].filter((split) => split === 'test')).toHaveLength(0)
+  })
+
+  it('serializa registros completos para auditar gold.jsonl', () => {
+    const line = serializeTestgenRecords([goldExample(1)]).trim()
+    const parsed = JSON.parse(line) as TestgenExample
+    expect(parsed).toMatchObject({
+      source: 'gold',
+      group: goldExample(1).group,
+      verdict: 'ci-passed',
+      score: 5,
+    })
+    expect(parsed.meta?.verified).toBe(true)
+    expect(parsed.messages).toHaveLength(3)
   })
 })

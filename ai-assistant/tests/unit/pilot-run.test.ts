@@ -98,4 +98,39 @@ describe('runPilot', () => {
     expect(traces[0].verdict).toBe('needs-review')
     expect(traces[0].score).toBeNull()
   })
+
+  it('con tasks solo test-generation no llama al resumidor y guarda baseCommit intacto', async () => {
+    const { input, lines } = baseInput()
+    const complete = vi.fn(responder)
+    const full = 'a'.repeat(40)
+    const result = await runPilot({
+      ...input,
+      complete,
+      tasks: ['test-generation'],
+      meta: { mode: 'batch', baseCommit: full, commit: full, ref: 'aaaaaaa' },
+    })
+
+    expect(complete).toHaveBeenCalledTimes(1)
+    expect(complete.mock.calls[0][1]).toBe('test-generation')
+    expect(result).toEqual({
+      testPath: 'tests/unit/generado.test.ts',
+      prTitle: '',
+      redactions: expect.any(Number),
+      traces: 1,
+    })
+    const [trace] = lines.map((line) => JSON.parse(line) as PilotTrace)
+    expect(trace.task).toBe('test-generation')
+    expect(trace.meta.mode).toBe('batch')
+    expect(trace.meta.baseCommit).toBe(full)
+    expect(trace.meta.commit).toBe(full)
+    expect(trace.meta.ref).toBe('aaaaaaa')
+  })
+
+  it('rechaza una lista de tareas vacía sin llamar al completor', async () => {
+    const { input, lines } = baseInput()
+    const complete = vi.fn(responder)
+    await expect(runPilot({ ...input, complete, tasks: [] })).rejects.toThrow(/al menos una tarea/)
+    expect(complete).not.toHaveBeenCalled()
+    expect(lines).toHaveLength(0)
+  })
 })

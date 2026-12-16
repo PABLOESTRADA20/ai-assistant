@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   applyVitestResult,
+  baseCommitOf,
   buildEvalRecord,
   evaluatePrSummary,
   evaluateTestProposal,
+  planEvalWorktrees,
   serializeEvalRecord,
+  worktreeSlug,
 } from '@/app/lib/pilot-eval'
 import type { PrSummaryProposal, TestProposal } from '@/app/lib/pilot-tasks'
 import type { PilotTrace } from '@/app/lib/pilot-traces'
@@ -175,5 +178,45 @@ describe('buildEvalRecord', () => {
     expect(record.reasons.join('\n')).toContain('<email>')
     expect(record.ts).toBe('2026-11-20T11:00:00.000Z')
     expect(serializeEvalRecord(record).endsWith('\n')).toBe(true)
+  })
+})
+
+describe('worktrees por commit base', () => {
+  const baseA = 'a'.repeat(40)
+  const baseB = 'b'.repeat(40)
+
+  function withMeta(id: string, meta: Record<string, unknown>): PilotTrace {
+    return { ...trace(), id, meta }
+  }
+
+  it('lee baseCommit solo si tiene forma de SHA', () => {
+    expect(baseCommitOf(withMeta('a', { baseCommit: baseA }))).toBe(baseA)
+    expect(baseCommitOf(withMeta('b', { baseCommit: '  abc1234  ' }))).toBe('abc1234')
+    expect(baseCommitOf(withMeta('c', { baseCommit: 'no-es-sha' }))).toBeNull()
+    expect(baseCommitOf(withMeta('d', { baseCommit: 123 }))).toBeNull()
+    expect(baseCommitOf(withMeta('e', {}))).toBeNull()
+  })
+
+  it('agrupa por baseCommit, reutiliza el worktree y deja HEAD para trazas viejas', () => {
+    const traces = [
+      withMeta('t1', { baseCommit: baseA }),
+      withMeta('t2', {}),
+      withMeta('t3', { baseCommit: baseA }),
+      withMeta('t4', { baseCommit: baseB }),
+      withMeta('t5', { baseCommit: 'invalido' }),
+    ]
+    const plans = planEvalWorktrees(traces)
+
+    expect(plans.map((plan) => ({ base: plan.base, key: plan.key, ids: plan.traces.map((t) => t.id) }))).toEqual([
+      { base: baseA, key: baseA, ids: ['t1', 't3'] },
+      { base: null, key: 'HEAD', ids: ['t2', 't5'] },
+      { base: baseB, key: baseB, ids: ['t4'] },
+    ])
+  })
+
+  it('genera un slug corto y seguro para el directorio del worktree', () => {
+    expect(worktreeSlug(baseA)).toBe('aaaaaaaaaaaa')
+    expect(worktreeSlug('ABC-123')).toBe('abc123')
+    expect(worktreeSlug(null)).toBe('head')
   })
 })

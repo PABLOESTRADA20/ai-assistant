@@ -3,6 +3,12 @@
 Aquí vive el material para **entrenar un adaptador LoRA** de ARIA **sin gastar tu
 computador**: se hace en la GPU gratuita de Kaggle (o Colab).
 
+> [!note] Estado 2026-12-16
+> Fase 6 sigue cerrada y **no se entrena**. La línea activa es la Fase 1 de datos
+> para un modelo propio especializado en generar tests unitarios. El entrenamiento
+> solo se reabre tras la compuerta **Gate B**; ver
+> [Fase 1 — datos verificados](#fase-1--datos-verificados-2026-12-16).
+
 ## Qué hay
 
 - `aria-lora-kaggle.ipynb`: el cuaderno de entrenamiento. Se sube a Kaggle y se ejecuta.
@@ -232,7 +238,67 @@ Corrida actual sobre las trazas existentes: **16 ejemplos** (7 `ci-passed` / 9 `
 16 grupos, `12 train / 4 valid` con 20% held-out, 4 redacciones y auditoría sin incidencias.
 Sigue siendo poco para entrenar; sirve para cerrar el formato, la puerta de calidad y el
 protocolo de evaluación. La señal para decidir si se escala sigue siendo el generador de tests,
-no el resumidor (14/14 solo de formato).
+no el resumidor (14/14 solo de formato). El comando `npm run pilot:dataset` (v1) se conserva
+como **smoke test de regresión**.
+
+### Fase 1 — datos verificados (2026-12-16)
+
+Pipeline de la Fase 1 para construir un dataset verificado del generador de tests, **sin
+entrenar** y sin red en `--dry`, tests ni build. Todo se guarda en `data/` (ignorado por git)
+y pasa por `scrubText` antes de escribirse.
+
+```
+npm run pilot:gold -- --dry            # escanea el historial y estima candidatos sin worktrees
+npm run pilot:gold                     # verifica cada test en su worktree y escribe gold.jsonl
+npm run pilot:batch -- --dry           # lista commits pendientes sin red ni BD
+npm run pilot:batch -- --live --limit=25
+npm run pilot:eval                     # evalúa cada traza en su baseCommit histórico
+npm run pilot:dataset:v2 -- --dry      # informe de gold + pilot, splits y Gate B
+npm run pilot:dataset:v2               # escribe train/valid/test + manifest auditable
+npm run pilot:status                   # estado corto, línea base y progreso de Gate B
+```
+
+- **`pilot:gold`** (`app/lib/git-history.ts`, `app/lib/testgen-gold.ts`,
+  `scripts/build-gold-testgen.ts`): busca commits que agregaron archivos
+  `tests/unit/*.test.ts` junto con cambios de producción, excluye tests del diff de
+  entrada y deja en el output el test real. Verifica cada test en un worktree del
+  **commit candidato** (`meta.baseCommit`/`meta.commit`; el padre se guarda aparte en
+  `meta.parent` para reconstruir el diff y los tests existentes). Salida:
+  `data/lora/testgen-v2/gold.jsonl` y `gold-manifest.json`.
+- **`pilot:batch`** (`app/lib/pilot-batch.ts`, `scripts/pilot-batch.ts`): recorre commits
+  históricos con cambios de producción, corre **solo `test-generation`** con `--live`,
+  saltea refs ya procesadas por `ref`/`commit` (reanudable), respeta `--limit` y guarda
+  `meta.baseCommit`/`meta.commit`/`meta.parent` con SHA completo. Los SHA de commit se
+  preservan en `meta` aunque el resto del texto pase por `scrubText`.
+- **`pilot:eval`**: agrupa por `meta.baseCommit`, reutiliza un worktree por commit, borra
+  el test propuesto tras ejecutar y mantiene el fallback a `HEAD` para trazas viejas sin
+  `baseCommit`. Acepta `--traces=` y `--evals=` para corridas aisladas.
+- **`pilot:dataset:v2`**: une `gold` + `pilot`, unifica grupos por commit/ref, asigna
+  `train`/`valid`/`test` por grupo (3 vías, `test` reservado), audita y escribe
+  `data/lora/testgen-v2/{train,valid,test}.jsonl` + `manifest.json` con baseline,
+  `gateProgress` y `lastProcessed`. `pilot:dataset` (v1) sigue intacto.
+- **`pilot:status`**: resume fuentes, veredictos, splits, auditoría, línea base y
+  progreso de Gate B; no modifica nada.
+
+Primera corrida real (2026-12-16):
+
+- `pilot:gold`: **45 commits** con tests unitarios nuevos → **42 candidatos** con
+  producción → **58 tests** agregados → **42 ejemplos verificados** escritos en
+  `gold.jsonl` (31 grupos, 5 redacciones: 1 IP, 3 bearer, 1 teléfono). **16 tests**
+  rechazados estáticamente (10 `too-long`, 3 `unsafe-pattern`, 3 `code-fence`); 0 fallos
+  de entorno o de test.
+- `pilot:batch -- --dry`: **140 commits** con producción, **9 ya procesados** y
+  **131 pendientes**; el lote muestra los primeros 10 por defecto.
+- `pilot:dataset:v2 -- --dry`: **58 ejemplos** (42 `gold` / 16 `pilot`; 49 `ci-passed` /
+  9 `ci-failed`), **46 grupos**, split **37 train / 12 valid / 9 test**, auditoría limpia,
+  línea base del piloto **7/16 (43,8 %)** y último commit procesado `3847c0b` (`gold`).
+- **Gate B bloqueado** (estado actual): 58/300 ejemplos, 49/100 `ci-passed`,
+  21/75 en `valid`+`test`, 46/30 grupos. La auditoría está limpia, pero faltan datos:
+  **no se entrena** y Fase 6 sigue cerrada.
+- El dataset v1 de 16 ejemplos sigue en verde (`pilot:dataset -- --dry`) como smoke test.
+- Se verificó `pilot:eval` con una traza temporal sobre un `baseCommit` histórico
+  (`aba7abe`, módulo `whatsapp.ts` ausente en `HEAD`) usando `--traces=`/`--evals=`:
+  `ci-passed` en el worktree histórico, que se limpió después.
 
 ## Si Kaggle se reinicia
 

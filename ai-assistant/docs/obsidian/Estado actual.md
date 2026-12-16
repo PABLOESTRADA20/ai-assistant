@@ -47,7 +47,7 @@ updated: 2026-12-16
 
 ## Calidad
 
-- Última corrida local (2026-12-15): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**56 archivos / 568 tests**), `build` ✅ y `build:worker` ✅ con OpenNext 1.21.0 (16 imports WASM parcheados). `test:integration` no se pudo ejecutar: no hay Docker ni `TEST_DATABASE_URL` en esta PC.
+- Última corrida local (2026-12-16, Fase 1 de datos): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**60 archivos / 609 tests**) y `build` ✅. `build:worker` no se re-ejecutó en esta sesión. `test:integration` no se pudo ejecutar: no hay Docker ni `TEST_DATABASE_URL` en esta PC.
 - Deploy del 2026-12-13 en Cloudflare (versión `0306d5af`), con `/api/health` en 200 y las rutas de WhatsApp/cron en 404.
 - CI de #22, #23, #24, #26–#33: 3/3 checks en verde. #15, #16, #21 y los Dependabot #4–#7 y #10 también cerraron con 3/3.
 - Variables usadas para validar: `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`.
@@ -58,7 +58,9 @@ updated: 2026-12-16
 - `data/lora/aria-chat.jsonl`: 15 turnos reales + 71 ejemplos sintéticos = 86 (ignorado por git).
 - `data/traces/pilot.jsonl`: 34 trazas (30 LLM, 2 demo, 2 sin `meta.mode`); `data/traces/eval.jsonl`: 62 registros acumulados, se usa la última evaluación por traza. Ver [[Piloto/Trazas y evaluación]].
 - Resultado acumulado: 30 trazas LLM → **21 `ci-passed`, 9 `ci-failed`**; resúmenes 14/14, tests 7/16.
-- `data/lora/testgen-react/`: 16 ejemplos ReAct/CoT (7 aprobados + 9 correcciones), `12 train / 4 valid` por PR (estratificado), `manifest.json` con early stopping y auditoría limpia. Ignorado por git; ver [[Piloto/Trazas y evaluación]].
+- `data/lora/testgen-react/`: 16 ejemplos ReAct/CoT (7 aprobados + 9 correcciones), `12 train / 4 valid` por PR (estratificado), `manifest.json` con early stopping y auditoría limpia. Ignorado por git; se conserva como **smoke test de regresión** (v1).
+- `data/lora/testgen-v2/gold.jsonl`: **42 ejemplos verificados** desde el historial git (58 tests agregados en 45 commits; 16 rechazados estáticamente: 10 `too-long`, 3 `unsafe-pattern`, 3 `code-fence`; 0 fallos de entorno/test), 31 grupos, 5 redacciones; `gold-manifest.json` auditable. Ignorado por git.
+- Dataset v2 (`npm run pilot:dataset:v2 -- --dry`): **58 ejemplos** (42 `gold` / 16 `pilot`; 49 `ci-passed` / 9 `ci-failed`), **46 grupos**, split **37 train / 12 valid / 9 test**, auditoría limpia, línea base **7/16 (43,8 %)** y último commit procesado `3847c0b` (`gold`). Gate B bloqueado (58/300 ejemplos, 49/100 `ci-passed`, 21/75 en `valid`+`test`, 46/30 grupos): **no se entrena**. Ver [[Piloto/Trazas y evaluación]].
 
 ## Bloqueos
 
@@ -69,6 +71,7 @@ updated: 2026-12-16
 - Dependabot abiertos excluidos por la versión acordada o CI roja: #9 (`react-dom`, CI roja), #11 (`@types/node` 26), #12 (Tailwind 4). No se cierran sin autorización.
 - Reindexación forzada no ejecutada aquí: sin Docker, `TEST_DATABASE_URL` ni cuota. El recuento vigente (215/215 y 1.344 trozos) ya está en `ROADMAP.md`; el comando es `npm run db:index-code -- --force`. Ver [[Pendientes]].
 - Prueba en vivo de M3 pendiente: la búsqueda híbrida y la fusión de etiquetas están cubiertas con mocks, pero falta probarlas contra Postgres/Worker reales. El checklist de OAuth y pruebas en vivo está en [[Fases/Fase 7#Checklist de prueba en vivo]].
+- **Gate B de IA propia bloqueado**: 58/300 ejemplos, 49/100 `ci-passed`, 21/75 en `valid`+`test` y 46/30 grupos (auditoría limpia). Fase 6 sigue cerrada; no se reabre hasta superar Gate B. Quedan 131 commits pendientes para el batch opt-in `pilot:batch -- --live`.
 
 ## Reglas operativas
 

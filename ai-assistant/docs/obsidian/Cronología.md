@@ -112,6 +112,15 @@ updated: 2026-12-16
 - Limpieza de sesión: al alterar el token local, `/api/conversations` devolvió 401, la app borró `aria_access_token` de `localStorage` y mostró el login; se restauró la sesión original (200 de nuevo). No hay botón visible de cerrar sesión: anotado en [[Pendientes]] como mejora.
 - Documentación actualizada (README, ROADMAP, vault). Sin deploy, sin push y sin cambios de código; M3 sigue sin desplegar y faltan las pruebas de escritura GitHub/GitLab y Google OAuth.
 
+## 2026-12-16 — Fase 1 de datos para IA propia
+
+- Recolector `gold` desde git (`pilot:gold`): 45 commits con tests unitarios nuevos → 42 candidatos con producción → 58 tests → **42 ejemplos verificados** en `data/lora/testgen-v2/gold.jsonl` (31 grupos, 5 redacciones). 16 rechazos estáticos (10 `too-long`, 3 `unsafe-pattern`, 3 `code-fence`); 0 fallos de entorno/test.
+- `pilot:batch -- --dry`: 140 commits con producción, 9 ya procesados, 131 pendientes; lotes solo `test-generation`, con `--live` obligatorio, `--limit` y reanudación por `ref`/`commit`. Cada traza guarda `meta.baseCommit` (commit candidato, árbol donde corre el test), `meta.parent` y SHA completos que `scrubText` no redacta.
+- `pilot:eval` ahora agrupa por `baseCommit`, reutiliza worktree por commit, borra el test propuesto tras ejecutar y mantiene `HEAD` para trazas viejas; acepta `--traces=`/`--evals=`. Verificado con una traza temporal en `aba7abe` (`whatsapp.ts`, ausente en `HEAD`) → `ci-passed` en el worktree histórico, luego limpiado.
+- Dataset unificado v2 (`pilot:dataset:v2`): **58 ejemplos** (42 `gold` / 16 `pilot`; 49 `ci-passed` / 9 `ci-failed`), **46 grupos**, split por grupo **37 train / 12 valid / 9 test**, auditoría limpia, baseline **7/16 (43,8 %)** y `lastProcessed` `3847c0b`. La v1 de 16 ejemplos (`pilot:dataset`) sigue en verde como smoke test.
+- `pilot:status`: estado corto, línea base y Gate B. Estado: **Gate B bloqueado** (58/300 ejemplos, 49/100 `ci-passed`, 21/75 en `valid`+`test`, 46/30 grupos); no se entrena ni se reabre Fase 6.
+- Verificación: `lint`, `typecheck`, `test:unit` (**60 archivos / 609 tests**) y `build` en verde. Sin push, deploy ni llamadas reales a Groq nuevas.
+
 ## Regla para futuras sesiones
 
 Al cerrar una sesión, añadir aquí una entrada corta y actualizar [[Estado actual]] + la nota de fase correspondiente.

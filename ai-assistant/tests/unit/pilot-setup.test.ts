@@ -37,7 +37,25 @@ describe('configuración del piloto', () => {
     expect(script).not.toContain('build:worker')
   })
 
-  it('ignora las trazas para que no se suban al repo', () => {
+  it('ignora las trazas y el dataset local para que no se suban al repo', () => {
     expect(gitignore).toContain('/data/traces/')
+    expect(gitignore).toContain('/data/lora/')
+  })
+
+  it('expone los comandos de la Fase 1 sin deploy ni build del Worker', () => {
+    const expected: Record<string, string> = {
+      'pilot:gold': 'scripts/build-gold-testgen.ts',
+      'pilot:batch': 'scripts/pilot-batch.ts',
+      'pilot:dataset:v2': 'scripts/build-testgen-dataset.ts',
+      'pilot:status': 'scripts/testgen-status.ts',
+    }
+    for (const [name, file] of Object.entries(expected)) {
+      const script = packageJson.scripts[name]
+      expect(script, name).toBeDefined()
+      expect(script).toContain(file)
+      expect(script).not.toContain('deploy')
+      expect(script).not.toContain('build:worker')
+    }
+    expect(packageJson.scripts['pilot:dataset:v2']).toContain('--v2')
   })
 })

@@ -94,6 +94,30 @@ export interface EvalSink {
 
 const MAX_FIELD_CHARS = 20_000
 
+/**
+ * Los SHA completos de git miden 40 caracteres hexadecimales y `scrubText` los
+ * confundiría con un hash secreto. Solo estos campos, y solo si su valor tiene
+ * forma de commit, se conservan sin pasar por el anonimizador.
+ */
+const COMMIT_META_KEYS = new Set(['ref', 'commit', 'baseCommit', 'parent', 'headCommit'])
+
+function isCommitValue(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{7,40}$/i.test(value.trim())
+}
+
+function splitCommitMeta(meta: Record<string, unknown>): {
+  rest: Record<string, unknown>
+  preserved: Record<string, unknown>
+} {
+  const rest: Record<string, unknown> = {}
+  const preserved: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(meta)) {
+    if (COMMIT_META_KEYS.has(key) && isCommitValue(value)) preserved[key] = value.trim()
+    else rest[key] = value
+  }
+  return { rest, preserved }
+}
+
 type Scrubbed<T> = {
   value: T
   redactions: number
@@ -170,7 +194,8 @@ export function createTraceLogger(sink: TraceSink) {
       const prompt = take(scrubString(input.prompt))
       const output = take(scrubString(input.output))
       const repo = input.repo ? take(scrubString(input.repo)) : null
-      const meta = take(scrubValue(input.meta ?? {}))
+      const commitMeta = splitCommitMeta(input.meta ?? {})
+      const meta = take(scrubValue(commitMeta.rest))
       const tools = (input.tools ?? []).map((tool) => ({
         name: take(scrubString(tool.name)),
         ...(tool.args !== undefined ? { args: take(scrubValue(tool.args)) } : {}),
@@ -193,7 +218,10 @@ export function createTraceLogger(sink: TraceSink) {
         redactions,
         byKind,
         truncated,
-        meta: (meta ?? {}) as Record<string, unknown>,
+        meta: {
+          ...((meta ?? {}) as Record<string, unknown>),
+          ...commitMeta.preserved,
+        },
       }
 
       sink.append(`${JSON.stringify(trace)}\n`)

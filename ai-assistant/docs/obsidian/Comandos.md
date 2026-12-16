@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Comandos
 tags: [aria, comandos, recetario]
-updated: 2026-11-23
+updated: 2026-12-16
 ---
 
 # Comandos
@@ -39,9 +39,16 @@ npm run pilot:eval
 npm run pilot:eval -- --all
 npm run pilot:dataset -- --dry
 npm run pilot:dataset -- --held-out=20 --patience=2
+npm run pilot:gold -- --dry
+npm run pilot:gold
+npm run pilot:batch -- --dry
+npm run pilot:batch -- --live --limit=25
+npm run pilot:dataset:v2 -- --dry
+npm run pilot:dataset:v2
+npm run pilot:status
 ```
 
-`--ref=` toma el diff de un commit contra su primer padre. `--retries=` reintenta 429/5xx. El modo real requiere `--live` y `GROQ_API_KEY`; revisa el diff antes de correrlo. `pilot:dataset` escribe `train.jsonl`, `valid.jsonl` y `manifest.json` en `data/lora/testgen-react/` (ignorado por git); `--dry` solo imprime el informe.
+`--ref=` toma el diff de un commit contra su primer padre. `--retries=` reintenta 429/5xx. El modo real requiere `--live` y `GROQ_API_KEY`; revisa el diff antes de correrlo. `pilot:dataset` (v1) escribe `train.jsonl`, `valid.jsonl` y `manifest.json` en `data/lora/testgen-react/` (ignorado por git); `--dry` solo imprime el informe. `pilot:dataset:v2` une `gold` + `pilot` en `data/lora/testgen-v2/{train,valid,test}.jsonl` + `manifest.json`; `pilot:gold` escribe `data/lora/testgen-v2/gold.jsonl`; `pilot:eval` evalúa cada traza en su `meta.baseCommit` histórico y acepta `--traces=`/`--evals=`; `pilot:status` resume conteos, línea base y Gate B sin escribir nada. Todo es local, anonimizado y no se sube al repo.
 
 ## LoRA (histórico, no reactivar)
 
