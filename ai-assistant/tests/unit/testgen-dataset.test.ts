@@ -174,6 +174,15 @@ describe('parseOptions', () => {
     expect(options.dryRun).toBe(true)
   })
 
+  it('separa por defecto el directorio v2 del smoke test v1', () => {
+    expect(parseOptions([]).outDir).toBe('data/lora/testgen-react')
+    expect(parseOptions(['--v2']).outDir).toBe('data/lora/testgen-v2')
+    expect(parseOptions(['--v2', '--out=datos/salida']).outDir).toBe('datos/salida')
+    expect(parseOptions(['--v2', '--out', 'datos/salida']).outDir).toBe('datos/salida')
+    expect(parseOptions([], { v2: true }).outDir).toBe('data/lora/testgen-v2')
+    expect(parseOptions(['--v2'], { outDir: 'datos/override' }).outDir).toBe('datos/override')
+  })
+
   it('rechaza valores fuera de rango', () => {
     expect(() => parseOptions(['--held-out=101'])).toThrow(/0 y 100/)
     expect(() => parseOptions(['--patience=0'])).toThrow(/>= 1/)
@@ -402,6 +411,7 @@ describe('dataset v2 y compuerta B', () => {
     ])
     expect(options).toMatchObject({
       v2: true,
+      outDir: 'data/lora/testgen-v2',
       goldPath: 'datos/gold.jsonl',
       testPercent: 10,
       heldOutPercent: 20,

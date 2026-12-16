@@ -186,7 +186,7 @@ function arg(argv: string[], name: string): string | true | undefined {
 }
 
 function has(argv: string[], name: string): boolean {
-  return argv.includes(`--${name}`) || argv.some((item) => item.startsWith(`${name}=`))
+  return argv.includes(`--${name}`) || argv.some((item) => item.startsWith(`--${name}=`))
 }
 
 function numberOption(argv: string[], name: string, fallback: number): number {
@@ -218,6 +218,11 @@ export function parseOptions(argv: string[], overrides: Partial<TestgenOptions> 
     dryRun: has(argv, 'dry') || has(argv, 'dry-run'),
     v2: has(argv, 'v2'),
     ...overrides,
+  }
+
+  // v2 tiene su propio directorio para no pisar el smoke test v1 de 16 ejemplos.
+  if (overrides.outDir === undefined && !has(argv, 'out')) {
+    options.outDir = options.v2 ? 'data/lora/testgen-v2' : DEFAULTS.outDir
   }
 
   if (options.heldOutPercent < 0 || options.heldOutPercent > 100) {
