@@ -33,6 +33,8 @@ export interface BatchOptions {
   refs: string[]
   task: 'test-generation'
   outPath: string
+  /** Genera además una variante enfocada en cada archivo de producción. */
+  perFile: boolean
 }
 
 export const BATCH_DEFAULTS: BatchOptions = {
@@ -47,6 +49,7 @@ export const BATCH_DEFAULTS: BatchOptions = {
   refs: [],
   task: 'test-generation',
   outPath: 'data/traces/pilot.jsonl',
+  perFile: false,
 }
 
 function arg(argv: string[], name: string): string | true | undefined {
@@ -113,6 +116,7 @@ export function parseBatchOptions(
     refs: refsOption(argv),
     task,
     outPath: stringOption(argv, 'out', BATCH_DEFAULTS.outPath),
+    perFile: has(argv, 'per-file'),
     ...overrides,
   }
 
@@ -180,6 +184,138 @@ export function selectBatchQueue(
   }
 }
 
+export type BatchVariant = 'full' | 'file'
+
+/**
+ * Una propuesta concreta: el diff completo del commit o una variante enfocada
+ * en un archivo de producción. Las variantes comparten commit, grupo y árbol
+ * base, y se evalúan por separado.
+ */
+export interface BatchWorkItem {
+  candidate: BatchCandidate
+  variant: BatchVariant
+  /** Archivos de producción incluidos en el diff y el prompt. */
+  files: string[]
+  /** Archivo enfocado, o null cuando la variante usa todo el diff. */
+  focusFile: string | null
+}
+
+export function batchVariantKey(item: Pick<BatchWorkItem, 'variant' | 'focusFile'>): string {
+  return item.variant === 'file' && item.focusFile ? `file:${item.focusFile}` : 'full'
+}
+
+function traceVariantKey(trace: PilotTrace): string {
+  const variant = trace.meta?.variant
+  if (variant === 'file') {
+    const focus = trace.meta?.focusFile
+    if (typeof focus === 'string' && focus.trim()) return `file:${focus.trim()}`
+  }
+  return 'full'
+}
+
+/**
+ * Variantes ya procesadas por commit. Las trazas anteriores a `--per-file` no
+ * traen `meta.variant` y cuentan como variante completa.
+ */
+export function processedBatchVariants(traces: PilotTrace[]): Map<string, Set<string>> {
+  const processed = new Map<string, Set<string>>()
+  for (const trace of traces) {
+    if (trace.task !== 'test-generation') continue
+    const variant = traceVariantKey(trace)
+    for (const key of ['ref', 'commit'] as const) {
+      const value = trace.meta?.[key]
+      if (typeof value !== 'string') continue
+      const normalized = value.trim().toLowerCase()
+      if (!/^[0-9a-f]{7,40}$/.test(normalized)) continue
+      const set = processed.get(normalized) ?? new Set<string>()
+      set.add(variant)
+      processed.set(normalized, set)
+    }
+  }
+  return processed
+}
+
+function processedFor(
+  candidate: BatchCandidate,
+  processed: Map<string, Set<string>>,
+): Array<Set<string> | undefined> {
+  return [
+    processed.get(candidate.commit.toLowerCase()),
+    processed.get(candidate.short.toLowerCase()),
+  ]
+}
+
+export function isBatchVariantProcessed(
+  candidate: BatchCandidate,
+  variantKey: string,
+  processed: Map<string, Set<string>>,
+): boolean {
+  return processedFor(candidate, processed).some((set) => set?.has(variantKey))
+}
+
+/** Variantes planificadas para un commit según si se pide `--per-file`. */
+export function batchWorkItems(candidate: BatchCandidate, perFile: boolean): BatchWorkItem[] {
+  const full: BatchWorkItem = {
+    candidate,
+    variant: 'full',
+    files: candidate.productionFiles,
+    focusFile: null,
+  }
+  if (!perFile || candidate.productionFiles.length <= 1) return [full]
+
+  return [
+    full,
+    ...candidate.productionFiles.map((file): BatchWorkItem => ({
+      candidate,
+      variant: 'file',
+      files: [file],
+      focusFile: file,
+    })),
+  ]
+}
+
+export interface BatchVariantQueue {
+  candidates: BatchCandidate[]
+  /** Variantes pendientes de todos los commits, en orden determinista. */
+  pending: BatchWorkItem[]
+  selected: BatchWorkItem[]
+  /** Commits sin ninguna variante pendiente. */
+  processedCommits: number
+  pendingCommits: number
+}
+
+/**
+ * Cola de variantes: reanuda por commit + variante (no por commit a secas), así
+ * un commit ya procesado en modo completo todavía puede aportar variantes por
+ * archivo. `limit` cuenta llamadas al generador, no commits.
+ */
+export function selectBatchVariantQueue(
+  candidates: BatchCandidate[],
+  traces: PilotTrace[],
+  limit: number,
+  perFile: boolean,
+): BatchVariantQueue {
+  const processed = processedBatchVariants(traces)
+  const pending: BatchWorkItem[] = []
+  let processedCommits = 0
+
+  for (const candidate of candidates) {
+    const items = batchWorkItems(candidate, perFile).filter(
+      (item) => !isBatchVariantProcessed(candidate, batchVariantKey(item), processed),
+    )
+    if (!items.length) processedCommits += 1
+    pending.push(...items)
+  }
+
+  return {
+    candidates,
+    pending,
+    selected: pending.slice(0, limit),
+    processedCommits,
+    pendingCommits: new Set(pending.map((item) => item.candidate.commit)).size,
+  }
+}
+
 /**
  * Metadatos que hacen que la traza se pueda evaluar en su commit base.
  *
@@ -187,7 +323,11 @@ export function selectBatchQueue(
  * introdujo el cambio de producción (`candidate.commit`), no su padre. El
  * padre solo se usa para reconstruir el diff de entrada.
  */
-export function batchMeta(candidate: BatchCandidate, model: string): Record<string, unknown> {
+export function batchMeta(
+  candidate: BatchCandidate,
+  model: string,
+  variant?: Pick<BatchWorkItem, 'variant' | 'focusFile'>,
+): Record<string, unknown> {
   return {
     mode: 'batch',
     source: 'git-history',
@@ -198,5 +338,13 @@ export function batchMeta(candidate: BatchCandidate, model: string): Record<stri
     parent: candidate.parent,
     commitDate: candidate.date,
     subject: candidate.subject,
+    ...(variant
+      ? {
+          variant: variant.variant,
+          ...(variant.variant === 'file' && variant.focusFile
+            ? { focusFile: variant.focusFile }
+            : {}),
+        }
+      : {}),
   }
 }

@@ -5,10 +5,13 @@
  *   npm run pilot:batch -- --live --limit=10
  *   npm run pilot:batch -- --live --from=8d16a42 --to=HEAD --limit=5
  *   npm run pilot:batch -- --live --refs=8d16a42,f922590
+ *   npm run pilot:batch -- --dry --per-file --limit=10
  *
  * Solo corre `test-generation`. El modo real exige `--live` y `GROQ_API_KEY`;
  * guarda trazas con `meta.commit` y `meta.baseCommit` para evaluarlas después en
- * el árbol correcto. No evalúa, no despliega y no toca la BD.
+ * el árbol correcto. `--per-file` añade una variante enfocada por cada archivo
+ * de producción de commits multiarchivo (mismo grupo y mismo commit base).
+ * No evalúa, no despliega y no toca la BD.
  */
 
 import dotenv from 'dotenv'
@@ -21,9 +24,8 @@ import { SYSTEM_PROMPT } from '../app/lib/aria-core'
 import {
   batchMeta,
   parseBatchOptions,
-  processedBatchRefs,
   selectBatchCandidates,
-  selectBatchQueue,
+  selectBatchVariantQueue,
 } from '../app/lib/pilot-batch'
 import { completeWithGroq } from '../app/lib/pilot-llm'
 import { runPilot } from '../app/lib/pilot-run'
@@ -85,19 +87,29 @@ function discover(): { infos: GitCommitInfo[]; candidates: ReturnType<typeof sel
   return { infos, candidates: selectBatchCandidates(infos.map(commitFiles)) }
 }
 
+function variantLabel(item: { variant: string; focusFile: string | null }): string {
+  return item.variant === 'file' && item.focusFile ? `[${item.focusFile}]` : '[completo]'
+}
+
 function dryRun(): void {
   const { candidates } = discover()
-  const queue = selectBatchQueue(candidates, processedBatchRefs(readTraces()), options.limit)
+  const queue = selectBatchVariantQueue(candidates, readTraces(), options.limit, options.perFile)
 
   console.log(`Commits con cambios de producción: ${candidates.length}`)
-  console.log(`Ya procesados por el piloto: ${queue.skipped}`)
-  console.log(`Pendientes: ${queue.pending.length}`)
+  console.log(`Ya procesados por el piloto: ${queue.processedCommits}`)
+  console.log(
+    options.perFile
+      ? `Pendientes: ${queue.pending.length} variante(s) en ${queue.pendingCommits} commit(s)`
+      : `Pendientes: ${queue.pending.length}`,
+  )
   console.log(`En esta corrida: ${queue.selected.length} (límite ${options.limit})`)
 
-  for (const candidate of queue.selected) {
+  for (const item of queue.selected) {
+    const candidate = item.candidate
+    const label = options.perFile ? ` ${variantLabel(item)}` : ''
     console.log(
-      `${candidate.short} ${candidate.date.slice(0, 10)} ` +
-        `${candidate.productionFiles.length} archivo(s): ${candidate.subject}`,
+      `${candidate.short} ${candidate.date.slice(0, 10)}${label} ` +
+        `${item.files.length} archivo(s): ${candidate.subject}`,
     )
   }
 
@@ -110,7 +122,7 @@ async function liveRun(): Promise<void> {
 
   const traces = readTraces()
   const { candidates } = discover()
-  const queue = selectBatchQueue(candidates, processedBatchRefs(traces), options.limit)
+  const queue = selectBatchVariantQueue(candidates, traces, options.limit, options.perFile)
   if (!queue.selected.length) {
     console.log('No hay candidatos nuevos para el lote.')
     return
@@ -120,8 +132,9 @@ async function liveRun(): Promise<void> {
   mkdirSync(dirname(outPath), { recursive: true })
   let generated = 0
 
-  for (const candidate of queue.selected) {
-    const paths = candidate.productionFiles.map((path) => `${prefix}${path}`)
+  for (const item of queue.selected) {
+    const candidate = item.candidate
+    const paths = item.files.map((path) => `${prefix}${path}`)
     const diff = git(['diff', candidate.parent, candidate.commit, '--', ...paths])
     if (!diff.trim()) {
       console.log(`${candidate.short}: diff de producción vacío; se salta.`)
@@ -131,7 +144,7 @@ async function liveRun(): Promise<void> {
     try {
       const result = await runPilot({
         diff,
-        changedFiles: candidate.productionFiles,
+        changedFiles: item.files,
         commits: [`${candidate.short} ${candidate.subject}`],
         systemPrompt: SYSTEM_PROMPT,
         repo: 'PABLOESTRADA20/ai-assistant',
@@ -145,11 +158,12 @@ async function liveRun(): Promise<void> {
           }),
         sink: { append: (line) => appendFileSync(outPath, line, 'utf8') },
         tasks: ['test-generation'],
-        meta: batchMeta(candidate, options.model),
+        meta: batchMeta(candidate, options.model, item),
       })
       generated += result.traces
+      const label = options.perFile ? `${variantLabel(item)} ` : ''
       console.log(
-        `${candidate.short}: ${candidate.productionFiles.length} archivo(s), ` +
+        `${candidate.short}: ${label}${item.files.length} archivo(s), ` +
           `${result.testPath}, ${result.traces} traza(s).`,
       )
     } catch (err: unknown) {

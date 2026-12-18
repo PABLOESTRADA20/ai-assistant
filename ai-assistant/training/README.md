@@ -3,11 +3,12 @@
 Aquí vive el material para **entrenar un adaptador LoRA** de ARIA **sin gastar tu
 computador**: se hace en la GPU gratuita de Kaggle (o Colab).
 
-> [!note] Estado 2026-12-16
-> Fase 6 sigue cerrada y **no se entrena**. La línea activa es la Fase 1 de datos
-> para un modelo propio especializado en generar tests unitarios. El entrenamiento
-> solo se reabre tras la compuerta **Gate B**; ver
-> [Fase 1 — datos verificados](#fase-1--datos-verificados-2026-12-16).
+> [!note] Estado 2026-12-17
+> Fase 6 sigue cerrada y **no se entrena**. El pipeline de datos para un modelo
+> propio especializado en generar tests unitarios **superó Gate B** el 2026-12-17
+> (308 ejemplos, 134 `ci-passed`, 98 en `valid`+`test`, 81 grupos y auditoría
+> limpia). Pasar a la Fase 3 de entrenamiento requiere una decisión explícita; ver
+> [Fase 2 — acopio hasta Gate B](#fase-2--acopio-hasta-gate-b-2026-12-17).
 
 ## Qué hay
 
@@ -157,11 +158,14 @@ npm run pilot:llm -- --live --ref=3530f64 --verdict=ci-passed
 fusionados) en vez del working tree. `--retries=` (por defecto 2) reintenta los 429 y 5xx
 esperando el tiempo que indica Groq.
 
-Si un modelo intenta llamar herramientas sin que se le declaren (pasó con `gpt-oss-20b`), usá
-`qwen/qwen3.8-27b`. El prompt recorta el system prompt a 1.500 caracteres y el diff a 4.000
-para entrar en el límite de tokens por minuto del free tier; el tope de salida se ajusta con
-`--max-tokens=` (900 funcionó en la ejecución real del 2026-11-20, que guardó trazas con
-veredicto `needs-review`).
+El prompt recorta el system prompt a 1.500 caracteres y el diff a 4.000 para entrar en el
+límite de tokens por minuto del free tier; el tope de salida se ajusta con `--max-tokens=`.
+En la Fase 2: `qwen/qwen3.8-27b` funcionó con `--max-tokens=900` y `openai/gpt-oss-120b` /
+`openai/gpt-oss-20b` con `--max-tokens=3000` (con 900 `gpt-oss-20b` devolvía respuestas
+vacías o intentaba llamar herramientas). `allam-2-7b` no respeta el formato y se descartó.
+Revisá la cuota del free tier antes de lotes grandes: `qwen/qwen3.8-27b` tiene **RPD
+100/día** con ventana móvil y los `gpt-oss` topan **200.000 tokens/día (TPD)**;
+`--retries=4` reintenta 429/5xx respetando el `try again in` de Groq.
 
 Ambos toman el `git diff` de la working tree, construyen los prompts con el
 `SYSTEM_PROMPT` de producción, anonimizan el diff con `scrubText` **antes** de enviarlo y
@@ -234,12 +238,12 @@ resultado se guarda en `manifest.audit` y el CLI falla si hay incidencias. La co
 secretos compara el texto antes y después: las rutas ya anonimizadas como `C:\Users\<usuario>`
 cuentan una redacción al re-scrubear, pero no cambian y por eso no se marcan.
 
-Corrida actual sobre las trazas existentes: **16 ejemplos** (7 `ci-passed` / 9 `ci-failed`),
-16 grupos, `12 train / 4 valid` con 20% held-out, 4 redacciones y auditoría sin incidencias.
-Sigue siendo poco para entrenar; sirve para cerrar el formato, la puerta de calidad y el
-protocolo de evaluación. La señal para decidir si se escala sigue siendo el generador de tests,
-no el resumidor (14/14 solo de formato). El comando `npm run pilot:dataset` (v1) se conserva
-como **smoke test de regresión**.
+Corrida actual de v1 (`npm run pilot:dataset`, regenerada el 2026-12-17): **263 ejemplos**
+(89 `ci-passed` / 174 `ci-failed`), 65 grupos, **203 train / 60 valid** con 20% held-out,
+124 redacciones y auditoría limpia. La primera corrida, con 16 ejemplos, sirvió para cerrar
+el formato, la puerta de calidad y el protocolo de evaluación. La señal para decidir si se
+escala sigue siendo el generador de tests, no el resumidor (14/14 solo de formato). El comando
+`npm run pilot:dataset` (v1) se conserva como **smoke test de regresión** del formato de 2 vías.
 
 ### Fase 1 — datos verificados (2026-12-16)
 
@@ -249,9 +253,11 @@ y pasa por `scrubText` antes de escribirse.
 
 ```
 npm run pilot:gold -- --dry            # escanea el historial y estima candidatos sin worktrees
-npm run pilot:gold                     # verifica cada test en su worktree y escribe gold.jsonl
+npm run pilot:gold -- --limit=0        # verifica todo (sin --limit=0 topa en 25 por defecto)
 npm run pilot:batch -- --dry           # lista commits pendientes sin red ni BD
+npm run pilot:batch -- --dry --per-file --limit=10
 npm run pilot:batch -- --live --limit=25
+npm run pilot:batch -- --live --per-file --limit=20 --model=qwen/qwen3.8-27b --retries=4
 npm run pilot:eval                     # evalúa cada traza en su baseCommit histórico
 npm run pilot:dataset:v2 -- --dry      # informe de gold + pilot, splits y Gate B
 npm run pilot:dataset:v2               # escribe train/valid/test + manifest auditable
@@ -267,9 +273,15 @@ npm run pilot:status                   # estado corto, línea base y progreso de
   `data/lora/testgen-v2/gold.jsonl` y `gold-manifest.json`.
 - **`pilot:batch`** (`app/lib/pilot-batch.ts`, `scripts/pilot-batch.ts`): recorre commits
   históricos con cambios de producción, corre **solo `test-generation`** con `--live`,
-  saltea refs ya procesadas por `ref`/`commit` (reanudable), respeta `--limit` y guarda
-  `meta.baseCommit`/`meta.commit`/`meta.parent` con SHA completo. Los SHA de commit se
-  preservan en `meta` aunque el resto del texto pase por `scrubText`.
+  saltea variantes ya procesadas por `ref`/`commit` + variante (reanudable), respeta
+  `--limit` y guarda `meta.baseCommit`/`meta.commit`/`meta.parent` con SHA completo. Los
+  SHA de commit se preservan en `meta` aunque el resto del texto pase por `scrubText`.
+  Con `--per-file`, cada commit multiarchivo suma el diff completo (`meta.variant: full`)
+  más una variante enfocada por archivo de producción (`meta.variant: file`,
+  `meta.focusFile`); todas comparten commit base y grupo, y se evalúan por separado.
+  Las trazas anteriores sin `meta.variant` cuentan como variante `full`; `--limit` cuenta
+  llamadas/variantes, no commits (máximo 50). El modelo por defecto es `gpt-oss-20b`, pero
+  en este pipeline necesita `--max-tokens=3000`; el modelo usado queda en `meta.model`.
 - **`pilot:eval`**: agrupa por `meta.baseCommit`, reutiliza un worktree por commit, borra
   el test propuesto tras ejecutar y mantiene el fallback a `HEAD` para trazas viejas sin
   `baseCommit`. Acepta `--traces=` y `--evals=` para corridas aisladas.
@@ -280,25 +292,51 @@ npm run pilot:status                   # estado corto, línea base y progreso de
 - **`pilot:status`**: resume fuentes, veredictos, splits, auditoría, línea base y
   progreso de Gate B; no modifica nada.
 
-Primera corrida real (2026-12-16):
+Primera corrida real (2026-12-16) y correcciones de la Fase 2 (2026-12-17):
 
-- `pilot:gold`: **45 commits** con tests unitarios nuevos → **42 candidatos** con
-  producción → **58 tests** agregados → **42 ejemplos verificados** escritos en
-  `gold.jsonl` (31 grupos, 5 redacciones: 1 IP, 3 bearer, 1 teléfono). **16 tests**
-  rechazados estáticamente (10 `too-long`, 3 `unsafe-pattern`, 3 `code-fence`); 0 fallos
-  de entorno o de test.
-- `pilot:batch -- --dry`: **140 commits** con producción, **9 ya procesados** y
-  **131 pendientes**; el lote muestra los primeros 10 por defecto.
-- `pilot:dataset:v2 -- --dry`: **58 ejemplos** (42 `gold` / 16 `pilot`; 49 `ci-passed` /
-  9 `ci-failed`), **46 grupos**, split **37 train / 12 valid / 9 test**, auditoría limpia,
-  línea base del piloto **7/16 (43,8 %)** y último commit procesado `3847c0b` (`gold`).
-- **Gate B bloqueado** (estado actual): 58/300 ejemplos, 49/100 `ci-passed`,
-  21/75 en `valid`+`test`, 46/30 grupos. La auditoría está limpia, pero faltan datos:
-  **no se entrena** y Fase 6 sigue cerrada.
-- El dataset v1 de 16 ejemplos sigue en verde (`pilot:dataset -- --dry`) como smoke test.
+- `pilot:gold -- --limit=0`: **46 commits** con tests unitarios nuevos → **43 candidatos**
+  con producción → **62 tests** agregados → **45 ejemplos verificados** escritos en
+  `gold.jsonl` (32 grupos, 8 redacciones: 1 IP, 3 bearer, 1 teléfono y 3 hashes largos).
+  **17 tests** rechazados estáticamente (11 `too-long`, 3 `unsafe-pattern`, 3
+  `code-fence`); 0 fallos de entorno o de test. Sin `--limit=0`, `pilot:gold` usa un tope
+  por defecto de 25 y truncaba la regeneración (la primera corrida quedó en 42 ejemplos).
+- `pilot:batch -- --dry --per-file`: **142 commits** con producción y **755 variantes**
+  posibles (diff completo + una variante enfocada por archivo de producción); tras el acopio
+  quedan **499 pendientes** de 256 procesadas. Sin `--per-file`, cada commit sigue siendo
+  una sola propuesta.
+- `pilot:dataset:v2 -- --dry`: **308 ejemplos** (45 `gold` / 263 `pilot`; 134 `ci-passed` /
+  174 `ci-failed`), **81 grupos**, split **210 train / 60 valid / 38 test** (51/17/13
+  grupos), auditoría limpia, línea base del piloto **89/263 (33,8 %)** y último commit
+  procesado `5c5a50d` (`pilot`).
+- **Gate B LISTO**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test` y
+  81/30 grupos, con auditoría sin incidencias. Fase 6 sigue cerrada: no se entrena sin
+  autorización explícita.
+- El acopio usó lotes chicos reanudables con `--per-file` y modelo registrado en cada traza
+  (`meta.model`); al agotarse la cuota diaria de un modelo se continuó con otro. La corrida
+  dejó **281 trazas** (265 `test-generation`, 2 sin evaluar) y **309 registros** en
+  `eval.jsonl` (se usa la última evaluación por traza).
+- La auditoría detectó un falso positivo de `known-bad-symbol` cuando el test legítimo de
+  `auditTestgenExamples` contenía `evaluatePilot()` dentro de un literal; ahora se quitan
+  literales de texto antes de buscar la llamada real y se añadió un test de regresión.
+- El dataset v1 (`pilot:dataset`) se regeneró a **263 ejemplos** (89 `ci-passed` / 174
+  `ci-failed`, 203 train / 60 valid, 65 grupos) y sigue en verde como smoke test.
 - Se verificó `pilot:eval` con una traza temporal sobre un `baseCommit` histórico
   (`aba7abe`, módulo `whatsapp.ts` ausente en `HEAD`) usando `--traces=`/`--evals=`:
   `ci-passed` en el worktree histórico, que se limpió después.
+
+### Fase 2 — acopio hasta Gate B (2026-12-17)
+
+- **`--per-file`**: cada commit multiarchivo encola el diff completo (`meta.variant: full`)
+  más una variante enfocada por archivo de producción (`meta.variant: file`,
+  `meta.focusFile`), con el mismo `baseCommit` y grupo; la reanudación distingue `full` de
+  `file:<ruta>` y `--limit` cuenta llamadas/variantes. El historial ofrece **755 variantes**
+  en 142 commits; quedaron **499 pendientes** de 256 procesadas.
+- **Modelos y cuotas**: `qwen/qwen3.8-27b` (RPD 100/día, ventana móvil) y los `gpt-oss`
+  (TPD 200.000/día) se usaron en lotes reanudables; `--retries=4` respetó los 429. `allam-2-7b`
+  no respeta el formato.
+- **Resultado Gate B**: **LISTO** con 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en
+  `valid`+`test` y 81/30 grupos, auditoría limpia y baseline 89/263 (33,8 %). **No se entrena**
+  y Fase 6 sigue cerrada.
 
 ## Si Kaggle se reinicia
 

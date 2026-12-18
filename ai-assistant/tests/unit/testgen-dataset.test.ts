@@ -358,6 +358,23 @@ describe('auditTestgenExamples', () => {
     expect(issues).toContain('invalid-test-path')
   })
 
+  it('no marca evaluatePilot dentro de un literal de un fixture', () => {
+    const { traces, evals } = fixtures()
+    const { examples } = buildTestgenDataset(traces, evals, opts({ heldOutPercent: 0 }))
+    const fixture: TestgenExample = {
+      ...examples[0],
+      messages: [
+        examples[0].messages[0],
+        examples[0].messages[1],
+        {
+          role: 'assistant',
+          content: "expect(text).toContain('call evaluatePilot()')",
+        },
+      ],
+    }
+    expect(auditTestgenExamples([fixture])).not.toContain('known-bad-symbol')
+  })
+
   it('no marca como secreto una ruta ya anonimizada', () => {
     const { traces, evals } = fixtures()
     const { examples } = buildTestgenDataset(traces, evals, opts({ heldOutPercent: 0 }))

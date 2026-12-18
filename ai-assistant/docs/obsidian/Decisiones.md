@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Decisiones
 tags: [aria, decisiones, adr]
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Decisiones
@@ -59,6 +59,9 @@ updated: 2026-12-16
 | 2026-12-16 | La fuente `gold` usa tests reales del historial, sin tests en el diff de entrada y verificados en worktree | Aporta ejemplos 100 % reales sin gastar cuota de Groq; los rechazos estáticos se informan aparte y no se cuentan como fallos del modelo |
 | 2026-12-16 | Split v2 por grupo en 3 vías (`train`/`valid`/`test`), con `test` reservado, y Gate B obligatorio antes de entrenar | Evita fugas entre splits por commit/PR; con 58 ejemplos el entrenamiento no se justifica y Fase 6 sigue cerrada |
 | 2026-12-16 | Preservar SHA completos en `meta` de las trazas sin pasarlos por `scrubText` | Sin el SHA completo no se puede crear el worktree en `baseCommit`; se preserva solo si tiene forma de SHA y no infla las redacciones |
+| 2026-12-17 | `pilot:batch -- --per-file`: variante `full` + una variante enfocada por archivo de producción por commit multiarchivo | Multiplica la señal por commit sin romper el split por grupo; todas comparten `baseCommit` y se reanudan por commit + variante |
+| 2026-12-17 | Lotes de acopio multi-modelo con cuota free tier y `--max-tokens=3000` para `gpt-oss` | `qwen` topa 100 RPD/día y los `gpt-oss` 200.000 TPD/día; `gpt-oss-20b` con 900 fallaba; cada traza guarda `meta.model` y se evalúa igual por CI |
+| 2026-12-17 | `auditTestgenExamples` ignora literales de texto al buscar `evaluatePilot(` | Evita el falso positivo en el test legítimo de la propia auditoría; fuera de literales la llamada sigue bloqueada |
 
 ## Enlaces
 

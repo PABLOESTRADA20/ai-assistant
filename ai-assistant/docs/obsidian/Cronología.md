@@ -1,7 +1,7 @@
 ---
 title: ARIA — Cronología
 tags: [aria, historia, linea-de-tiempo]
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Cronología
@@ -120,6 +120,16 @@ updated: 2026-12-16
 - Dataset unificado v2 (`pilot:dataset:v2`): **58 ejemplos** (42 `gold` / 16 `pilot`; 49 `ci-passed` / 9 `ci-failed`), **46 grupos**, split por grupo **37 train / 12 valid / 9 test**, auditoría limpia, baseline **7/16 (43,8 %)** y `lastProcessed` `3847c0b`. La v1 de 16 ejemplos (`pilot:dataset`) sigue en verde como smoke test.
 - `pilot:status`: estado corto, línea base y Gate B. Estado: **Gate B bloqueado** (58/300 ejemplos, 49/100 `ci-passed`, 21/75 en `valid`+`test`, 46/30 grupos); no se entrena ni se reabre Fase 6.
 - Verificación: `lint`, `typecheck`, `test:unit` (**60 archivos / 609 tests**) y `build` en verde. Sin push, deploy ni llamadas reales a Groq nuevas.
+
+## 2026-12-17 — Fase 2: acopio de datos y Gate B superado
+
+- `pilot:batch -- --per-file` añade a cada commit multiarchivo una variante por archivo de producción (`meta.variant: full|file`, `meta.focusFile`) con el mismo `baseCommit` y grupo; la reanudación distingue `full` de `file:<path>` y `--limit` cuenta llamadas (máx. 50). El historial ofrece **755 variantes** en 142 commits; quedaron **499 pendientes** de 256 procesadas.
+- El acopio opt-in en lotes chicos (modelo registrado en `meta.model`) dejó **281 trazas** (265 `test-generation`, 2 sin evaluar) y **309 registros** en `eval.jsonl`; línea base **89/263 (33,8 %)**. Se complementó `qwen/qwen3.8-27b` (RPD 100/día) con `openai/gpt-oss-120b` y `openai/gpt-oss-20b` (`--max-tokens=3000`, TPD 200.000/día); `allam-2-7b` no respeta el formato.
+- `pilot:gold -- --limit=0` corrigió el tope por defecto (25) y regeneró `gold.jsonl`: **45 ejemplos verificados** (62 tests de 43 candidatos en 46 commits; 17 rechazos estáticos: 11 `too-long`, 3 `unsafe-pattern`, 3 `code-fence`; 0 fallos de entorno/test), 32 grupos, 8 redacciones.
+- Dataset v2 (`pilot:dataset:v2`): **308 ejemplos** (45 `gold` / 263 `pilot`; 134 `ci-passed` / 174 `ci-failed`), **81 grupos**, split **210 train / 60 valid / 38 test** (51/17/13 grupos), auditoría limpia, baseline 89/263 (33,8 %) y `lastProcessed` `5c5a50d` (`pilot`).
+- **Gate B LISTO**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test` y 81/30 grupos. Fase 6 sigue cerrada y no se entrenó; sin push ni deploy.
+- Auditoría: `auditTestgenExamples` dejó de marcar `known-bad-symbol` cuando `evaluatePilot()` aparece dentro de un literal de texto (test legítimo de la propia auditoría); la llamada real sigue bloqueada. El dataset v1 se regeneró a **263 ejemplos** (89 OK / 174 correcciones; 203 train / 60 valid; 65 grupos) como smoke test.
+- Verificación: `lint`, `typecheck`, `test:unit` (**60 archivos / 617 tests**) y `build` en verde. Commit local sin push.
 
 ## Regla para futuras sesiones
 

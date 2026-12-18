@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Pendientes
 tags: [aria, pendientes, bloqueos]
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Pendientes
@@ -39,9 +39,11 @@ updated: 2026-12-16
 
 - [x] Acumular más trazas con veredicto real: 30 LLM sobre commits reales (21 aprobadas / 9 rechazadas; tests 7/16).
 - [x] Dataset **ReAct/CoT** con held-out, early stopping y auditoría listo para el **generador de tests** (16 ejemplos: 7 aprobados y 9 correcciones; 12 train / 4 valid). Ver [[Piloto/Trazas y evaluación]].
-- [x] **Fase 1 de IA propia (2026-12-16)**: recolector `gold` (42 ejemplos verificados de 58 tests en 45 commits; 16 rechazos estáticos), `pilot:batch` reanudable (140 commits con producción, 9 procesados, 131 pendientes), `pilot:eval` por `baseCommit` histórico (verificado en `aba7abe`), dataset v2 con split por grupo (58 ejemplos: 49 `ci-passed` / 9 `ci-failed`; 37 train / 12 valid / 9 test; 46 grupos; auditoría limpia; baseline 7/16) y `pilot:status`. El v1 de 16 ejemplos queda como smoke test.
-- [ ] **Gate B bloqueado**: faltan 58/300 ejemplos, 49/100 `ci-passed`, 21/75 en `valid`+`test` y 46/30 grupos. Siguiente paso: lotes chicos opt-in con `pilot:batch -- --live --limit=...` sobre los 131 commits pendientes, `pilot:eval` y regenerar `pilot:dataset:v2`.
-- **No reabrir Fase 6 ni entrenar** hasta superar Gate B con auditoría limpia y sin fugas entre splits; los 16 ejemplos de v1 solo validan el formato y los 58 de v2 todavía son pocos.
+- [x] **Fase 1 de IA propia (2026-12-16)**: recolector `gold`, `pilot:batch` reanudable, `pilot:eval` por `baseCommit` histórico (verificado en `aba7abe`), dataset v2 con split por grupo, `pilot:status` y auditoría. El `gold` se regeneró con `--limit=0` a **45 ejemplos** (62 tests de 43 candidatos en 46 commits; 17 rechazos estáticos: 11 `too-long`, 3 `unsafe-pattern`, 3 `code-fence`; 0 fallos de entorno/test).
+- [x] **Fase 2 — acopio (2026-12-17)**: `--per-file` (variante `full` + una por archivo de producción, mismo `baseCommit` y grupo; 142 commits / 755 variantes, 499 pendientes), 281 trazas (265 `test-generation`), baseline 89/263 (33,8 %), cuotas free tier respetadas con lotes reanudables (`qwen` RPD 100/día; `gpt-oss` TPD 200.000/día; `--max-tokens=3000` en los `gpt-oss`). Dataset v2: **308 ejemplos** (45 `gold` / 263 `pilot`; 134 `ci-passed` / 174 `ci-failed`), **81 grupos**, **210 train / 60 valid / 38 test** (51/17/13 grupos), auditoría limpia. v1 regenerado a 263 ejemplos (89 OK / 174 correcciones; 203/60) como smoke test. Ver [[Piloto/Trazas y evaluación]].
+- [x] **Gate B superado (2026-12-17)**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia.
+- [ ] **Fase 3 — entrenamiento LoRA**: no iniciada; Fase 6 sigue cerrada y no se entrena sin autorización explícita. Si se quiere ampliar el dataset antes, quedan 499 variantes reanudables con `pilot:batch -- --live --per-file`.
+- **No reabrir Fase 6 ni entrenar** sin decisión explícita tras Gate B (es condición necesaria, no una orden automática); `test` queda reservado y el dataset v2 está listo (308 ejemplos).
 
 ## Enlaces
 

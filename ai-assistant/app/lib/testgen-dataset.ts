@@ -935,6 +935,11 @@ export interface TestgenAuditOptions {
   requireTestSplit?: boolean
 }
 
+/** Quita literales de texto para no confundir un fixture con una llamada real. */
+function stripStringLiterals(text: string): string {
+  return text.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, '""')
+}
+
 /**
  * Puerta de calidad del dataset. Se ejecuta en el CLI y en los tests para que un
  * cambio futuro no reintroduzca fugas entre splits, secretos ni el fallo de #19.
@@ -978,7 +983,9 @@ export function auditTestgenExamples(
       if (message.role === 'system') continue
       if (scrubText(message.content).text !== message.content) issues.add('unscrubbed-secret')
     }
-    if (/\bevaluatePilot\s*\(/.test(answer)) issues.add('known-bad-symbol')
+    if (/\bevaluatePilot\s*\(/.test(stripStringLiterals(answer))) {
+      issues.add('known-bad-symbol')
+    }
 
     const path = answer.match(/ARCHIVO:\s*(\S+\.test\.ts)/)?.[1]
     if (path && (!path.startsWith('tests/unit/') || path.includes('..'))) {

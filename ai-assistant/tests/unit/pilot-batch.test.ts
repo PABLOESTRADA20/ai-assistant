@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   batchMeta,
+  batchVariantKey,
+  batchWorkItems,
   isBatchProcessed,
+  isBatchVariantProcessed,
   parseBatchOptions,
   processedBatchRefs,
+  processedBatchVariants,
   selectBatchCandidates,
   selectBatchQueue,
+  selectBatchVariantQueue,
 } from '@/app/lib/pilot-batch'
 import type { GitCommitFiles, ProductionCommit } from '@/app/lib/git-history'
 import type { PilotTrace } from '@/app/lib/pilot-traces'
@@ -69,6 +74,16 @@ describe('parseBatchOptions', () => {
       refs: [],
       from: null,
       to: null,
+      perFile: false,
+    })
+  })
+
+  it('activa variantes por archivo solo con --per-file', () => {
+    expect(parseBatchOptions(['--per-file']).perFile).toBe(true)
+    expect(parseBatchOptions(['--dry', '--per-file', '--limit=5'])).toMatchObject({
+      dryRun: true,
+      perFile: true,
+      limit: 5,
     })
   })
 
@@ -167,5 +182,104 @@ describe('selección y reanudación del lote', () => {
       baseCommit: SHA,
       parent: PARENT,
     })
+    expect('variant' in meta).toBe(false)
+  })
+})
+
+describe('variantes enfocadas por archivo', () => {
+  const multi = production({
+    productionFiles: ['app/lib/foo.ts', 'app/lib/bar.ts'],
+  })
+
+  it('planifica el diff completo y una variante por archivo solo si hay varios', () => {
+    const items = batchWorkItems(multi, true)
+    expect(items.map((item) => batchVariantKey(item))).toEqual([
+      'full',
+      'file:app/lib/foo.ts',
+      'file:app/lib/bar.ts',
+    ])
+    expect(items.map((item) => item.files)).toEqual([
+      ['app/lib/foo.ts', 'app/lib/bar.ts'],
+      ['app/lib/foo.ts'],
+      ['app/lib/bar.ts'],
+    ])
+    expect(batchWorkItems(multi, false)).toHaveLength(1)
+    expect(batchWorkItems(production(), true).map((item) => item.variant)).toEqual(['full'])
+  })
+
+  it('reanuda por commit y variante sin confundir completo con enfocado', () => {
+    const processed = processedBatchVariants([
+      trace({ meta: { ref: 'aaaaaaa', commit: SHA } }),
+      trace({
+        meta: {
+          ref: 'aaaaaaa',
+          commit: SHA,
+          variant: 'file',
+          focusFile: 'app/lib/foo.ts',
+        },
+      }),
+      trace({
+        task: 'pr-summary',
+        meta: { ref: 'aaaaaaa', variant: 'file', focusFile: 'app/lib/bar.ts' },
+      }),
+    ])
+
+    expect(isBatchVariantProcessed(multi, 'full', processed)).toBe(true)
+    expect(isBatchVariantProcessed(multi, 'file:app/lib/foo.ts', processed)).toBe(true)
+    expect(isBatchVariantProcessed(multi, 'file:app/lib/bar.ts', processed)).toBe(false)
+    expect(processed.get(SHA)).toEqual(new Set(['full', 'file:app/lib/foo.ts']))
+  })
+
+  it('la cola por defecto conserva el comportamiento de una propuesta por commit', () => {
+    const candidates = [
+      production({ commit: 'a'.repeat(40), short: 'aaaaaaa' }),
+      production({ commit: 'b'.repeat(40), short: 'bbbbbbb' }),
+    ]
+    const traces = [trace({ meta: { ref: 'aaaaaaa' } })]
+    const queue = selectBatchVariantQueue(candidates, traces, 1, false)
+
+    expect(queue.processedCommits).toBe(1)
+    expect(queue.pending.map((item) => item.candidate.short)).toEqual(['bbbbbbb'])
+    expect(queue.selected.map((item) => item.candidate.short)).toEqual(['bbbbbbb'])
+    expect(queue.selected[0].variant).toBe('full')
+  })
+
+  it('con --per-file suma variantes ya pendientes de commits procesados y corta por llamada', () => {
+    const candidates = [
+      production({ commit: 'a'.repeat(40), short: 'aaaaaaa', productionFiles: ['app/lib/a.ts', 'app/lib/b.ts'] }),
+      production({ commit: 'b'.repeat(40), short: 'bbbbbbb', productionFiles: ['app/lib/c.ts', 'app/lib/d.ts'] }),
+      production({ commit: 'c'.repeat(40), short: 'ccccccc' }),
+    ]
+    const traces = [
+      trace({ meta: { ref: 'aaaaaaa', commit: 'a'.repeat(40) } }),
+      trace({ meta: { ref: 'c'.repeat(40), commit: 'c'.repeat(40) } }),
+    ]
+    const queue = selectBatchVariantQueue(candidates, traces, 3, true)
+
+    expect(queue.processedCommits).toBe(1)
+    expect(queue.pending).toHaveLength(5)
+    expect(queue.pendingCommits).toBe(2)
+    expect(queue.selected.map((item) => [item.candidate.short, batchVariantKey(item)])).toEqual([
+      ['aaaaaaa', 'file:app/lib/a.ts'],
+      ['aaaaaaa', 'file:app/lib/b.ts'],
+      ['bbbbbbb', 'full'],
+    ])
+  })
+
+  it('marca la variante y el archivo enfocado en los metadatos', () => {
+    const focused = batchMeta(production(), 'modelo', {
+      variant: 'file',
+      focusFile: 'app/lib/foo.ts',
+    })
+    expect(focused).toMatchObject({
+      variant: 'file',
+      focusFile: 'app/lib/foo.ts',
+      baseCommit: SHA,
+      commit: SHA,
+    })
+
+    const full = batchMeta(production(), 'modelo', { variant: 'full', focusFile: null })
+    expect(full.variant).toBe('full')
+    expect('focusFile' in full).toBe(false)
   })
 })

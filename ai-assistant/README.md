@@ -71,7 +71,7 @@ Además, `npm run docs:vault` copia `README.md`, `ROADMAP.md` y `REPO_MAP.md` a 
 
 El reindexado de vectores es **incremental**: `npm run db:reindex` omite las notas cuyo contenido no cambió (y las que ya tienen vector), así no gasta cuota de más; `npm run db:reindex -- --force` rehace todo a propósito.
 
-Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` está el cuaderno `aria-lora-kaggle.ipynb` y su `README.md` (requiere el conjunto de datos de `npm run db:dataset`). Fase 6 sigue cerrada: la línea activa es la Fase 1 de datos para el generador de tests y el entrenamiento espera Gate B; ver `training/README.md`.
+Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` está el cuaderno `aria-lora-kaggle.ipynb` y su `README.md` (requiere el conjunto de datos de `npm run db:dataset`). Fase 6 sigue cerrada: el pipeline de datos del generador de tests superó Gate B (308 ejemplos), pero no se entrena ni se inicia Fase 3 sin autorización explícita; ver `training/README.md`.
 
 ## Scripts
 
@@ -94,7 +94,7 @@ Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` está el cuad
 | `npm run db:reindex` | Regenerar embeddings del vault en pgvector (incremental; `-- --force` rehace todo) |
 | `npm run db:dataset` | Genera el conjunto de datos de entrenamiento (JSONL anonimizado) en `data/lora/`; `-- --fake` autoprueba sin base |
 | `npm run pilot:gold` | Recolecta tests reales del historial git y los verifica en worktrees (`--dry` no escribe) |
-| `npm run pilot:batch` | Lote reanudable del piloto sobre commits históricos (`--dry` lista; `--live --limit=N` llama a Groq) |
+| `npm run pilot:batch` | Lote reanudable del piloto sobre commits históricos (`--dry` lista; `--live --limit=N --per-file` llama a Groq y agrega variantes por archivo) |
 | `npm run pilot:dataset:v2` | Une `gold` + `pilot` en splits train/valid/test con manifest auditable (v1 sigue en `pilot:dataset`) |
 | `npm run pilot:status` | Estado del dataset, línea base y progreso de Gate B |
 | `npm run docs:vault` | Copia la documentación del proyecto al vault de Obsidian y la indexa para el cerebro; `-- --no-index` solo copia |
