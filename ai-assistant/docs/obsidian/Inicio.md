@@ -47,7 +47,7 @@ updated: 2026-12-18
 
 > [!warning] Reglas que no cambian
 > - No se escribe directamente en `main`: todo pasa por rama + PR + CI.
-> - **Fase 6 (chat general) sigue descartada**; el pipeline de datos superó Gate B el 2026-12-17 (308 ejemplos) y el 2026-12-18 se autorizó la **Fase 3 de IA propia** (LoRA del generador de tests): `pilot:package` y `training/aria-testgen-kaggle.ipynb` están listos para Kaggle, con el set `test` reservado y sin integrar antes de la Fase 4 (ver [[Piloto/Trazas y evaluación]]).
+> - **Fase 6 (chat general) sigue descartada**; el pipeline de datos superó Gate B el 2026-12-17 (308 ejemplos) y el 2026-12-18 se entrenó en local la **Fase 3 de IA propia** (LoRA del generador de tests): 5 épocas, `eval_loss` 0.5582 y adaptador de 46,4 MB en `data/lora/testgen-v2/local-run/` (ignorado por git), con el set `test` reservado y sin integrar antes de la Fase 4 (ver [[Piloto/Trazas y evaluación]]). El paquete y `training/aria-testgen-kaggle.ipynb` quedan disponibles para repetir en Kaggle.
 > - **Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales; el login OAuth de GitHub ya está verificado.
 > - No se despliega, no se imprimen secretos y no se sube Prisma 8 RC ni React 19 sin autorización (Prisma 7 y Next 16 ya fueron autorizados).
 

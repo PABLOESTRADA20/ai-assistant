@@ -65,6 +65,8 @@ updated: 2026-12-18
 | 2026-12-18 | Cuaderno dedicado `training/aria-testgen-kaggle.ipynb` para la Fase 3, sin reescribir `aria-lora-kaggle.ipynb` | El cuaderno de chat (Fase 6) tiene otro dataset y otro split y no debe reabrirse; el de tests usa `train`/`valid` del v2 y nunca lee `test` |
 | 2026-12-18 | `pilot:package` valida Gate B, auditoría y conteos, hashea `test` pero lo excluye del paquete | Evita fugas del set reservado y detecta datasets desactualizados por hash; el paquete se sube solo como dataset privado de Kaggle |
 | 2026-12-18 | `max_seq_length=4096` y early stopping por `valid_loss` (`patience=2`, `minDelta=0.001`) con Llama 3.2 3B + LoRA `r=8` | El dataset tiene mediana ~1.896 y máximo ~3.341 tokens; 4096 evita truncar y el early stopping evita sobreajustar con 210 ejemplos de train |
+| 2026-12-18 | Entrenar la Fase 3 en local en la RTX 3050 (6 GB) con un runner espejo del cuaderno y el workdir fuera de OneDrive | El usuario eligió probar en local; con tokenizer real las longitudes son mediana 2107 / p99 3593 / máximo 3712 tokens (caben en 4096) y en OneDrive el paso tardaba ~100–130 s; Unsloth 2026.12.10 + torch 2.14.1+cu126 funcionó con atención PyTorch y VRAM pico 3,15 GB |
+| 2026-12-18 | No integrar ni subir el adaptador hasta la Fase 4 y conservar `training/aria-testgen-kaggle.ipynb` como cuaderno Kaggle | El entrenamiento local completó 5 épocas (`eval_loss` 0.7807 → 0.5582, mejor `checkpoint-135`); el set `test` sigue reservado y la evaluación ciega con CI real decidirá si sirve |
 
 ## Enlaces
 

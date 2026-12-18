@@ -71,7 +71,7 @@ Además, `npm run docs:vault` copia `README.md`, `ROADMAP.md` y `REPO_MAP.md` a 
 
 El reindexado de vectores es **incremental**: `npm run db:reindex` omite las notas cuyo contenido no cambió (y las que ya tienen vector), así no gasta cuota de más; `npm run db:reindex -- --force` rehace todo a propósito.
 
-Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` están los cuadernos `aria-testgen-kaggle.ipynb` (Fase 3 de IA propia: generador de tests, Llama 3.2 3B + LoRA `r=8`, dataset v2) y `aria-lora-kaggle.ipynb` (chat general, Fase 6 cerrada), con su `README.md`. El pipeline de tests superó Gate B y la Fase 3 quedó autorizada el 2026-12-18: se genera el paquete para Kaggle con `npm run pilot:package` y el set `test` (38 ejemplos) no se toca; la evaluación ciega es la Fase 4. Fase 6 (chat general) sigue cerrada; ver `training/README.md`.
+Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` están los cuadernos `aria-testgen-kaggle.ipynb` (Fase 3 de IA propia: generador de tests, Llama 3.2 3B + LoRA `r=8`, dataset v2) y `aria-lora-kaggle.ipynb` (chat general, Fase 6 cerrada), con su `README.md`. El pipeline de tests superó Gate B y la Fase 3 se entrenó en local el 2026-12-18 (RTX 3050, 5 épocas, `eval_loss` 0.5582): el adaptador y el resumen quedaron en `data/lora/testgen-v2/local-run/` (ignorado por git), mientras `npm run pilot:package` y el cuaderno siguen listos para repetir en Kaggle. El set `test` (38 ejemplos) no se toca; la evaluación ciega es la Fase 4. Fase 6 (chat general) sigue cerrada; ver `training/README.md`.
 
 ## Scripts
 

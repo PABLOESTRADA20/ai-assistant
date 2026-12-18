@@ -88,7 +88,7 @@ npm run pilot:status
 - **Auditoría**: se corrigió el falso positivo de `known-bad-symbol` cuando `evaluatePilot()` aparece dentro de un literal de texto (un test legítimo de `auditTestgenExamples`); fuera de literales la llamada sigue rechazada.
 - **v1**: `pilot:dataset` se regeneró con las trazas actuales: **263 ejemplos** (89 OK / 174 correcciones), 203 train / 60 valid, 65 grupos, 124 redacciones y auditoría limpia; queda como smoke test de regresión del formato de 2 vías.
 
-## Fase 3 — Entrenamiento LoRA del generador de tests (2026-12-18, autorizada)
+## Fase 3 — Entrenamiento LoRA del generador de tests (2026-12-18, entrenado en local)
 
 ```
 npm run pilot:package -- --dry
@@ -97,11 +97,13 @@ npm run pilot:package
 
 - **Autorización**: el usuario autorizó explícitamente iniciar la Fase 3 de IA propia con el dataset v2; **Fase 6 (chat general) sigue cerrada** y el set `test` no se toca hasta la Fase 4.
 - **Paquete**: `pilot:package` valida Gate B, auditoría y conteos y escribe `data/lora/testgen-v2/kaggle/testgen-v2/` con `README.md`, `train.jsonl` (210), `valid.jsonl` (60) y `dataset-manifest.json` con SHA-256 (train `13f0ab02…`, valid `e89d2177…`); `test.jsonl` (38) se hashea (`46bf45ab…`) pero **no se copia**. `--dry` no escribe.
-- **Cuaderno**: `training/aria-testgen-kaggle.ipynb` (24 celdas): Llama 3.2 3B Instruct en 4 bits + LoRA `r=8`/`alpha=16`, hasta 5 épocas, batch efectivo 8, `lr=2e-4`, `max_seq_length=4096` (estimación: mediana ~1.896, p99 ~3.123, máximo ~3.341 tokens), early stopping sobre `valid_loss` (`patience=2`, `minDelta=0.001`) con el mejor checkpoint, verificación de hashes/conteos, prueba sobre `valid` y exportación compatible con Cloudflare (`model_type=llama`, base canónica, < 300 MB) + `resultados-entrenamiento.json`.
-- **Estado**: paquete generado y verificado; ejecución en Kaggle **pendiente** (esta PC no tiene Python ni GPU libre). Luego, Fase 4 ciega sobre los 38 ejemplos de `test` (base vs LoRA vs Groq, % de tests que pasan CI real). No subir a Hugging Face ni integrar antes de medir.
+- **Cuaderno**: `training/aria-testgen-kaggle.ipynb` (24 celdas): Llama 3.2 3B Instruct en 4 bits + LoRA `r=8`/`alpha=16`, hasta 5 épocas, batch efectivo 8, `lr=2e-4`, `max_seq_length=4096`, early stopping sobre `valid_loss` (`patience=2`, `minDelta=0.001`) con el mejor checkpoint, verificación de hashes/conteos, prueba sobre `valid` y exportación compatible con Cloudflare (`model_type=llama`, base canónica, < 300 MB) + `resultados-entrenamiento.json`. Sin cambios; sigue disponible para Kaggle.
+- **Entrenamiento local (RTX 3050, 6 GB)**: el usuario eligió probar en local; se replicó el cuaderno con un runner temporal (`.tmp/run-testgen-local.py`, no trackeado) y venv en `%LOCALAPPDATA%\aria-lora-venv`, con corrida en `%LOCALAPPDATA%\aria-lora-run` (fuera de OneDrive). Longitudes reales con tokenizer: mediana **2107**, p90 2631, p99 3593, máximo **3712** tokens (cabe en 4096 sin truncar). Un reinicio del servidor cortó el primer tramo en el paso 103; se reanudó desde `checkpoint-81` y completó las 5 épocas (135 pasos), VRAM pico 3,15 GB asignados / 4,07 GB reservados.
+- **Resultado**: `eval_loss` por época **0.7807 → 0.6033 → 0.5738 → 0.5638 → 0.5582** (todas mejoran > 0,001, así que el early stopping no se disparó). Mejor checkpoint `checkpoint-135` (época 5). Adaptador final en `data/lora/testgen-v2/local-run/` (ignorado por git): `aria-lora/` (`model_type=llama`, base canónica `meta-llama/Llama-3.2-3B-Instruct`, `r=8`/`alpha=16`, `adapter_model.safetensors` 46,4 MB), `aria-lora.zip` (42,9 MB, íntegro), `resultados-entrenamiento.json` y `muestra-valid-0.txt` (marcadores `Pensamiento:`, `Respuesta:` y `ARCHIVO: tests/unit/` OK; sin ejecutar CI). `test.jsonl` no se leyó ni se tocó.
+- **Estado**: entrenamiento local **completado**; **Fase 4 ciega pendiente** (base vs LoRA vs Groq sobre los 38 ejemplos de `test`, % de tests que pasan CI real). No subir a Hugging Face/Cloudflare ni integrar antes de medir.
 
-> [!warning] Fase 6 (chat) sigue cerrada; Fase 3 autorizada
-> Gate B quedó superado el 2026-12-17: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. El 2026-12-18 se autorizó la **Fase 3 de IA propia** para el generador de tests: `pilot:package` y `training/aria-testgen-kaggle.ipynb` están listos, con `test` reservado. La ejecución en Kaggle y la Fase 4 quedan pendientes; Fase 6 (chat general) no se reabre. Ver [[Fases/Fase 6]] y [[Pendientes]].
+> [!warning] Fase 6 (chat) sigue cerrada; Fase 3 entrenada en local
+> Gate B quedó superado el 2026-12-17: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. El 2026-12-18 se entrenó en local la **Fase 3 de IA propia** (5 épocas, `eval_loss` 0.5582, adaptador de 46,4 MB en `data/lora/testgen-v2/local-run/`), con `test` reservado y sin subir a ningún servicio. La Fase 4 ciega queda pendiente; Fase 6 (chat general) no se reabre. Ver [[Fases/Fase 6]] y [[Pendientes]].
 
 ## Enlaces
 
