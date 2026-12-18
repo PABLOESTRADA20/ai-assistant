@@ -1,7 +1,7 @@
 ﻿---
 title: Piloto — Trazas y evaluación
 tags: [aria, piloto, evaluacion, veredictos]
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Trazas y evaluación
@@ -84,12 +84,24 @@ npm run pilot:status
 - **`--per-file`**: cada commit multiarchivo encola el diff completo (`meta.variant: full`) más una variante enfocada por archivo de producción (`meta.variant: file`, `meta.focusFile`); todas comparten `baseCommit` y grupo. La reanudación distingue `full` de `file:<ruta>` y `--limit` cuenta llamadas/variantes, no commits. Historial: **142 commits / 755 variantes**; tras el acopio, **256 procesadas y 499 pendientes**.
 - **Cuotas y modelos**: `qwen/qwen3.8-27b` funcionó con `--max-tokens=900` pero tiene **RPD 100/día** en ventana móvil; `openai/gpt-oss-120b` y `openai/gpt-oss-20b` funcionaron con `--max-tokens=3000` y topan **200.000 TPD/día** (con 900 el 20b devolvía vacío o formato inválido). `allam-2-7b` no respeta el formato. Cada traza guarda `meta.model`; `--retries=4` respeta el `try again in` de Groq.
 - **Estado final**: **281 trazas** (265 `test-generation`, 2 sin evaluar) y **309 registros** en `eval.jsonl`; línea base del piloto **89/263 (33,8 %)**. Dataset v2: **308 ejemplos** (45 `gold` / 263 `pilot`; 134 `ci-passed` / 174 `ci-failed`), **81 grupos**, split **210 train / 60 valid / 38 test** (51/17/13 grupos), auditoría limpia, `lastProcessed` `5c5a50d` (`pilot`).
-- **Gate B LISTO**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría sin incidencias. **Fase 6 sigue cerrada y no se entrenó**; pasar a Fase 3 requiere autorización explícita.
+- **Gate B LISTO**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría sin incidencias. El 2026-12-18 se autorizó la Fase 3 de IA propia (ver abajo); Fase 6 (chat general) sigue cerrada.
 - **Auditoría**: se corrigió el falso positivo de `known-bad-symbol` cuando `evaluatePilot()` aparece dentro de un literal de texto (un test legítimo de `auditTestgenExamples`); fuera de literales la llamada sigue rechazada.
 - **v1**: `pilot:dataset` se regeneró con las trazas actuales: **263 ejemplos** (89 OK / 174 correcciones), 203 train / 60 valid, 65 grupos, 124 redacciones y auditoría limpia; queda como smoke test de regresión del formato de 2 vías.
 
-> [!danger] Fase 6 sigue cerrada
-> Gate B superado el 2026-12-17: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. **No se entrenó**; Fase 6 sigue cerrada y la Fase 3 no se inicia sin autorización explícita. Ver [[Fases/Fase 6]] y [[Pendientes]].
+## Fase 3 — Entrenamiento LoRA del generador de tests (2026-12-18, autorizada)
+
+```
+npm run pilot:package -- --dry
+npm run pilot:package
+```
+
+- **Autorización**: el usuario autorizó explícitamente iniciar la Fase 3 de IA propia con el dataset v2; **Fase 6 (chat general) sigue cerrada** y el set `test` no se toca hasta la Fase 4.
+- **Paquete**: `pilot:package` valida Gate B, auditoría y conteos y escribe `data/lora/testgen-v2/kaggle/testgen-v2/` con `README.md`, `train.jsonl` (210), `valid.jsonl` (60) y `dataset-manifest.json` con SHA-256 (train `13f0ab02…`, valid `e89d2177…`); `test.jsonl` (38) se hashea (`46bf45ab…`) pero **no se copia**. `--dry` no escribe.
+- **Cuaderno**: `training/aria-testgen-kaggle.ipynb` (24 celdas): Llama 3.2 3B Instruct en 4 bits + LoRA `r=8`/`alpha=16`, hasta 5 épocas, batch efectivo 8, `lr=2e-4`, `max_seq_length=4096` (estimación: mediana ~1.896, p99 ~3.123, máximo ~3.341 tokens), early stopping sobre `valid_loss` (`patience=2`, `minDelta=0.001`) con el mejor checkpoint, verificación de hashes/conteos, prueba sobre `valid` y exportación compatible con Cloudflare (`model_type=llama`, base canónica, < 300 MB) + `resultados-entrenamiento.json`.
+- **Estado**: paquete generado y verificado; ejecución en Kaggle **pendiente** (esta PC no tiene Python ni GPU libre). Luego, Fase 4 ciega sobre los 38 ejemplos de `test` (base vs LoRA vs Groq, % de tests que pasan CI real). No subir a Hugging Face ni integrar antes de medir.
+
+> [!warning] Fase 6 (chat) sigue cerrada; Fase 3 autorizada
+> Gate B quedó superado el 2026-12-17: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. El 2026-12-18 se autorizó la **Fase 3 de IA propia** para el generador de tests: `pilot:package` y `training/aria-testgen-kaggle.ipynb` están listos, con `test` reservado. La ejecución en Kaggle y la Fase 4 quedan pendientes; Fase 6 (chat general) no se reabre. Ver [[Fases/Fase 6]] y [[Pendientes]].
 
 ## Enlaces
 

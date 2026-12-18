@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Decisiones
 tags: [aria, decisiones, adr]
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Decisiones
@@ -62,6 +62,9 @@ updated: 2026-12-17
 | 2026-12-17 | `pilot:batch -- --per-file`: variante `full` + una variante enfocada por archivo de producción por commit multiarchivo | Multiplica la señal por commit sin romper el split por grupo; todas comparten `baseCommit` y se reanudan por commit + variante |
 | 2026-12-17 | Lotes de acopio multi-modelo con cuota free tier y `--max-tokens=3000` para `gpt-oss` | `qwen` topa 100 RPD/día y los `gpt-oss` 200.000 TPD/día; `gpt-oss-20b` con 900 fallaba; cada traza guarda `meta.model` y se evalúa igual por CI |
 | 2026-12-17 | `auditTestgenExamples` ignora literales de texto al buscar `evaluatePilot(` | Evita el falso positivo en el test legítimo de la propia auditoría; fuera de literales la llamada sigue bloqueada |
+| 2026-12-18 | Cuaderno dedicado `training/aria-testgen-kaggle.ipynb` para la Fase 3, sin reescribir `aria-lora-kaggle.ipynb` | El cuaderno de chat (Fase 6) tiene otro dataset y otro split y no debe reabrirse; el de tests usa `train`/`valid` del v2 y nunca lee `test` |
+| 2026-12-18 | `pilot:package` valida Gate B, auditoría y conteos, hashea `test` pero lo excluye del paquete | Evita fugas del set reservado y detecta datasets desactualizados por hash; el paquete se sube solo como dataset privado de Kaggle |
+| 2026-12-18 | `max_seq_length=4096` y early stopping por `valid_loss` (`patience=2`, `minDelta=0.001`) con Llama 3.2 3B + LoRA `r=8` | El dataset tiene mediana ~1.896 y máximo ~3.341 tokens; 4096 evita truncar y el early stopping evita sobreajustar con 210 ejemplos de train |
 
 ## Enlaces
 

@@ -1,7 +1,7 @@
 ﻿---
 title: Piloto — Trazas
 tags: [aria, piloto, trazas, groq]
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Piloto de trazas
@@ -28,6 +28,8 @@ updated: 2026-12-17
 | `scripts/build-gold-testgen.ts` | `pilot:gold`: verifica tests reales en worktrees |
 | `scripts/pilot-batch.ts` | `pilot:batch`: lote reanudable solo `test-generation` |
 | `scripts/testgen-status.ts` | `pilot:status`: conteos, baseline y Gate B |
+| `app/lib/testgen-package.ts` | valida Gate B/auditoría/conteos y arma el paquete Kaggle con hashes SHA-256 |
+| `scripts/package-testgen-kaggle.ts` | `pilot:package`: escribe `train`/`valid` + `dataset-manifest.json` para Kaggle (excluye `test.jsonl`) |
 | `scripts/lib/worktree.ts`, `scripts/lib/vitest.ts` | utilidades de worktree y ejecución de Vitest |
 
 ## Modo real
@@ -39,6 +41,10 @@ updated: 2026-12-17
 - `--ref=<commit>` usa el diff contra el primer padre, ideal para PRs ya fusionados.
 - `--retries=` (por defecto 2) reintenta 429/5xx respetando el "try again in Xs" de Groq.
 - En trazas nuevas `meta.baseCommit` es el árbol donde corre el test (el commit candidato, no su padre); `meta.parent` guarda el padre para el diff. `pilot:batch` exige `--live` y solo corre `test-generation`. Con `--per-file`, cada commit multiarchivo genera el diff completo (`meta.variant: full`) y una variante enfocada por archivo de producción (`meta.variant: file`, `meta.focusFile`), con el mismo `baseCommit` y grupo; la reanudación distingue `full` de `file:<path>` y `--limit` cuenta variantes/llamadas.
+
+## Entrenamiento (Fase 3 de IA propia)
+
+El 2026-12-18 el usuario autorizó la Fase 3 (LoRA del generador de tests) con el dataset v2; Fase 6 (chat general) sigue cerrada. `npm run pilot:package` deja el paquete en `data/lora/testgen-v2/kaggle/testgen-v2/` con `train.jsonl` (210), `valid.jsonl` (60), `dataset-manifest.json` (hashes SHA-256) y `README.md`; `test.jsonl` (38) se hashea pero no se incluye. El cuaderno `training/aria-testgen-kaggle.ipynb` corre en la GPU gratuita de Kaggle con Llama 3.2 3B + LoRA `r=8`, early stopping por `valid_loss` y `max_seq_length=4096`. Ejecución en Kaggle pendiente; la evaluación ciega es la Fase 4. Ver [[Piloto/Trazas y evaluación]].
 
 ## Salidas
 

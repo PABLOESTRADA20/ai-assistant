@@ -64,8 +64,8 @@ Se entrenó `aria-v1` en Kaggle con 86 ejemplos, se subió a Cloudflare y se com
 
 No se integra. Con 86 ejemplos, `r=8` y 3 épocas, el adaptador sobreajusta. Para reintentar harían falta cientos o miles de ejemplos, set **held-out** y **early stopping**; primero hay que generar señal con el [[Piloto/Piloto de trazas]]. Documentado en el PR #14.
 
-> [!danger] No reabrir
-> Fase 6 está cerrada. El [[Piloto/Piloto de trazas]] y las Fases 1/2 de datos existen para decidir con veredictos antes de cualquier reintento. El 2026-12-17 Gate B quedó superado (308 ejemplos, 134 `ci-passed`, 98 en `valid`+`test`, 81 grupos), pero **no se entrenó** y pasar a Fase 3 requiere autorización explícita.
+> [!danger] No reabrir (chat general)
+> Fase 6 está cerrada y no se entrena el chat general. El [[Piloto/Piloto de trazas]] y las Fases 1/2 de datos existen para decidir con veredictos antes de cualquier reintento. El 2026-12-17 Gate B quedó superado (308 ejemplos, 134 `ci-passed`, 98 en `valid`+`test`, 81 grupos). El 2026-12-18 el usuario autorizó la **Fase 3 de IA propia** (LoRA del generador de tests, `training/aria-testgen-kaggle.ipynb`), que no reabre esta fase y mantiene el set `test` reservado para la Fase 4.
 
 ## Enlaces
 

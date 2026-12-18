@@ -1,7 +1,7 @@
 ---
 title: ARIA — Cronología
 tags: [aria, historia, linea-de-tiempo]
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Cronología
@@ -130,6 +130,14 @@ updated: 2026-12-17
 - **Gate B LISTO**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test` y 81/30 grupos. Fase 6 sigue cerrada y no se entrenó; sin push ni deploy.
 - Auditoría: `auditTestgenExamples` dejó de marcar `known-bad-symbol` cuando `evaluatePilot()` aparece dentro de un literal de texto (test legítimo de la propia auditoría); la llamada real sigue bloqueada. El dataset v1 se regeneró a **263 ejemplos** (89 OK / 174 correcciones; 203 train / 60 valid; 65 grupos) como smoke test.
 - Verificación: `lint`, `typecheck`, `test:unit` (**60 archivos / 617 tests**) y `build` en verde. Commit local sin push.
+
+## 2026-12-18 — Fase 3 de IA propia autorizada y preparada para Kaggle
+
+- El usuario autorizó explícitamente iniciar la **Fase 3 de IA propia** (LoRA del generador de tests) con el dataset v2; **Fase 6 (chat general) sigue cerrada** y no se integra nada antes de la Fase 4.
+- `pilot:package` (`app/lib/testgen-package.ts` + `scripts/package-testgen-kaggle.ts`): valida Gate B, auditoría y conteos, y escribe `data/lora/testgen-v2/kaggle/testgen-v2/{README.md,train.jsonl,valid.jsonl,dataset-manifest.json}` con hashes SHA-256 (train `13f0ab02…`, valid `e89d2177…`); `test.jsonl` (38) se hashea (`46bf45ab…`) pero **no se incluye**. Corrida real y `--dry` verificadas; 10 tests unitarios nuevos.
+- Cuaderno nuevo `training/aria-testgen-kaggle.ipynb` (24 celdas): Llama 3.2 3B Instruct en 4 bits + LoRA `r=8`/`alpha=16`, hasta 5 épocas, batch efectivo 8, `lr=2e-4`, `max_seq_length=4096` (estimación: mediana ~1.896, p99 ~3.123, máximo ~3.341 tokens), early stopping sobre `valid_loss` (`patience=2`, `minDelta=0.001`) con el mejor checkpoint, verificación de hashes/conteos, prueba sobre `valid` y exportación compatible con Cloudflare (`model_type=llama`, base canónica, < 300 MB) + `resultados-entrenamiento.json`. `test` no se lee en ninguna celda.
+- **Estado**: paquete generado y verificado; ejecución del entrenamiento en Kaggle **pendiente** (esta PC no tiene Python ni GPU libre; la local es de 6 GB y está ocupada). Después: bajar `aria-lora.zip` y `resultados-entrenamiento.json` en privado y pasar a la Fase 4 ciega sobre `test` (base vs LoRA vs Groq, % de CI real). Sin push ni deploy.
+- Verificación: `lint`, `typecheck`, `test:unit` (**61 archivos / 627 tests**) y `build` en verde; commit local.
 
 ## Regla para futuras sesiones
 

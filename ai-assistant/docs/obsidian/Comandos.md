@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Comandos
 tags: [aria, comandos, recetario]
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Comandos
@@ -49,9 +49,11 @@ npm run pilot:batch -- --live --per-file --limit=20 --model=openai/gpt-oss-20b -
 npm run pilot:dataset:v2 -- --dry
 npm run pilot:dataset:v2
 npm run pilot:status
+npm run pilot:package -- --dry
+npm run pilot:package
 ```
 
-`--ref=` toma el diff de un commit contra su primer padre. `--retries=` reintenta 429/5xx. El modo real requiere `--live` y `GROQ_API_KEY`; revisa el diff antes de correrlo. `pilot:dataset` (v1) escribe `train.jsonl`, `valid.jsonl` y `manifest.json` en `data/lora/testgen-react/` (ignorado por git); `--dry` solo imprime el informe. `pilot:dataset:v2` une `gold` + `pilot` en `data/lora/testgen-v2/{train,valid,test}.jsonl` + `manifest.json`; `pilot:gold` escribe `data/lora/testgen-v2/gold.jsonl`; `pilot:eval` evalúa cada traza en su `meta.baseCommit` histórico y acepta `--traces=`/`--evals=`; `pilot:status` resume conteos, línea base y Gate B sin escribir nada. `pilot:batch -- --per-file` añade una variante enfocada por archivo de producción (`meta.variant: file`, `meta.focusFile`) a los commits multiarchivo; comparten commit base y grupo, se reanudan por commit + variante y `--limit` cuenta llamadas (máx. 50). En el free tier, `qwen/qwen3.8-27b` tiene RPD 100/día (ventana móvil) y los `gpt-oss` 200.000 TPD/día; los `gpt-oss` necesitan `--max-tokens=3000` y `allam-2-7b` no respeta el formato de test. Todo es local, anonimizado y no se sube al repo.
+`--ref=` toma el diff de un commit contra su primer padre. `--retries=` reintenta 429/5xx. El modo real requiere `--live` y `GROQ_API_KEY`; revisa el diff antes de correrlo. `pilot:dataset` (v1) escribe `train.jsonl`, `valid.jsonl` y `manifest.json` en `data/lora/testgen-react/` (ignorado por git); `--dry` solo imprime el informe. `pilot:dataset:v2` une `gold` + `pilot` en `data/lora/testgen-v2/{train,valid,test}.jsonl` + `manifest.json`; `pilot:gold` escribe `data/lora/testgen-v2/gold.jsonl`; `pilot:eval` evalúa cada traza en su `meta.baseCommit` histórico y acepta `--traces=`/`--evals=`; `pilot:status` resume conteos, línea base y Gate B sin escribir nada. `pilot:batch -- --per-file` añade una variante enfocada por archivo de producción (`meta.variant: file`, `meta.focusFile`) a los commits multiarchivo; comparten commit base y grupo, se reanudan por commit + variante y `--limit` cuenta llamadas (máx. 50). En el free tier, `qwen/qwen3.8-27b` tiene RPD 100/día (ventana móvil) y los `gpt-oss` 200.000 TPD/día; los `gpt-oss` necesitan `--max-tokens=3000` y `allam-2-7b` no respeta el formato de test. Todo es local, anonimizado y no se sube al repo. `pilot:package` valida Gate B/auditoría/conteos y escribe el paquete para Kaggle en `data/lora/testgen-v2/kaggle/testgen-v2/` (`README.md`, `train.jsonl`, `valid.jsonl`, `dataset-manifest.json` con SHA-256); `test.jsonl` se hashea pero no se incluye y `--dry` no escribe. El cuaderno de entrenamiento de la Fase 3 es `training/aria-testgen-kaggle.ipynb` (dataset privado de Kaggle + GPU T4 x2; Llama 3.2 3B + LoRA `r=8`, `max_seq_length=4096`, early stopping con `valid_loss`).
 
 ## LoRA (histórico, no reactivar)
 

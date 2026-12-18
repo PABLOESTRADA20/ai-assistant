@@ -3,16 +3,20 @@
 Aquí vive el material para **entrenar un adaptador LoRA** de ARIA **sin gastar tu
 computador**: se hace en la GPU gratuita de Kaggle (o Colab).
 
-> [!note] Estado 2026-12-17
-> Fase 6 sigue cerrada y **no se entrena**. El pipeline de datos para un modelo
-> propio especializado en generar tests unitarios **superó Gate B** el 2026-12-17
-> (308 ejemplos, 134 `ci-passed`, 98 en `valid`+`test`, 81 grupos y auditoría
-> limpia). Pasar a la Fase 3 de entrenamiento requiere una decisión explícita; ver
-> [Fase 2 — acopio hasta Gate B](#fase-2--acopio-hasta-gate-b-2026-12-17).
+> [!note] Estado 2026-12-18
+> **Fase 6 (chat general) sigue cerrada.** El pipeline de datos del generador de
+> tests superó Gate B (308 ejemplos, 134 `ci-passed`, 98 en `valid`+`test`, 81
+> grupos y auditoría limpia) y la **Fase 3 de IA propia quedó autorizada** el
+> 2026-12-18. El entrenamiento LoRA se preparó para Kaggle con
+> `training/aria-testgen-kaggle.ipynb` y `npm run pilot:package`; el set `test`
+> (38 ejemplos) no se toca. La ejecución en Kaggle y la evaluación ciega de la
+> Fase 4 quedan pendientes; ver [Fase 3 — entrenamiento](#fase-3--entrenamiento-lora-del-generador-de-tests-2026-12-18).
 
 ## Qué hay
 
-- `aria-lora-kaggle.ipynb`: el cuaderno de entrenamiento. Se sube a Kaggle y se ejecuta.
+- `aria-lora-kaggle.ipynb`: el cuaderno de entrenamiento del chat general (Fase 6). Se sube a Kaggle y se ejecuta.
+- `aria-testgen-kaggle.ipynb`: el cuaderno de la Fase 3 de IA propia para el **generador de tests** (Llama 3.2 3B + LoRA `r=8`, early stopping con `valid_loss`, `test` reservado).
+- `../scripts/package-testgen-kaggle.ts`: `npm run pilot:package`, empaqueta `train`/`valid` + manifest verificado para Kaggle y excluye `test.jsonl`.
 - `../scripts/build-lora-dataset.ts`: genera el JSONL desde la base y el set sintético.
 - `../scripts/lora-seed.ts`: 69 conversaciones sintéticas curadas (71 ejemplos), sin datos
   personales, para enseñar el estilo de ARIA.
@@ -22,7 +26,8 @@ computador**: se hace en la GPU gratuita de Kaggle (o Colab).
 
 El adaptador solo sirve sobre una **base LoRA de Cloudflare**, y la documentación exige que
 `adapter_config.json` tenga `model_type` ∈ {`mistral`, `gemma`, `llama`}. Por eso el cuaderno
-**no** entrena Qwen (aunque aparezca en el catálogo): no se podría subir. Usa una de estas dos:
+**no** entrena Qwen (aunque aparezca en el catálogo): no se podría subir. Usa una de estas dos
+(la misma regla vale para `aria-testgen-kaggle.ipynb`):
 
 | Opción | Base para entrenar (4 bits) | Base canónica al subir | Base Cloudflare | `model_type` | VRAM |
 |---|---|---|---|---|---|
@@ -309,8 +314,8 @@ Primera corrida real (2026-12-16) y correcciones de la Fase 2 (2026-12-17):
   grupos), auditoría limpia, línea base del piloto **89/263 (33,8 %)** y último commit
   procesado `5c5a50d` (`pilot`).
 - **Gate B LISTO**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test` y
-  81/30 grupos, con auditoría sin incidencias. Fase 6 sigue cerrada: no se entrena sin
-  autorización explícita.
+  81/30 grupos, con auditoría sin incidencias. El 2026-12-17 no se entrenó y Fase 6 sigue
+  cerrada; la Fase 3 de IA propia se autorizó el 2026-12-18 (ver abajo).
 - El acopio usó lotes chicos reanudables con `--per-file` y modelo registrado en cada traza
   (`meta.model`); al agotarse la cuota diaria de un modelo se continuó con otro. La corrida
   dejó **281 trazas** (265 `test-generation`, 2 sin evaluar) y **309 registros** en
@@ -335,8 +340,41 @@ Primera corrida real (2026-12-16) y correcciones de la Fase 2 (2026-12-17):
   (TPD 200.000/día) se usaron en lotes reanudables; `--retries=4` respetó los 429. `allam-2-7b`
   no respeta el formato.
 - **Resultado Gate B**: **LISTO** con 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en
-  `valid`+`test` y 81/30 grupos, auditoría limpia y baseline 89/263 (33,8 %). **No se entrena**
-  y Fase 6 sigue cerrada.
+  `valid`+`test` y 81/30 grupos, auditoría limpia y baseline 89/263 (33,8 %). El
+  2026-12-17 **no se entrenó** y Fase 6 sigue cerrada; la Fase 3 de IA propia se autorizó
+  el 2026-12-18 (ver abajo).
+
+### Fase 3 — entrenamiento LoRA del generador de tests (2026-12-18)
+
+Autorización explícita del usuario (2026-12-18): se inicia la Fase 3 del plan de IA propia con
+el dataset v2. **Fase 6 (chat general) sigue cerrada**: no se toca su cuaderno ni su dataset.
+
+- **Paquete para Kaggle**: `npm run pilot:package` lee
+  `data/lora/testgen-v2/{train,valid}.jsonl` + `manifest.json`, valida Gate B, auditoría y
+  conteos, y escribe `data/lora/testgen-v2/kaggle/testgen-v2/{README.md,train.jsonl,valid.jsonl,dataset-manifest.json}`.
+  `test.jsonl` se hashea (SHA-256) pero **no se incluye**. Hashes actuales: train
+  `13f0ab02fbc60b3b…`, valid `e89d2177fa24eb51…`; test reservado `46bf45abfb9b8620…`.
+  `--dry` imprime el resumen sin escribir.
+- **Cuaderno**: `training/aria-testgen-kaggle.ipynb` (24 celdas) entrena **Llama 3.2 3B
+  Instruct** en 4 bits (`unsloth/Llama-3.2-3B-Instruct-bnb-4bit`) con LoRA `r=8`,
+  `alpha=16`, hasta 5 épocas, batch efectivo 8, `lr=2e-4` y `max_seq_length=4096`
+  (estimación del dataset: mediana ~1.896, p99 ~3.123, máximo ~3.341 tokens). Early
+  stopping sobre `valid_loss` (`patience=2`, `minDelta=0.001`) con el mejor checkpoint;
+  `test` no se lee en ninguna celda.
+- **Validaciones del cuaderno**: verifica hashes y conteos contra `dataset-manifest.json`,
+  valida el formato chat/ReAct, prueba una generación sobre `valid` antes de guardar y
+  deja el adaptador compatible con Cloudflare (`model_type=llama`, base canónica
+  `meta-llama/Llama-3.2-3B-Instruct`, < 300 MB) junto con
+  `resultados-entrenamiento.json` (configuración, métricas y hashes).
+- **Cómo correrlo**: `npm run pilot:package` → subir
+  `data/lora/testgen-v2/kaggle/testgen-v2/` como dataset **privado** de Kaggle → adjuntarlo a
+  `training/aria-testgen-kaggle.ipynb` → Internet on y GPU `T4 x2` (o `P100`) → ejecutar las
+  celdas y guardar versión.
+- **Estado**: el paquete quedó generado y verificado; el entrenamiento en sí **queda pendiente
+  de ejecutarse en Kaggle** (esta PC no tiene Python ni GPU libre; la local es de 6 GB y está
+  ocupada). Al terminar: descargar `aria-lora.zip` y `resultados-entrenamiento.json` en
+  privado, no subirlos a Hugging Face, y pasar a la Fase 4 (comparar base vs LoRA vs Groq en
+  los 38 ejemplos de `test` con ejecución real de CI). No integrar antes de medir.
 
 ## Si Kaggle se reinicia
 

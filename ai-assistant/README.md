@@ -71,7 +71,7 @@ Además, `npm run docs:vault` copia `README.md`, `ROADMAP.md` y `REPO_MAP.md` a 
 
 El reindexado de vectores es **incremental**: `npm run db:reindex` omite las notas cuyo contenido no cambió (y las que ya tienen vector), así no gasta cuota de más; `npm run db:reindex -- --force` rehace todo a propósito.
 
-Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` está el cuaderno `aria-lora-kaggle.ipynb` y su `README.md` (requiere el conjunto de datos de `npm run db:dataset`). Fase 6 sigue cerrada: el pipeline de datos del generador de tests superó Gate B (308 ejemplos), pero no se entrena ni se inicia Fase 3 sin autorización explícita; ver `training/README.md`.
+Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` están los cuadernos `aria-testgen-kaggle.ipynb` (Fase 3 de IA propia: generador de tests, Llama 3.2 3B + LoRA `r=8`, dataset v2) y `aria-lora-kaggle.ipynb` (chat general, Fase 6 cerrada), con su `README.md`. El pipeline de tests superó Gate B y la Fase 3 quedó autorizada el 2026-12-18: se genera el paquete para Kaggle con `npm run pilot:package` y el set `test` (38 ejemplos) no se toca; la evaluación ciega es la Fase 4. Fase 6 (chat general) sigue cerrada; ver `training/README.md`.
 
 ## Scripts
 
@@ -97,6 +97,7 @@ Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` está el cuad
 | `npm run pilot:batch` | Lote reanudable del piloto sobre commits históricos (`--dry` lista; `--live --limit=N --per-file` llama a Groq y agrega variantes por archivo) |
 | `npm run pilot:dataset:v2` | Une `gold` + `pilot` en splits train/valid/test con manifest auditable (v1 sigue en `pilot:dataset`) |
 | `npm run pilot:status` | Estado del dataset, línea base y progreso de Gate B |
+| `npm run pilot:package` | Empaqueta `train`/`valid` del dataset v2 + manifest con hashes para Kaggle (excluye `test.jsonl`; `--dry` no escribe) |
 | `npm run docs:vault` | Copia la documentación del proyecto al vault de Obsidian y la indexa para el cerebro; `-- --no-index` solo copia |
 | `npm run db:smoke` | Smoke test del sistema de memoria |
 | `npm run db:brain` | Smoke test del cerebro: memoria de trabajo, refuerzo, edición y consolidación |
