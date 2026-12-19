@@ -44,7 +44,7 @@ updated: 2026-12-18
 
 ## Entrenamiento (Fase 3 de IA propia)
 
-El 2026-12-18 el usuario autorizó la Fase 3 (LoRA del generador de tests) con el dataset v2; Fase 6 (chat general) sigue cerrada. `npm run pilot:package` deja el paquete en `data/lora/testgen-v2/kaggle/testgen-v2/` con `train.jsonl` (210), `valid.jsonl` (60), `dataset-manifest.json` (hashes SHA-256) y `README.md`; `test.jsonl` (38) se hashea pero no se incluye. El cuaderno `training/aria-testgen-kaggle.ipynb` corre en la GPU gratuita de Kaggle con Llama 3.2 3B + LoRA `r=8`, early stopping por `valid_loss` y `max_seq_length=4096`. Ejecución en Kaggle pendiente; la evaluación ciega es la Fase 4. Ver [[Piloto/Trazas y evaluación]].
+El 2026-12-18 el usuario autorizó la Fase 3 (LoRA del generador de tests) con el dataset v2; Fase 6 (chat general) sigue cerrada. `npm run pilot:package` deja el paquete en `data/lora/testgen-v2/kaggle/testgen-v2/` con `train.jsonl` (210), `valid.jsonl` (60), `dataset-manifest.json` (hashes SHA-256) y `README.md`; `test.jsonl` (38) se hashea pero no se incluye. El cuaderno `training/aria-testgen-kaggle.ipynb` corre en la GPU gratuita de Kaggle con Llama 3.2 3B + LoRA `r=8`, early stopping por `valid_loss` y `max_seq_length=4096`. Ejecución en Kaggle pendiente; la evaluación ciega de la Fase 4 se cerró el 2026-12-19 con resultado negativo (base 0/38, LoRA 3/38 = 7,9 %, Groq 12/38 = 31,6 %), sin integrar ni subir el adaptador. Ver [[Piloto/Trazas y evaluación]].
 
 ## Salidas
 

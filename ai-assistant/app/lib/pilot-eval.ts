@@ -48,7 +48,8 @@ const DENIED = [
   /\bDATABASE_URL\b|\bGROQ_API_KEY\b/,
 ]
 
-function deniedPattern(code: string): string | null {
+/** Devuelve el patrón prohibido que aparece en el código propuesto, o null. */
+export function unsafeTestPattern(code: string): string | null {
   const found = DENIED.find((pattern) => pattern.test(code))
   return found ? found.source : null
 }
@@ -72,7 +73,7 @@ function changedBases(changedFiles: string[]): string[] {
 export function evaluateTestProposal(input: TestEvalInput): ProposalEval {
   const reasons: string[] = []
   let score = 0
-  const denied = deniedPattern(input.proposal.code)
+  const denied = unsafeTestPattern(input.proposal.code)
   if (denied) {
     reasons.push(`patrón prohibido (${denied})`)
   } else {

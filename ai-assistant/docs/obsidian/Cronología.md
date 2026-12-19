@@ -1,7 +1,7 @@
 ---
 title: ARIA — Cronología
 tags: [aria, historia, linea-de-tiempo]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Cronología
@@ -147,6 +147,14 @@ updated: 2026-12-18
 - `eval_loss` por época: **0.7807 → 0.6033 → 0.5738 → 0.5638 → 0.5582** (todas mejoran > 0,001, sin early stopping). Mejor checkpoint `checkpoint-135` (época 5), `bestMetric=0.5582140684127808`.
 - Adaptador final en `data/lora/testgen-v2/local-run/` (ignorado por git): `aria-lora/` (`adapter_config.json` con `model_type=llama`, base canónica `meta-llama/Llama-3.2-3B-Instruct`, `r=8`, `alpha=16`; `adapter_model.safetensors` de 46,4 MB), `aria-lora.zip` (42,9 MB, íntegro), `resultados-entrenamiento.json` y `muestra-valid-0.txt` (marcadores `Pensamiento:`, `Respuesta:` y `ARCHIVO: tests/unit/` OK; sin CI). No se subió a Hugging Face ni a Cloudflare; sin push ni deploy.
 - Verificación: `lint`, `typecheck`, `test:unit` (**61 archivos / 627 tests**) y `build` en verde; commit local. Tarea programada `ARIA-LoRA-Train` eliminada. Siguiente: Fase 4 ciega (base vs LoRA vs Groq sobre los 38 ejemplos de `test` con CI real).
+
+## 2026-12-19 — Fase 4 de IA propia: evaluación ciega sin promoción
+
+- Se implementó `npm run pilot:phase4` (`app/lib/testgen-phase4.ts` + `scripts/testgen-phase4.ts`) con modos `--dry`/`--prepare`, `--groq --live` y `--eval`; la inferencia local base/LoRA se hizo con un runner temporal (`.tmp/phase4-generate-local.py`, no trackeado) usando el venv y el adaptador de la Fase 3. `test.jsonl` se usó solo para evaluación, nunca para entrenar; hash verificado `46bf45abfb9b8620eac08ea672d5afa3d419a2929a70247c9a2d5b7c1ed8177e`.
+- Split reconstruido exactamente (38 casos, 13 grupos, 9 `gold` / 29 `pilot`) y bases resueltas: 13 commits distintos, 2 refs históricas con git y 1 fallback `HEAD` en `testgen-8af9f1a6` (traza vieja sin commit, documentado). 38 propuestas por brazo (114 en total) con solo `system`+`user`, `temperature=0.2`, `max_tokens=3000`: base y LoRA (`checkpoint-135`) en la RTX 3050 (mediana 18,4 s / 25,0 s), Groq `openai/gpt-oss-120b` (mediana 18,8 s; un `tool_use_failed` reintentado con éxito).
+- Evaluación real con Vitest en 13 worktrees: base **0/38 `ci-passed` (0,0 %)** (formato 35/38, prohibidos 1, ejecutados 32, degenerados 3, score 3,08); LoRA **3/38 (7,9 %)** (1/9 gold, 2/29 pilot; formato 13/38 = 34,2 %, prohibidos 0, ejecutados 6, degenerados 3, score 1,42); Groq **12/38 (31,6 %)** (1/9 gold, 11/29 pilot; formato 38/38, prohibidos 14, ejecutados 24, degenerados 1, score 4,21).
+- **Decisión**: la regla previa exigía +10 pp sobre la base sin empeorar seguridad ni repetición degenerada; LoRA queda en +7,9 pp y además hunde formato/score. **No se promueve ni integra ni sube** el adaptador; se mantiene base abierta y Groq como referencia. Predicciones y `reporte.json` en `data/lora/testgen-v2/phase4/` (ignorado por git). Fase 6 sigue cerrada.
+- Verificación: `lint`, `typecheck`, `test:unit` (**62 archivos / 643 tests**) y `build` en verde; commit local sin push ni deploy.
 
 ## Regla para futuras sesiones
 

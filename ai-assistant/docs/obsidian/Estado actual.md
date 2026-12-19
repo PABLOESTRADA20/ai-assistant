@@ -1,17 +1,17 @@
 ---
 title: ARIA — Estado actual
 tags: [aria, estado, versiones]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Estado actual
 
 > [!tip] Fecha de corte
-> 2026-12-18, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth, memoria explícita, M2 y **M3 de memoria**; el login real de GitHub ya está verificado en producción).
+> 2026-12-19, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth, memoria explícita, M2 y **M3 de memoria**; el login real de GitHub ya está verificado en producción; Fase 4 de IA propia cerrada con resultado negativo).
 
 ## Repositorio
 
-- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `12435cf` (Fase 1 de datos), `ecd60a5` (salida v2 y `--out=`), `ce27dfd` (cierre de Fase 2: `--per-file`, auditoría y Gate B), `86aff1c` (preparación de Fase 3: `pilot:package`, cuaderno y docs) y el commit local de cierre de Fase 3 (entrenamiento local, resultados y docs); sin push. El detalle de **M3** está en [[Fases/Fase 4]].
+- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `12435cf` (Fase 1 de datos), `ecd60a5` (salida v2 y `--out=`), `ce27dfd` (cierre de Fase 2: `--per-file`, auditoría y Gate B), `86aff1c` (preparación de Fase 3: `pilot:package`, cuaderno y docs), el commit local de cierre de Fase 3 (entrenamiento local, resultados y docs) y el commit local de cierre de Fase 4 (evaluación ciega, resultados y docs); sin push. El detalle de **M3** está en [[Fases/Fase 4]].
 - Deploy verificado el 2026-12-13 (versión `0306d5af`): `/api/health` → 200; `/api/whatsapp/webhook` y `/api/cron/daily-summary` → 404.
 - Las ramas ya fusionadas no se borran: `feat/piloto-signal-quality`, `fix/audit-idempotente`, `feat/testgen-dataset`, `feat/oauth-fase7` y el resto siguen vivas.
 - PRs fusionados con **merge commit**: #3 → `59974dc`, #13 → `c1ea9e3`, #14 → `eb68f0b`, #17 → `c69e070`, #18 → `58250b7`, #19 → `3530f64`, #20 → `1e66de9`, #21 → `1ea90f0`, #16 → `af0032b`, #15 → `b795264`, #22 → `527137b`, #23 → `a835beb`, #24 → `93269a9`, #26 → `d3f64ea`, #27 → `d0c2557`, #28 → `fda75f9`, #29 → `41042bb`, #30 → `2bc43c6`. Ver [[Registro de PRs]].
@@ -27,7 +27,7 @@ updated: 2026-12-18
 | 3 | ✅ | Índice completo; detalle de recuentos en [[Fases/Fase 3]] |
 | 4 | ✅ | Edición por id, `ChangeLog` y reversión; 2026-12-13: `save_memory`/`forget_memory` y embeddings tolerantes a fallos; 2026-12-14: M2 (memoria desde el chat, filtro/exportación y conflictos reversibles); 2026-12-15: M3 (búsqueda híbrida, dedupe con etiquetas, conflictos más finos y UX de archivar/borrar) |
 | 5 | ❌ | Clasificador no construido: las regex bastaron |
-| 6 | ❌ | `aria-v1` (chat) entrenado, evaluado, no mejora y borrado; Fase 6 (chat general) sigue cerrada. El pipeline de datos superó Gate B (308 ejemplos) y el 2026-12-18 la **Fase 3 de IA propia** (generador de tests) se entrenó en local: 5 épocas, `eval_loss` 0.5582 y adaptador de 46,4 MB listo; Fase 4 pendiente |
+| 6 | ❌ | `aria-v1` (chat) entrenado, evaluado, no mejora y borrado; Fase 6 (chat general) sigue cerrada. El pipeline de datos superó Gate B (308 ejemplos) y la **Fase 3 de IA propia** (generador de tests) se entrenó en local el 2026-12-18: 5 épocas, `eval_loss` 0.5582 y adaptador de 46,4 MB; la **Fase 4 ciega** (2026-12-19) dio base 0/38, LoRA 3/38 (7,9 %) y Groq 12/38 (31,6 %), así que el adaptador no se integra ni se sube |
 | 7 | 🟦 | Parte A/B y OAuth desplegados; login real de GitHub verificado el 2026-12-16; faltan pruebas de escritura en GitHub, GitLab y Google |
 
 ## Versiones instaladas
@@ -47,7 +47,7 @@ updated: 2026-12-18
 
 ## Calidad
 
-- Última corrida local (2026-12-18, cierre de Fase 3): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**61 archivos / 627 tests**) y `build` ✅. `build:worker` no se re-ejecutó en esta sesión. `test:integration` no se pudo ejecutar: no hay Docker ni `TEST_DATABASE_URL` en esta PC.
+- Última corrida local (2026-12-19, cierre de Fase 4): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**62 archivos / 643 tests**) y `build` ✅. `build:worker` no se re-ejecutó en esta sesión. `test:integration` no se pudo ejecutar: no hay Docker ni `TEST_DATABASE_URL` en esta PC.
 - Deploy del 2026-12-13 en Cloudflare (versión `0306d5af`), con `/api/health` en 200 y las rutas de WhatsApp/cron en 404.
 - CI de #22, #23, #24, #26–#33: 3/3 checks en verde. #15, #16, #21 y los Dependabot #4–#7 y #10 también cerraron con 3/3.
 - Variables usadas para validar: `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`.
@@ -63,6 +63,7 @@ updated: 2026-12-18
 - Dataset v2 (`npm run pilot:dataset:v2 -- --dry`): **308 ejemplos** (45 `gold` / 263 `pilot`; 134 `ci-passed` / 174 `ci-failed`), **81 grupos** (51 train / 17 valid / 13 test), split **210 train / 60 valid / 38 test**, auditoría limpia, línea base **89/263 (33,8 %)** y último commit procesado `5c5a50d` (`pilot`). **Gate B LISTO** (308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos). Ver [[Piloto/Trazas y evaluación]].
 - Paquete de entrenamiento (`npm run pilot:package`): `data/lora/testgen-v2/kaggle/testgen-v2/` con `README.md`, `train.jsonl` (210), `valid.jsonl` (60) y `dataset-manifest.json` (hashes SHA-256: train `13f0ab02…`, valid `e89d2177…`); `test.jsonl` (38) se hashea pero **no se incluye**. Cuaderno `training/aria-testgen-kaggle.ipynb` (Llama 3.2 3B + LoRA `r=8`, `max_seq_length=4096`, early stopping `valid_loss`). Ignorado por git.
 - **Fase 3 ejecutada en local (2026-12-18)**: 210 train / 60 valid verificados por hash (longitudes reales: mediana 2107, p99 3593, máximo 3712 tokens ≤ 4096); Llama 3.2 3B Instruct 4 bits + LoRA `r=8`/`alpha=16`, 5 épocas / 135 pasos, batch efectivo 8, `lr=2e-4`, bf16, `adamw_8bit`. `eval_loss`: 0.7807 → 0.6033 → 0.5738 → 0.5638 → **0.5582** (mejor `checkpoint-135`; early stopping no se disparó); VRAM pico 3,15 GB asignados / 4,07 GB reservados. Artefactos en `data/lora/testgen-v2/local-run/` (ignorado por git): `aria-lora/`, `aria-lora.zip` (42,9 MB; `model_type=llama`, base canónica `meta-llama/Llama-3.2-3B-Instruct`, 46,4 MB de pesos), `resultados-entrenamiento.json` y `muestra-valid-0.txt` (marcadores ReAct OK). `test` no se leyó ni tocó; sin subir a HF/Cloudflare ni deploy. El venv local queda en `%LOCALAPPDATA%\aria-lora-venv` (Python 3.13.13, torch 2.14.1+cu126, transformers 5.18.0, trl 1.20.0, unsloth 2026.12.10).
+- **Fase 4 de IA propia — evaluación ciega (2026-12-19, resultado negativo)**: `npm run pilot:phase4` reconstruyó los 38 casos `test` con `buildTestgenV2Dataset` y verificó el JSONL por SHA-256 `46bf45abfb9b8620eac08ea672d5afa3d419a2929a70247c9a2d5b7c1ed8177e` (13 grupos, 9 `gold` / 29 `pilot`, sin entrenar con él). Se usaron solo `system`+`user`, `temperature=0.2`, `max_tokens=3000` y 13 worktrees por commit base (2 refs históricas y 1 fallback `HEAD` en `testgen-8af9f1a6`). Resultados con CI real de Vitest: base **0/38 `ci-passed` (0,0 %)** (formato 35/38, prohibidos 1, ejecutados 32, degenerados 3, score 3,08); LoRA `checkpoint-135` **3/38 (7,9 %)** (1/9 gold, 2/29 pilot; formato 13/38 = 34,2 %, prohibidos 0, ejecutados 6, degenerados 3, score 1,42); Groq `openai/gpt-oss-120b` **12/38 (31,6 %)** (1/9 gold, 11/29 pilot; formato 38/38, prohibidos 14, ejecutados 24, degenerados 1, score 4,21). La regla de promoción exigía +10 pp sobre base sin empeorar seguridad ni repetición: LoRA queda en +7,9 pp y hunde formato/score, así que **no se promueve, integra ni sube**; el adaptador queda privado y local. Predicciones y `reporte.json` en `data/lora/testgen-v2/phase4/` (ignorado por git).
 
 ## Bloqueos
 
@@ -73,7 +74,7 @@ updated: 2026-12-18
 - Dependabot abiertos excluidos por la versión acordada o CI roja: #9 (`react-dom`, CI roja), #11 (`@types/node` 26), #12 (Tailwind 4). No se cierran sin autorización.
 - Reindexación forzada no ejecutada aquí: sin Docker, `TEST_DATABASE_URL` ni cuota. El recuento vigente (215/215 y 1.344 trozos) ya está en `ROADMAP.md`; el comando es `npm run db:index-code -- --force`. Ver [[Pendientes]].
 - Prueba en vivo de M3 pendiente: la búsqueda híbrida y la fusión de etiquetas están cubiertas con mocks, pero falta probarlas contra Postgres/Worker reales. El checklist de OAuth y pruebas en vivo está en [[Fases/Fase 7#Checklist de prueba en vivo]].
-- **IA propia — Gate B superado (2026-12-17) y Fase 3 entrenada en local (2026-12-18)**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. El usuario autorizó iniciar la Fase 3 (LoRA del generador de tests) con el dataset v2 y se ejecutó en la RTX 3050 local (5 épocas, 135 pasos, `eval_loss` final 0.5582; adaptador de 46,4 MB en `data/lora/testgen-v2/local-run/`, ignorado). El set `test` (38) sigue reservado, sin leer y sin tocar; no se subió a Hugging Face/Cloudflare. **Pendiente**: Fase 4 ciega (base vs LoRA vs Groq sobre los 38 ejemplos de `test` con CI real) antes de integrar nada. **Fase 6 (chat general) sigue cerrada**. Quedan 499 variantes pendientes de `pilot:batch -- --live --per-file` si se quiere ampliar el dataset. Commit local sin push ni deploy.
+- **IA propia — Gate B superado (2026-12-17), Fase 3 entrenada en local (2026-12-18) y Fase 4 ciega cerrada (2026-12-19)**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. La Fase 3 (LoRA del generador de tests) se ejecutó en la RTX 3050 local (5 épocas, 135 pasos, `eval_loss` final 0.5582; adaptador de 46,4 MB en `data/lora/testgen-v2/local-run/`, ignorado). La Fase 4 evaluó los 38 ejemplos de `test` con CI real: base **0/38**, LoRA **3/38 (7,9 %)**, Groq **12/38 (31,6 %)**; no alcanza la mejora mínima de +10 pp y empeora el formato, así que **no se integra ni se sube** el adaptador y se mantiene base/Groq como referencia. `test` (38) se usó solo para evaluación, sin entrenar con él; sin subir a Hugging Face/Cloudflare ni deploy. **Fase 6 (chat general) sigue cerrada**. Quedan 499 variantes pendientes de `pilot:batch -- --live --per-file` si se quiere ampliar el dataset.
 - **Cuota Groq del acopio**: en el free tier `qwen/qwen3.8-27b` limita 100 RPD/día (ventana móvil) y `gpt-oss-120b`/`gpt-oss-20b` topan 200.000 TPD/día; se usaron lotes reanudables con `--max-tokens=3000` para los `gpt-oss`.
 
 ## Reglas operativas

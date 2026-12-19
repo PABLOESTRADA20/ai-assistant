@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 
 import type { VitestResult } from '../../app/lib/pilot-eval'
 
-export function runVitest(file: string, cwd: string): VitestResult {
+export function runVitest(file: string, cwd: string, timeoutMs = 120_000): VitestResult {
   const cli = resolve('node_modules/vitest/vitest.mjs')
   if (!existsSync(cli)) throw new Error(`No se encontró vitest en ${cli}.`)
 
@@ -20,6 +20,7 @@ export function runVitest(file: string, cwd: string): VitestResult {
     cwd,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
+    timeout: timeoutMs,
     env: {
       ...process.env,
       CI: '1',
@@ -28,9 +29,17 @@ export function runVitest(file: string, cwd: string): VitestResult {
     },
   })
 
+  const timedOut =
+    Boolean(result.error) && (result.error as NodeJS.ErrnoException).code === 'ETIMEDOUT'
+  const fallbackError = timedOut
+    ? `Timeout de Vitest tras ${timeoutMs} ms`
+    : result.error
+      ? String(result.error)
+      : ''
+
   return {
     exitCode: result.status ?? 1,
     stdout: result.stdout ?? '',
-    stderr: result.stderr ?? (result.error ? String(result.error) : ''),
+    stderr: result.stderr || fallbackError,
   }
 }

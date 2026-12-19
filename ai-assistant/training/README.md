@@ -1,25 +1,29 @@
-# Entrenamiento del modelo (Fase 3 de IA propia y Fase 6 cerrada)
+# Entrenamiento del modelo (Fases 3-4 de IA propia y Fase 6 cerrada)
 
 Aquí vive el material para **entrenar un adaptador LoRA** de ARIA. Los cuadernos están
 pensados para la GPU gratuita de Kaggle (o Colab), pero la Fase 3 del generador de tests se
 ejecutó además en local el 2026-12-18 con la RTX 3050 de 6 GB (ver abajo). La Fase 6 (chat
 general) sigue cerrada.
 
-> [!note] Estado 2026-12-18
+> [!note] Estado 2026-12-19
 > **Fase 6 (chat general) sigue cerrada.** El pipeline de datos del generador de
 > tests superó Gate B (308 ejemplos, 134 `ci-passed`, 98 en `valid`+`test`, 81
 > grupos y auditoría limpia) y la **Fase 3 de IA propia se entrenó en local** el
 > 2026-12-18 con el dataset v2: 5 épocas, `eval_loss` final **0.5582** y adaptador
-> de 46,4 MB en `data/lora/testgen-v2/local-run/` (ignorado por git). El set
-> `test` (38 ejemplos) no se toca; la evaluación ciega de la Fase 4 queda
-> pendiente. Ver [Fase 3 — entrenamiento](#fase-3--entrenamiento-lora-del-generador-de-tests-2026-12-18).
+> de 46,4 MB en `data/lora/testgen-v2/local-run/` (ignorado por git). La **Fase 4
+> ciega** se completó el 2026-12-19 con resultado negativo: base 0/38 `ci-passed`
+> (0,0 %), LoRA 3/38 (7,9 %) y Groq 12/38 (31,6 %); el adaptador **no se integra
+> ni se sube**. Ver [Fase 3](#fase-3--entrenamiento-lora-del-generador-de-tests-2026-12-18-ejecutado-en-local)
+> y [Fase 4](#fase-4--evaluación-ciega-2026-12-19-resultado-negativo).
 
 ## Qué hay
 
 - `aria-lora-kaggle.ipynb`: el cuaderno de entrenamiento del chat general (Fase 6). Se sube a Kaggle y se ejecuta.
 - `aria-testgen-kaggle.ipynb`: el cuaderno de la Fase 3 de IA propia para el **generador de tests** (Llama 3.2 3B + LoRA `r=8`, early stopping con `valid_loss`, `test` reservado). Ya se ejecutó en local con un runner espejo y sigue listo para repetir en Kaggle.
 - `../scripts/package-testgen-kaggle.ts`: `npm run pilot:package`, empaqueta `train`/`valid` + manifest verificado para Kaggle y excluye `test.jsonl`.
+- `../scripts/testgen-phase4.ts`: `npm run pilot:phase4`, evaluación ciega de la Fase 4 sobre los 38 casos `test` (base vs LoRA vs Groq, con CI real y `--dry`/`--prepare`/`--groq --live`/`--eval`).
 - `data/lora/testgen-v2/local-run/` (ignorado por git): artefactos del entrenamiento local: `aria-lora/`, `aria-lora.zip`, `resultados-entrenamiento.json` y `muestra-valid-0.txt`; **sin `test.jsonl`**.
+- `data/lora/testgen-v2/phase4/` (ignorado por git): casos reconstruidos, predicciones crudas (`predictions/{base,lora,groq}.jsonl`) y `reporte.json` de la evaluación ciega; nunca se suben.
 - `../scripts/build-lora-dataset.ts`: genera el JSONL desde la base y el set sintético.
 - `../scripts/lora-seed.ts`: 69 conversaciones sintéticas curadas (71 ejemplos), sin datos
   personales, para enseñar el estilo de ARIA.
@@ -395,10 +399,53 @@ en `data/` (ignorado por git).
   `faebd049edac15c7790b3349fe08b41ec03fda0d71fb8a5d542e6eae51561540`.
 - **Estado y siguientes pasos**: Fase 3 **completada en local** con el set `test` (38
   ejemplos) reservado, sin leer y sin tocar; no se subió el adaptador a Hugging Face ni a
-  Cloudflare, y no hay push ni deploy. Queda la **Fase 4 ciega** (comparar base vs LoRA vs
-  Groq sobre los 38 ejemplos de `test` con ejecución real de CI) antes de integrar nada.
-  El paquete y el cuaderno de Kaggle siguen disponibles para repetir el entrenamiento en
-  la nube si se desea.
+  Cloudflare, y no hay push ni deploy. La **Fase 4 ciega** se completó el 2026-12-19 con
+  resultado negativo (ver abajo), así que el adaptador **no se integra**. El paquete y el
+  cuaderno de Kaggle siguen disponibles para repetir el entrenamiento en la nube si se
+  desea.
+
+### Fase 4 — evaluación ciega (2026-12-19, resultado negativo)
+
+El usuario continuó con la Fase 4: medir si el adaptador de la Fase 3 merece integrarse
+antes de subirlo o tocar el flujo del piloto. **Fase 6 (chat general) sigue cerrada** y el
+cuaderno de Kaggle no se modificó. Los 38 casos de `test` se usaron solo para evaluación,
+nunca para entrenar.
+
+- **Verificación del split y del árbol**: `npm run pilot:phase4 -- --dry` reconstruyó los 38
+  casos con `buildTestgenV2Dataset` a partir de `gold.jsonl`, `data/traces/pilot.jsonl` y
+  `data/traces/eval.jsonl`, y comprobó que `test.jsonl` coincide byte a byte (SHA-256
+  `46bf45abfb9b8620eac08ea672d5afa3d419a2929a70247c9a2d5b7c1ed8177e`, 13 grupos, 9 `gold` /
+  29 `pilot`). Se resolvieron 13 commits base distintos: `gold` en el commit que agregó el
+  test, `pilot` en `baseCommit`, dos refs históricas con git y un fallback explícito a `HEAD`
+  para `testgen-8af9f1a6` (traza vieja sin commit, documentado como limitación).
+- **Generación**: solo mensajes `system`+`user` del ejemplo, mismo `temperature=0.2` y
+  `max_tokens=3000` para los tres brazos. Base abierta y LoRA (`checkpoint-135`,
+  `r=8`/`alpha=16`) se generaron con la RTX 3050 local y un runner temporal en `.tmp/`
+  (mediana 18,4 s / 25,0 s por propuesta); Groq `openai/gpt-oss-120b` se generó con
+  `--groq --live` (mediana 18,8 s; `testgen-8af9f1a6` falló una vez con `tool_use_failed` y
+  se reintentó con éxito). Las propuestas crudas quedaron en
+  `data/lora/testgen-v2/phase4/predictions/{base,lora,groq}.jsonl` (ignorado por git).
+- **CI real** (`npm run pilot:phase4 -- --eval`): 114 propuestas escritas y ejecutadas con
+  Vitest en worktrees por commit base (13 worktrees, limpieza del test tras cada corrida):
+
+  | Brazo | `ci-passed` | Formato | Prohibidos | Ejecutados | Degenerados | Score medio | Mediana chars |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | base abierta | 0/38 (0,0 %) | 35/38 (92,1 %) | 1 | 32/38 | 3 | 3,08 | 1326 |
+  | LoRA Fase 3 | 3/38 (7,9 %) | 13/38 (34,2 %) | 0 | 6/38 | 3 | 1,42 | 996 |
+  | Groq `gpt-oss-120b` | 12/38 (31,6 %) | 38/38 (100 %) | 14 | 24/38 | 1 | 4,21 | 2164 |
+
+  Por fuente, LoRA pasó 1/9 `gold` y 2/29 `pilot`; la base 0/9 y 0/29; Groq 1/9 y 11/29. La
+  mayoría de los formatos inválidos de LoRA son continuaciones del estilo
+  `Pensamiento:`/`Respuesta:` sin el bloque `ARCHIVO: tests/unit/...test.ts` exigido.
+- **Decisión**: la regla anunciada antes de medir era promover solo con al menos +10 pp de
+  `ci-passed` sobre la base, sin empeorar patrones prohibidos ni repetición degenerada. LoRA
+  queda en +7,9 pp (3/38 vs 0/38), con formato y score muy por debajo de la base y los
+  mismos 3 degenerados; **no se promueve**. Se mantiene la base abierta y Groq como
+  referencia; el adaptador sigue privado en `data/lora/testgen-v2/local-run/`, sin subir a
+  Hugging Face/Cloudflare, y no se integró en el piloto ni en ARIA. El reporte completo está
+  en `data/lora/testgen-v2/phase4/reporte.json` (ignorado por git).
+- **Verificación**: `lint`, `typecheck`, `test:unit` (62 archivos / 643 tests) y `build` en
+  verde; commit local sin push ni deploy.
 
 ## Si Kaggle se reinicia
 

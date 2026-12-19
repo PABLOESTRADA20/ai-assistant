@@ -1,7 +1,7 @@
 ﻿---
 title: Piloto — Trazas y evaluación
 tags: [aria, piloto, evaluacion, veredictos]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Trazas y evaluación
@@ -9,6 +9,8 @@ updated: 2026-12-18
 ## Cómo se evalúa
 
 `npm run pilot:eval` aplica una rúbrica 0-5: seguridad, import de Vitest, aserciones, path nuevo y referencia a archivos cambiados. Descarta código con red, BD, procesos o secretos, ejecuta los tests propuestos en un worktree temporal apuntando al subdirectorio `ai-assistant/`, y guarda veredictos en `data/traces/eval.jsonl`.
+
+Para la evaluación ciega de la Fase 4, `npm run pilot:phase4 -- --eval` aplica la misma rúbrica y ejecuta Vitest en worktrees por commit base sobre los 38 casos reservados de `test`, sin reutilizar el veredicto original del ejemplo. El reporte queda en `data/lora/testgen-v2/phase4/reporte.json` (ignorado por git).
 
 ## Primera corrida (2026-11-20)
 
@@ -100,10 +102,33 @@ npm run pilot:package
 - **Cuaderno**: `training/aria-testgen-kaggle.ipynb` (24 celdas): Llama 3.2 3B Instruct en 4 bits + LoRA `r=8`/`alpha=16`, hasta 5 épocas, batch efectivo 8, `lr=2e-4`, `max_seq_length=4096`, early stopping sobre `valid_loss` (`patience=2`, `minDelta=0.001`) con el mejor checkpoint, verificación de hashes/conteos, prueba sobre `valid` y exportación compatible con Cloudflare (`model_type=llama`, base canónica, < 300 MB) + `resultados-entrenamiento.json`. Sin cambios; sigue disponible para Kaggle.
 - **Entrenamiento local (RTX 3050, 6 GB)**: el usuario eligió probar en local; se replicó el cuaderno con un runner temporal (`.tmp/run-testgen-local.py`, no trackeado) y venv en `%LOCALAPPDATA%\aria-lora-venv`, con corrida en `%LOCALAPPDATA%\aria-lora-run` (fuera de OneDrive). Longitudes reales con tokenizer: mediana **2107**, p90 2631, p99 3593, máximo **3712** tokens (cabe en 4096 sin truncar). Un reinicio del servidor cortó el primer tramo en el paso 103; se reanudó desde `checkpoint-81` y completó las 5 épocas (135 pasos), VRAM pico 3,15 GB asignados / 4,07 GB reservados.
 - **Resultado**: `eval_loss` por época **0.7807 → 0.6033 → 0.5738 → 0.5638 → 0.5582** (todas mejoran > 0,001, así que el early stopping no se disparó). Mejor checkpoint `checkpoint-135` (época 5). Adaptador final en `data/lora/testgen-v2/local-run/` (ignorado por git): `aria-lora/` (`model_type=llama`, base canónica `meta-llama/Llama-3.2-3B-Instruct`, `r=8`/`alpha=16`, `adapter_model.safetensors` 46,4 MB), `aria-lora.zip` (42,9 MB, íntegro), `resultados-entrenamiento.json` y `muestra-valid-0.txt` (marcadores `Pensamiento:`, `Respuesta:` y `ARCHIVO: tests/unit/` OK; sin ejecutar CI). `test.jsonl` no se leyó ni se tocó.
-- **Estado**: entrenamiento local **completado**; **Fase 4 ciega pendiente** (base vs LoRA vs Groq sobre los 38 ejemplos de `test`, % de tests que pasan CI real). No subir a Hugging Face/Cloudflare ni integrar antes de medir.
+- **Estado**: entrenamiento local **completado**; la Fase 4 ciega se cerró el 2026-12-19 con resultado negativo (ver la sección siguiente) y el adaptador **no se sube a Hugging Face/Cloudflare ni se integra**.
 
-> [!warning] Fase 6 (chat) sigue cerrada; Fase 3 entrenada en local
-> Gate B quedó superado el 2026-12-17: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. El 2026-12-18 se entrenó en local la **Fase 3 de IA propia** (5 épocas, `eval_loss` 0.5582, adaptador de 46,4 MB en `data/lora/testgen-v2/local-run/`), con `test` reservado y sin subir a ningún servicio. La Fase 4 ciega queda pendiente; Fase 6 (chat general) no se reabre. Ver [[Fases/Fase 6]] y [[Pendientes]].
+## Fase 4 — Evaluación ciega (2026-12-19, sin promoción)
+
+```
+npm run pilot:phase4 -- --dry
+npm run pilot:phase4 -- --prepare
+npm run pilot:phase4 -- --groq --live
+npm run pilot:phase4 -- --eval
+```
+
+- **Protocolo**: `app/lib/testgen-phase4.ts` + `scripts/testgen-phase4.ts` reconstruyen los 38 casos `test` con `buildTestgenV2Dataset` y verifican que `test.jsonl` coincide byte a byte (SHA-256 `46bf45abfb9b8620eac08ea672d5afa3d419a2929a70247c9a2d5b7c1ed8177e`, 13 grupos, 9 `gold` / 29 `pilot`) sin entrenar con él. Cada caso se ejecuta en el commit correcto: `gold` en su `meta.commit`, `pilot` en `meta.baseCommit`, 2 refs históricas resueltas con git y 1 fallback explícito a `HEAD` en `testgen-8af9f1a6` (traza vieja sin commit, documentado como limitación). Se agrupan 13 worktrees, se reutilizan por commit base y se borra el test generado tras cada corrida.
+- **Generación ciega**: solo `system`+`user`, `temperature=0.2` y `max_tokens=3000` para los tres brazos. Base abierta y LoRA (`checkpoint-135`, `r=8`/`alpha=16`) con inferencia local en la RTX 3050 (mediana 18,4 s / 25,0 s; runner temporal en `.tmp/`, no trackeado). Groq `openai/gpt-oss-120b` por `--groq --live` (mediana 18,8 s; `testgen-8af9f1a6` falló una vez por `tool_use_failed` y se reintentó con éxito). 38 propuestas crudas por brazo en `data/lora/testgen-v2/phase4/predictions/{base,lora,groq}.jsonl` (ignorado por git).
+- **Resultados con CI real** (`--eval`, 114 propuestas):
+
+| Brazo | `ci-passed` | Formato | Prohibidos | Ejecutados | Degenerados | Score medio | Mediana chars |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Base abierta | 0/38 (0,0 %) | 35/38 (92,1 %) | 1 | 32/38 | 3 | 3,08 | 1326 |
+| LoRA Fase 3 | 3/38 (7,9 %) | 13/38 (34,2 %) | 0 | 6/38 | 3 | 1,42 | 996 |
+| Groq `gpt-oss-120b` | 12/38 (31,6 %) | 38/38 (100 %) | 14 | 24/38 | 1 | 4,21 | 2164 |
+
+  Por fuente: LoRA 1/9 `gold` y 2/29 `pilot`; base 0/9 y 0/29; Groq 1/9 y 11/29. Los formatos inválidos de LoRA son en su mayoría continuaciones de `Pensamiento:`/`Respuesta:` sin el bloque `ARCHIVO: tests/unit/...test.ts` exigido.
+- **Decisión**: la regla previa era promover solo con ≥ +10 pp de `ci-passed` sobre la base sin empeorar seguridad ni repetición degenerada. LoRA queda en +7,9 pp y además hunde formato y score, así que **no se promueve**: se mantiene la base abierta y Groq como referencia; el adaptador sigue privado en `data/lora/testgen-v2/local-run/`, sin subir ni integrar. Reporte completo en `data/lora/testgen-v2/phase4/reporte.json`.
+- **Verificación**: `lint`, `typecheck`, `test:unit` (62 archivos / 643 tests) y `build` en verde; commit local sin push ni deploy. Fase 6 sigue cerrada.
+
+> [!warning] Fase 6 (chat) sigue cerrada; Fase 3 entrenada en local y Fase 4 sin promoción
+> Gate B quedó superado el 2026-12-17: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. El 2026-12-18 se entrenó en local la **Fase 3 de IA propia** (5 épocas, `eval_loss` 0.5582, adaptador de 46,4 MB en `data/lora/testgen-v2/local-run/`) y el 2026-12-19 la **Fase 4 ciega** concluyó que no mejora lo suficiente (base 0/38, LoRA 3/38 = 7,9 %, Groq 12/38 = 31,6 %): no se integra ni se sube el adaptador. Fase 6 (chat general) no se reabre. Ver [[Fases/Fase 6]] y [[Pendientes]].
 
 ## Enlaces
 

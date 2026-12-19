@@ -37,6 +37,7 @@
     "pilot:gold": "node --import tsx scripts/build-gold-testgen.ts",
     "pilot:batch": "node --import tsx scripts/pilot-batch.ts",
     "pilot:status": "node --import tsx scripts/testgen-status.ts",
+    "pilot:phase4": "node --import tsx scripts/testgen-phase4.ts",
     "icons": "node scripts/generate-icons.mjs",
     "lint": "eslint .",
     "build:worker": "opennextjs-cloudflare build && node scripts/patch-opennext-wasm.mjs",

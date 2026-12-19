@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Pendientes
 tags: [aria, pendientes, bloqueos]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Pendientes
@@ -43,9 +43,9 @@ updated: 2026-12-18
 - [x] **Fase 2 — acopio (2026-12-17)**: `--per-file` (variante `full` + una por archivo de producción, mismo `baseCommit` y grupo; 142 commits / 755 variantes, 499 pendientes), 281 trazas (265 `test-generation`), baseline 89/263 (33,8 %), cuotas free tier respetadas con lotes reanudables (`qwen` RPD 100/día; `gpt-oss` TPD 200.000/día; `--max-tokens=3000` en los `gpt-oss`). Dataset v2: **308 ejemplos** (45 `gold` / 263 `pilot`; 134 `ci-passed` / 174 `ci-failed`), **81 grupos**, **210 train / 60 valid / 38 test** (51/17/13 grupos), auditoría limpia. v1 regenerado a 263 ejemplos (89 OK / 174 correcciones; 203/60) como smoke test. Ver [[Piloto/Trazas y evaluación]].
 - [x] **Gate B superado (2026-12-17)**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia.
 - [x] **Fase 3 completada en local (2026-12-18)**: `npm run pilot:package` (`app/lib/testgen-package.ts` + `scripts/package-testgen-kaggle.ts`) valida Gate B, auditoría y conteos, y empaqueta `train`/`valid` (210/60) + `dataset-manifest.json` con hashes SHA-256; `test` (38) se hashea pero no se incluye. Cuaderno `training/aria-testgen-kaggle.ipynb` (Llama 3.2 3B, LoRA `r=8`, `max_seq_length=4096`, early stopping `valid_loss` patience 2 minDelta 0.001) y entrenamiento ejecutado en la RTX 3050 local: 5 épocas / 135 pasos, `eval_loss` 0.7807 → 0.6033 → 0.5738 → 0.5638 → **0.5582** (sin disparar early stopping), mejor `checkpoint-135`. Adaptador de 46,4 MB (`model_type=llama`, base canónica `meta-llama/Llama-3.2-3B-Instruct`, `r=8`), ZIP (42,9 MB), `resultados-entrenamiento.json` y `muestra-valid-0.txt` en `data/lora/testgen-v2/local-run/` (ignorado por git). `test` (38) nunca se leyó ni tocó.
-- [ ] **Fase 4 — evaluación ciega**: comparar base vs LoRA vs Groq sobre los 38 ejemplos de `test` con ejecución real de CI (% `ci-passed`) antes de integrar o subir el adaptador. No integrado ni desplegado.
+- [x] **Fase 4 — evaluación ciega (2026-12-19, resultado negativo)**: `npm run pilot:phase4` reconstruyó y verificó los 38 casos `test` por SHA-256 (`46bf45abfb9b8620eac08ea672d5afa3d419a2929a70247c9a2d5b7c1ed8177e`, 13 grupos, 9 `gold` / 29 `pilot`) y evaluó base vs LoRA vs Groq con prompts `system`+`user` (`temperature=0.2`, `max_tokens=3000`) y Vitest real en 13 worktrees por commit base (2 refs históricas y 1 fallback `HEAD` documentado en `testgen-8af9f1a6`). Resultados: base **0/38 `ci-passed` (0,0 %)** (formato 35/38, prohibidos 1, ejecutados 32, degenerados 3, score 3,08); LoRA `checkpoint-135` **3/38 (7,9 %)** (1/9 gold, 2/29 pilot; formato 13/38 = 34,2 %, prohibidos 0, ejecutados 6, degenerados 3, score 1,42); Groq `openai/gpt-oss-120b` **12/38 (31,6 %)** (1/9 gold, 11/29 pilot; formato 38/38, prohibidos 14, ejecutados 24, degenerados 1, score 4,21). No alcanza la regla previa de +10 pp y empeora formato/score: **no se promueve, integra ni sube** el adaptador; se mantiene base abierta y Groq como referencia. Predicciones y `reporte.json` en `data/lora/testgen-v2/phase4/` (ignorado por git). `test` se usó solo para evaluación, nunca para entrenar; sin push ni deploy.
 - [ ] **Opcional**: repetir el entrenamiento en Kaggle (subir `data/lora/testgen-v2/kaggle/testgen-v2/` como dataset privado y correr `training/aria-testgen-kaggle.ipynb`) si se quiere comparar o liberar la PC; el paquete ya está generado.
-- **Fase 6 (chat general) sigue cerrada**; la autorización del 2026-12-18 es solo para la Fase 3 de IA propia (generador de tests) y no se integra nada antes de la Fase 4. Si se quiere ampliar el dataset, quedan 499 variantes reanudables con `pilot:batch -- --live --per-file`.
+- **Fase 6 (chat general) sigue cerrada**; la Fase 4 ciega se completó sin promoción y no se integra nada en ARIA. Si se quiere ampliar el dataset, quedan 499 variantes reanudables con `pilot:batch -- --live --per-file`.
 
 ## Enlaces
 

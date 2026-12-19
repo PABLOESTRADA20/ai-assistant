@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  completeChatDetailedWithGroq,
+  completeChatWithGroq,
   completeWithGroq,
   DEFAULT_PILOT_MAX_TOKENS,
   DEFAULT_PILOT_MODEL,
@@ -134,6 +136,55 @@ describe('completeWithGroq', () => {
       /Falta GROQ_API_KEY/,
     )
     expect(fetchImpl).not.toHaveBeenCalled()
+  })
+})
+
+describe('completeChatDetailedWithGroq', () => {
+  it('envía system y user explícitos y devuelve contenido y metadatos', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      fakeResponse({
+        choices: [{ message: { content: 'propuesta' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 120, completion_tokens: 45 },
+      }),
+    ) as unknown as typeof fetch
+
+    const result = await completeChatDetailedWithGroq(
+      [
+        { role: 'system', content: 'eres ARIA' },
+        { role: 'user', content: 'genera un test' },
+      ],
+      { apiKey: 'gsk_clave', model: 'modelo-chat', temperature: 0.2, maxTokens: 3000, fetchImpl },
+    )
+
+    expect(result).toEqual({
+      content: 'propuesta',
+      finishReason: 'stop',
+      promptTokens: 120,
+      completionTokens: 45,
+    })
+    const [, init] = vi.mocked(fetchImpl).mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(init.body as string) as {
+      model: string
+      temperature: number
+      max_tokens: number
+      messages: Array<{ role: string; content: string }>
+    }
+    expect(body.model).toBe('modelo-chat')
+    expect(body.temperature).toBe(0.2)
+    expect(body.max_tokens).toBe(3000)
+    expect(body.messages).toEqual([
+      { role: 'system', content: 'eres ARIA' },
+      { role: 'user', content: 'genera un test' },
+    ])
+  })
+
+  it('completeChatWithGroq devuelve solo el contenido', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      fakeResponse({ choices: [{ message: { content: 'hola' } }] }),
+    ) as unknown as typeof fetch
+    await expect(
+      completeChatWithGroq([{ role: 'user', content: 'hola' }], { apiKey: 'x', fetchImpl }),
+    ).resolves.toBe('hola')
   })
 })
 
