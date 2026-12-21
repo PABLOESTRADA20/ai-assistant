@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server'
-import { withAuth, jsonInvalid, readJson } from '@/app/lib/api'
+import { withRoute, jsonInvalid, readJson } from '@/app/lib/api'
 import { deleteNote, getNote, updateNote } from '@/app/lib/notes'
 
 /** Operaciones sobre una nota concreta de la "Carpeta ARIA". */
 
-export const GET = withAuth(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
+export const GET = withRoute(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
   const note = await getNote(id)
   if (!note) return NextResponse.json({ error: 'Nota no encontrada' }, { status: 404 })
   return NextResponse.json({ note })
 })
 
-export const PUT = withAuth(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
+export const PUT = withRoute(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
   const body = await readJson<{ title?: unknown; content?: unknown; tags?: unknown; pinned?: unknown }>(req)
   if (!body) return jsonInvalid()
@@ -29,7 +29,7 @@ export const PUT = withAuth(async (req: Request, { params }: { params: Promise<{
   return NextResponse.json({ note })
 })
 
-export const DELETE = withAuth(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
+export const DELETE = withRoute(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
   const ok = await deleteNote(id)
   if (!ok) return NextResponse.json({ error: 'Nota no encontrada' }, { status: 404 })

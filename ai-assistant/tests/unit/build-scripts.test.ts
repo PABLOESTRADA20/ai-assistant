@@ -14,6 +14,10 @@ const deployWorkflow = readFileSync(
   path.join(repoRoot, '.github', 'workflows', 'deploy.yml'),
   'utf8',
 )
+const ciWorkflow = readFileSync(
+  path.join(repoRoot, '.github', 'workflows', 'ci.yml'),
+  'utf8',
+)
 
 describe('scripts de build para Workers', () => {
   it('centraliza el build de OpenNext en build:worker sin banderas de versión', () => {
@@ -32,5 +36,17 @@ describe('scripts de build para Workers', () => {
   it('el workflow de deploy usa el mismo build en vez de invocar OpenNext directo', () => {
     expect(deployWorkflow).toContain('run: npm run build:worker')
     expect(deployWorkflow).not.toContain('run: npx opennextjs-cloudflare build')
+  })
+
+  it('el deploy falla cerrado si Cloudflare Access no está confirmado', () => {
+    expect(deployWorkflow).toContain('CLOUDFLARE_ACCESS_ENABLED: ${{ vars.CLOUDFLARE_ACCESS_ENABLED }}')
+    expect(deployWorkflow).toContain('if [ "$CLOUDFLARE_ACCESS_ENABLED" != "true" ]; then')
+    expect(deployWorkflow).toContain('exit 1')
+  })
+
+  it('deploy y CI ya no exigen ni publican ARIA_ACCESS_TOKEN', () => {
+    expect(deployWorkflow).not.toContain('ARIA_ACCESS_TOKEN')
+    expect(ciWorkflow).not.toContain('ARIA_ACCESS_TOKEN')
+    expect(ciWorkflow).not.toContain('Authorization: Bearer')
   })
 })

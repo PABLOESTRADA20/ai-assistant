@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { withAuth, jsonError } from '@/app/lib/api'
+import { withRoute, jsonError } from '@/app/lib/api'
 
-export const POST = withAuth(async (req: Request) => {
+export const POST = withRoute(async (req: Request) => {
   try {
     const body = await req.json()
     const { query, limit = 8, minSimilarity = 0 } = body

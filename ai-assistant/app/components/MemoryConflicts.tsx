@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { AlertTriangle, Archive, Loader2 } from 'lucide-react'
-import { apiFetch } from '@/app/lib/auth-client'
+import { apiFetch } from '@/app/lib/http'
 import type { MemoryConflict } from '@/app/types'
 
 const REASON_LABEL: Record<string, string> = {

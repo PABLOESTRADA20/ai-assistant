@@ -1,5 +1,4 @@
-import { withAuth } from '@/app/lib/api'
-import { configuredOAuthProviders } from '@/app/lib/oauth'
+import { withRoute } from '@/app/lib/api'
 import { prisma } from '@/app/lib/prisma'
 import { collectReadiness, type ReadinessDeps } from '@/app/lib/readiness'
 
@@ -9,8 +8,8 @@ import { collectReadiness, type ReadinessDeps } from '@/app/lib/readiness'
  * IA. Las integraciones opcionales se informan como `configured` sin tumbar la
  * app, porque el chat puede funcionar sin GitHub o GitLab.
  *
- * La ruta va protegida con el mismo `withAuth` que el resto de `/api/*`: no
- * expone valores de secretos, solo booleanos y nombres de proveedores.
+ * La ruta queda detrás de Cloudflare Access igual que el resto del Worker y
+ * no expone valores de secretos, solo booleanos y nombres de proveedores.
  */
 export const dynamic = 'force-dynamic'
 
@@ -55,10 +54,9 @@ const deps: ReadinessDeps = {
   aiConfigured,
   githubConfigured: () => Boolean(process.env.GITHUB_TOKEN?.trim()),
   gitlabConfigured: () => Boolean(process.env.GITLAB_TOKEN?.trim()),
-  oauthProviders: configuredOAuthProviders,
 }
 
-export const GET = withAuth(async () => {
+export const GET = withRoute(async () => {
   const report = await collectReadiness(deps)
   return Response.json(report, {
     status: report.ok ? 200 : 503,

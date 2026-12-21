@@ -27,12 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: ARIA_ACCESS_TOKEN es obligatorio (fail-closed)
+      - name: Cloudflare Access debe estar activo (fail-closed)
         env:
-          ARIA_ACCESS_TOKEN: ${{ secrets.ARIA_ACCESS_TOKEN }}
+          CLOUDFLARE_ACCESS_ENABLED: ${{ vars.CLOUDFLARE_ACCESS_ENABLED }}
         run: |
-          if [ -z "$ARIA_ACCESS_TOKEN" ]; then
-            echo "::error::Falta el secret ARIA_ACCESS_TOKEN. En produccion la app debe estar cerrada, asi que el deploy aborta. Agregalo en Settings > Secrets and variables > Actions."
+          if [ "$CLOUDFLARE_ACCESS_ENABLED" != "true" ]; then
+            echo "::error::La app ya no tiene login propio. Activa Cloudflare Access sobre el Worker y define la variable de repositorio CLOUDFLARE_ACCESS_ENABLED=true en Settings > Secrets and variables > Actions > Variables antes de desplegar."
             exit 1
           fi
 
@@ -93,7 +93,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SECRET_DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SECRET_GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SECRET_ARIA_ACCESS_TOKEN: ${{ secrets.ARIA_ACCESS_TOKEN }}
           SECRET_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SECRET_MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           SECRET_OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -121,7 +120,6 @@ jobs:
 
           put DATABASE_URL "$SECRET_DATABASE_URL"
           put GROQ_API_KEY "$SECRET_GROQ_API_KEY"
-          put ARIA_ACCESS_TOKEN "$SECRET_ARIA_ACCESS_TOKEN"
 
           # Proveedores gratis adicionales. Todos opcionales: si el secret no
           # existe, sus modelos simplemente no aparecen en la app.

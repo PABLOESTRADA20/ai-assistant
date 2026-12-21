@@ -1,5 +1,5 @@
 import { Conversation, Message } from '@/app/types'
-import { apiFetch } from './auth-client'
+import { apiFetch } from './http'
 
 export async function getConversations(): Promise<Conversation[]> {
   const res = await apiFetch('/api/conversations')

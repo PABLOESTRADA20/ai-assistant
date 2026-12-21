@@ -65,10 +65,8 @@ jobs:
       run:
         working-directory: ./ai-assistant
 
-    # Sin secretos reales: en producción la app falla cerrada si no hay token,
-    # así que definimos uno placeholder y lo enviamos en la cabecera Bearer.
+    # Sin secretos reales: el acceso lo protege Cloudflare Access en producción.
     env:
-      ARIA_ACCESS_TOKEN: ci-placeholder
       DATABASE_URL: postgres://ci:ci@localhost:5432/ci
       GROQ_API_KEY: ci-placeholder
       NEXT_TELEMETRY_DISABLED: '1'
@@ -108,8 +106,7 @@ jobs:
           html=$(curl -fsS 'http://localhost:3000/cyberpunk-bg?bg=0')
           echo "$html" | grep -q '<title>ARIA BG</title>'
           echo "OK /cyberpunk-bg?bg=0"
-          curl -fsS -H 'Authorization: Bearer ci-placeholder' \
-            http://localhost:3000/api/models | grep -q '"models"'
+          curl -fsS http://localhost:3000/api/models | grep -q '"models"'
            echo "OK /api/models"
            curl -fsS http://localhost:3000/api/health | grep -q '"ok":true'
            echo "OK /api/health"

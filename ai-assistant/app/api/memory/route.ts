@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server'
-import { withAuth, jsonError } from '@/app/lib/api'
+import { withRoute, jsonError } from '@/app/lib/api'
 import {
   MEMORY_CATEGORY_VALUES,
   MEMORY_CONTENT_MAX,
   MEMORY_TYPE_VALUES,
 } from '@/app/lib/memory-meta'
 
-export const GET = withAuth(async (req: Request) => {
+export const GET = withRoute(async (req: Request) => {
   const url = new URL(req.url)
   const type = url.searchParams.get('type') || undefined
   const category = url.searchParams.get('category') || undefined
@@ -29,7 +29,7 @@ export const GET = withAuth(async (req: Request) => {
   }
 })
 
-export const POST = withAuth(async (req: Request) => {
+export const POST = withRoute(async (req: Request) => {
   try {
     const body = await req.json()
     const content = typeof body.content === 'string' ? body.content.trim() : ''

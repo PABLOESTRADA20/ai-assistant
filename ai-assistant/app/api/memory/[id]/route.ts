@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { withAuth, jsonError } from '@/app/lib/api'
+import { withRoute, jsonError } from '@/app/lib/api'
 import { MEMORY_CONTENT_MAX } from '@/app/lib/memory-meta'
 
-export const PATCH = withAuth(async (
+export const PATCH = withRoute(async (
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) => {
@@ -33,7 +33,7 @@ export const PATCH = withAuth(async (
   }
 })
 
-export const DELETE = withAuth(async (
+export const DELETE = withRoute(async (
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) => {

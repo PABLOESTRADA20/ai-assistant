@@ -8,7 +8,7 @@ import { Brain, Copy, Check, User, Sparkles, Volume2, VolumeX, RotateCcw, X } fr
 import { Message, MemoryConflict } from '@/app/types'
 import { useTTS } from '@/app/hooks/useTTS'
 import { isErrorContent } from '@/app/lib/error-message'
-import { apiFetch } from '@/app/lib/auth-client'
+import { apiFetch } from '@/app/lib/http'
 import {
   MEMORY_CATEGORY_LABELS as CATEGORY_LABELS,
   MEMORY_CATEGORY_VALUES as CATEGORIES,

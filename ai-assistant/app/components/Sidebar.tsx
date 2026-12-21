@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, MessageSquare, Trash2, Sparkles, X, Sun, Moon, Search, Brain, LogOut } from 'lucide-react'
+import { Plus, MessageSquare, Trash2, Sparkles, X, Sun, Moon, Search, Brain } from 'lucide-react'
 import { Conversation } from '@/app/types'
 import clsx from 'clsx'
 
@@ -16,8 +16,6 @@ interface Props {
   theme: 'dark' | 'light'
   onToggleTheme: () => void
   onOpenMemory: () => void
-  /** Si se pasa, muestra el botón "Cerrar sesión" (solo cuando la app exige auth). */
-  onLogout?: () => void
 }
 
 function timeAgo(date: Date): string {
@@ -42,7 +40,6 @@ export default function Sidebar({
   theme,
   onToggleTheme,
   onOpenMemory,
-  onLogout,
 }: Props) {
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -213,21 +210,6 @@ export default function Sidebar({
             <Brain size={15} style={{ color: 'var(--accent)' }} />
             Memoria de ARIA
           </button>
-          {onLogout && (
-            <button
-              onClick={onLogout}
-              title="Cerrar sesión en este navegador"
-              className="w-full mt-2 flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 hover:opacity-80 cursor-pointer"
-              style={{
-                background: 'var(--surface-2)',
-                color: 'var(--text-secondary)',
-                border: '1px solid var(--border)',
-              }}
-            >
-              <LogOut size={15} style={{ color: 'var(--accent)' }} />
-              Cerrar sesión
-            </button>
-          )}
           <p className="text-xs text-center mt-3" style={{ color: 'var(--text-muted)' }}>
             ARIA v1.0 · Powered by Groq
           </p>

@@ -14,7 +14,8 @@
  *                      Con dominio verificado: `ARIA <aria@tudominio.com>`.
  *   - EMAIL_ALLOWED_TO lista separada por comas de destinatarios permitidos.
  *                      Si está definida, ARIA solo puede escribir a esos correos
- *                      (barrera contra spam si la clave de acceso se filtra).
+ *                      (barrera contra spam si la cuenta o el Worker se ven
+ *                      comprometidos).
  *
  * Sin RESEND_API_KEY la herramienta devuelve un error claro en vez de fallar en
  * silencio, para que el modelo se lo diga al usuario.

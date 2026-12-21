@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { apiFetch } from '@/app/lib/auth-client'
+import { apiFetch } from '@/app/lib/http'
 import { usePausableInterval } from '@/app/hooks/usePausableInterval'
 import type { QuotaInfo } from '@/app/types'
 

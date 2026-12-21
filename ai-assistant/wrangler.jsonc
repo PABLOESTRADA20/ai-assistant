@@ -21,9 +21,9 @@
   "ai": {
     "binding": "AI"
   },
-  // Limites por ruta (binding nativo de Workers, GA desde 2025). Son una red de
-  // seguridad por si la clave de acceso se filtra: sin esto, cualquiera con el
-  // token podria vaciar la cuota diaria de Groq en minutos.
+  // Limites por ruta (binding nativo de Workers, GA desde 2025). Cloudflare
+  // Access protege el Worker en el borde; estos limites son una red de
+  // seguridad adicional para no vaciar la cuota diaria de Groq por rafagas.
   "ratelimits": [
     {
       "name": "CHAT_RATE_LIMITER",

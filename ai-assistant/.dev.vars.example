@@ -28,32 +28,14 @@ NEXT_PUBLIC_ARIA_LOCAL_AGENT=http://127.0.0.1:8787
 # guarda en localStorage; nunca va en el bundle.
 ARIA_LOCAL_TOKEN=
 
-# Obligatoria en producción (el preview de OpenNext es un build de producción:
-# sin esta clave la app falla cerrada). También firma sesiones OAuth si no hay
-# ARIA_SESSION_SECRET. ¡No la dejes vacía en deploy/preview!
-ARIA_ACCESS_TOKEN=
-
-# --- OAuth de un solo usuario (FASE 7) -------------------------------------
-# Para que aparezca un botón hace falta cliente + secreto + identidad permitida;
-# si falta algo, ese proveedor no se ofrece. La sesión se firma con
-# ARIA_SESSION_SECRET (o, si no hay, con ARIA_ACCESS_TOKEN).
-ARIA_SESSION_SECRET=
-ARIA_SESSION_TTL_SECONDS=604800
-# URL pública exacta del callback. Si se deja vacía se usa el origen de la
-# petición; en producción conviene fijarla para no depender de la cabecera Host.
-# Debe ser EXACTAMENTE una callback registrada:
-#   https://TU_WORKER.workers.dev/api/auth/oauth/callback
-# Sin query string. En GitHub se agrega en las Redirect URIs de la GitHub App
-# (que admite varias, p. ej. localhost y producción). Una OAuth App clásica solo
-# admite una callback: si la tienes en http://localhost:3000, el login de
-# producción falla con "redirect_uri_mismatch" aunque el código esté bien.
-ARIA_OAUTH_REDIRECT_BASE=
-GITHUB_OAUTH_CLIENT_ID=
-GITHUB_OAUTH_CLIENT_SECRET=
-GITHUB_OAUTH_ALLOWED_LOGIN=
-GOOGLE_OAUTH_CLIENT_ID=
-GOOGLE_OAUTH_CLIENT_SECRET=
-GOOGLE_OAUTH_ALLOWED_EMAIL=
+# --- Acceso ----------------------------------------------------------------
+# La app no tiene login propio: Cloudflare Access protege el Worker en el
+# borde (Zero Trust > Access) antes de que cualquier petición llegue al
+# código. Todas las rutas /api/* y la web quedan detrás de esa política.
+# Antes de desplegar tiene que estar activo; el pipeline exige la variable de
+# repositorio CLOUDFLARE_ACCESS_ENABLED=true (GitHub > Actions > Variables).
+# Ya no se usan: ARIA_ACCESS_TOKEN, ARIA_SESSION_SECRET,
+# ARIA_OAUTH_REDIRECT_BASE, GITHUB_OAUTH_* ni GOOGLE_OAUTH_*.
 
 # --- GitHub / GitLab / Bitbucket -------------------------------------------
 # Lectura por defecto. Para crear ramas (nombre libre) y PRs, configura un token

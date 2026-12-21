@@ -3,7 +3,7 @@
  *
  * `/api/health` solo dice "el proceso está vivo". `/api/ready` necesita saber
  * si ARIA puede trabajar: la base de datos y al menos un proveedor de IA son
- * críticos. GitHub, GitLab y OAuth son opcionales: se informan como
+ * críticos. GitHub y GitLab son opcionales: se informan como
  * `configured` para saber qué falta, pero no tumban la app.
  *
  * La lógica está separada de la ruta y recibe las comprobaciones por parámetro
@@ -25,7 +25,6 @@ export interface ReadinessReport {
     ai: ReadinessCheck
     github: ReadinessCheck
     gitlab: ReadinessCheck
-    oauth: ReadinessCheck
   }
   time: string
 }
@@ -37,7 +36,6 @@ export interface ReadinessDeps {
   aiConfigured: () => Promise<boolean>
   githubConfigured: () => boolean
   gitlabConfigured: () => boolean
-  oauthProviders: () => string[]
 }
 
 function describe(error: unknown): string {
@@ -69,15 +67,6 @@ function optionalCheck(fn: () => boolean): ReadinessCheck {
   }
 }
 
-function oauthCheck(fn: () => string[]): ReadinessCheck {
-  try {
-    const providers = fn()
-    return { ok: true, configured: providers.length > 0, providers }
-  } catch (error) {
-    return { ok: false, configured: false, providers: [], detail: describe(error) }
-  }
-}
-
 export async function collectReadiness(deps: ReadinessDeps): Promise<ReadinessReport> {
   const [database, ai] = await Promise.all([
     criticalCheck(deps.checkDatabase, 'Base de datos no disponible'),
@@ -97,7 +86,6 @@ export async function collectReadiness(deps: ReadinessDeps): Promise<ReadinessRe
       ai,
       github: optionalCheck(deps.githubConfigured),
       gitlab: optionalCheck(deps.gitlabConfigured),
-      oauth: oauthCheck(deps.oauthProviders),
     },
     time: new Date().toISOString(),
   }

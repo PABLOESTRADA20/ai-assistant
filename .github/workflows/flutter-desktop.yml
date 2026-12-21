@@ -76,7 +76,7 @@ jobs:
 
             1. Descomprimí el zip (no abras el `.exe` desde dentro del zip).
             2. Entrá a la carpeta `ARIA` y hacé doble clic en `ARIA.exe`.
-            3. Iniciá con tu clave de acceso.
+            3. Al abrir ARIA, iniciá sesión con **Cloudflare Access** (una sola vez por navegador).
 
             La escena 3D necesita **Microsoft Edge WebView2 Runtime**, que ya viene
             instalado en Windows 10 y 11. Si igual no aparece la escena 3D, el

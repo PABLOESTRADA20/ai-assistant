@@ -13,7 +13,7 @@ import {
   ArrowLeft,
   Package,
 } from 'lucide-react'
-import { apiFetch } from '@/app/lib/auth-client'
+import { apiFetch } from '@/app/lib/http'
 import { createZip, safeFileName } from '@/app/lib/zip'
 import { downloadBlob } from '@/app/lib/download'
 import { fmtDate } from '@/app/lib/format'

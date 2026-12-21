@@ -7,11 +7,11 @@ updated: 2026-12-21
 # Estado actual
 
 > [!tip] Fecha de corte
-> 2026-12-19, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, OAuth, memoria explícita, M2 y **M3 de memoria**; el login real de GitHub ya está verificado en producción; Fase 4 de IA propia cerrada con resultado negativo).
+> 2026-12-21, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, memoria explícita, M2 y **M3 de memoria**; el login propio/OAuth se retiró el 2026-12-21 y el acceso queda delegado a **Cloudflare Access**, pendiente de activar en el dashboard; Fase 4 de IA propia cerrada con resultado negativo).
 
 ## Repositorio
 
-- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; falta abrir/mergear el PR de este cierre. Últimos commits: `12435cf` (Fase 1 de datos), `ecd60a5` (salida v2 y `--out=`), `ce27dfd` (cierre de Fase 2: `--per-file`, auditoría y Gate B), `86aff1c` (preparación de Fase 3: `pilot:package`, cuaderno y docs), el commit local de cierre de Fase 3 (entrenamiento local, resultados y docs) y el commit local de cierre de Fase 4 (evaluación ciega, resultados y docs); sin push. El detalle de **M3** está en [[Fases/Fase 4]].
+- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; el PR #40 sigue abierto. Últimos commits: `12435cf` (Fase 1 de datos), `ecd60a5` (salida v2 y `--out=`), `ce27dfd` (cierre de Fase 2: `--per-file`, auditoría y Gate B), `86aff1c` (preparación de Fase 3: `pilot:package`, cuaderno y docs), el commit local de cierre de Fase 3 (entrenamiento local, resultados y docs), el commit local de cierre de Fase 4 (evaluación ciega, resultados y docs), `b911ce8` (botón de cerrar sesión, después retirado) y el commit local de retirada del login propio y paso a Cloudflare Access (sin push). El detalle de **M3** está en [[Fases/Fase 4]].
 - Deploy verificado el 2026-12-13 (versión `0306d5af`): `/api/health` → 200; `/api/whatsapp/webhook` y `/api/cron/daily-summary` → 404.
 - Las ramas ya fusionadas no se borran: `feat/piloto-signal-quality`, `fix/audit-idempotente`, `feat/testgen-dataset`, `feat/oauth-fase7` y el resto siguen vivas.
 - PRs fusionados con **merge commit**: #3 → `59974dc`, #13 → `c1ea9e3`, #14 → `eb68f0b`, #17 → `c69e070`, #18 → `58250b7`, #19 → `3530f64`, #20 → `1e66de9`, #21 → `1ea90f0`, #16 → `af0032b`, #15 → `b795264`, #22 → `527137b`, #23 → `a835beb`, #24 → `93269a9`, #26 → `d3f64ea`, #27 → `d0c2557`, #28 → `fda75f9`, #29 → `41042bb`, #30 → `2bc43c6`. Ver [[Registro de PRs]].
@@ -28,7 +28,7 @@ updated: 2026-12-21
 | 4 | ✅ | Edición por id, `ChangeLog` y reversión; 2026-12-13: `save_memory`/`forget_memory` y embeddings tolerantes a fallos; 2026-12-14: M2 (memoria desde el chat, filtro/exportación y conflictos reversibles); 2026-12-15: M3 (búsqueda híbrida, dedupe con etiquetas, conflictos más finos y UX de archivar/borrar) |
 | 5 | ❌ | Clasificador no construido: las regex bastaron |
 | 6 | ❌ | `aria-v1` (chat) entrenado, evaluado, no mejora y borrado; Fase 6 (chat general) sigue cerrada. El pipeline de datos superó Gate B (308 ejemplos) y la **Fase 3 de IA propia** (generador de tests) se entrenó en local el 2026-12-18: 5 épocas, `eval_loss` 0.5582 y adaptador de 46,4 MB; la **Fase 4 ciega** (2026-12-19) dio base 0/38, LoRA 3/38 (7,9 %) y Groq 12/38 (31,6 %), así que el adaptador no se integra ni se sube |
-| 7 | 🟦 | Parte A/B y OAuth desplegados; login real de GitHub verificado el 2026-12-16; faltan pruebas de escritura en GitHub, GitLab y Google |
+| 7 | 🟦 | Parte A/B de plataformas; login propio/OAuth retirado el 2026-12-21 y acceso delegado a Cloudflare Access (pendiente de activar); faltan pruebas de escritura en GitHub y GitLab |
 
 ## Versiones instaladas
 
@@ -47,8 +47,8 @@ updated: 2026-12-21
 
 ## Calidad
 
-- Última corrida local (2026-12-21, cierre de Fase 4 + botón de cerrar sesión): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**63 archivos / 647 tests**) y `build` ✅. `build:worker` no se re-ejecutó en esta sesión. `test:integration` no se pudo ejecutar aquí: no hay Docker ni `TEST_DATABASE_URL` en esta PC; la CI del PR #40 sí lo corrió en verde.
-- PR #40 (`fix/dev-prisma-wasm` → `main`): rama subida con los 18 commits pendientes; CI **4/4 en verde** (lint/typecheck/unit/build, integración con Postgres, smoke y auditoría). Sin merge ni deploy.
+- Última corrida local (2026-12-21, retirada de login/OAuth): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**60 archivos / 588 tests**), `build` ✅ y `build:worker` ✅ (parchea los 16 imports WASM y genera `.open-next/worker.js`). `test:integration` no se pudo ejecutar aquí: no hay Docker ni `TEST_DATABASE_URL` en esta PC; la CI del PR #40 sí lo corrió en verde.
+- PR #40 (`fix/dev-prisma-wasm` → `main`): la CI quedó **4/4 en verde** sobre `b911ce8` (lint/typecheck/unit/build, integración con Postgres, smoke y auditoría). El commit local que retira el login propio aún no se subió; sin merge ni deploy.
 - Deploy del 2026-12-13 en Cloudflare (versión `0306d5af`), con `/api/health` en 200 y las rutas de WhatsApp/cron en 404.
 - CI de #22, #23, #24, #26–#33: 3/3 checks en verde. #15, #16, #21 y los Dependabot #4–#7 y #10 también cerraron con 3/3.
 - Variables usadas para validar: `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`.
@@ -68,13 +68,13 @@ updated: 2026-12-21
 
 ## Bloqueos
 
-- **OAuth de GitHub: ✅ verificado en producción el 2026-12-16.** La app es una **GitHub App** (`ARIA`) y se agregó la Redirect URI pública a `Redirect URIs` (conservando `localhost`). El flujo completo `start → GitHub → callback → localStorage` entregó una sesión firmada (`provider: github`, usuario `PABLOESTRADA20`, vence el 2026-12-23) y `/api/conversations` respondió 200 con `Authorization: Bearer`. No se imprimió el token. La limpieza del token ante un 401 quedó verificada con un token alterado; el 2026-12-21 se añadió el botón visible **Cerrar sesión** en la barra lateral (ver [[Pendientes]]).
-- Fase 7 en vivo: faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`; Google OAuth sigue sin credenciales. Pendientes: `github_delete_file`, `github_merge_pull_request` con CI verde y GitLab lectura/escritura/MR/pipelines/auto-fusión.
+- **Acceso: Cloudflare Access pendiente de activar (2026-12-21).** Se retiró el login propio/OAuth y `ARIA_ACCESS_TOKEN`. Queda activar Access sobre el Worker `ai-assistant` (**All traffic**, política que solo permita al usuario) y crear la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true`; sin ella el deploy aborta. Historial: el login propio de GitHub se verificó el 2026-12-16 y quedó retirado el 2026-12-21 (ver [[Fases/Fase 7]]).
+- Fase 7 en vivo: faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`. Pendientes: `github_delete_file`, `github_merge_pull_request` con CI verde y GitLab lectura/escritura/MR/pipelines/auto-fusión. Google OAuth ya no aplica.
 - Deploy en Cloudflare verificado.
 - 3 vulnerabilidades altas quedan en la cadena de Prisma (`effect`); solo se resolverían con Prisma 8 RC, que no está autorizado. Las 4 moderadas restantes son de la cadena de `terser` de OpenNext y no tienen parche compatible.
 - Dependabot abiertos excluidos por la versión acordada o CI roja: #9 (`react-dom`, CI roja), #11 (`@types/node` 26), #12 (Tailwind 4). No se cierran sin autorización.
 - Reindexación forzada no ejecutada aquí: sin Docker, `TEST_DATABASE_URL` ni cuota. El recuento vigente (215/215 y 1.344 trozos) ya está en `ROADMAP.md`; el comando es `npm run db:index-code -- --force`. Ver [[Pendientes]].
-- Prueba en vivo de M3 pendiente: la búsqueda híbrida y la fusión de etiquetas están cubiertas con mocks, pero falta probarlas contra Postgres/Worker reales. El checklist de OAuth y pruebas en vivo está en [[Fases/Fase 7#Checklist de prueba en vivo]].
+- Prueba en vivo de M3 pendiente: la búsqueda híbrida y la fusión de etiquetas están cubiertas con mocks, pero falta probarlas contra Postgres/Worker reales. El checklist de pruebas en vivo está en [[Fases/Fase 7#Checklist de prueba en vivo]].
 - **IA propia — Gate B superado (2026-12-17), Fase 3 entrenada en local (2026-12-18) y Fase 4 ciega cerrada (2026-12-19)**: 308/300 ejemplos, 134/100 `ci-passed`, 98/75 en `valid`+`test`, 81/30 grupos y auditoría limpia. La Fase 3 (LoRA del generador de tests) se ejecutó en la RTX 3050 local (5 épocas, 135 pasos, `eval_loss` final 0.5582; adaptador de 46,4 MB en `data/lora/testgen-v2/local-run/`, ignorado). La Fase 4 evaluó los 38 ejemplos de `test` con CI real: base **0/38**, LoRA **3/38 (7,9 %)**, Groq **12/38 (31,6 %)**; no alcanza la mejora mínima de +10 pp y empeora el formato, así que **no se integra ni se sube** el adaptador y se mantiene base/Groq como referencia. `test` (38) se usó solo para evaluación, sin entrenar con él; sin subir a Hugging Face/Cloudflare ni deploy. **Fase 6 (chat general) sigue cerrada**. Quedan 499 variantes pendientes de `pilot:batch -- --live --per-file` si se quiere ampliar el dataset.
 - **Cuota Groq del acopio**: en el free tier `qwen/qwen3.8-27b` limita 100 RPD/día (ventana móvil) y `gpt-oss-120b`/`gpt-oss-20b` topan 200.000 TPD/día; se usaron lotes reanudables con `--max-tokens=3000` para los `gpt-oss`.
 

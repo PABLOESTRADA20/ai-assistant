@@ -7,7 +7,6 @@ function deps(overrides: Partial<ReadinessDeps> = {}): ReadinessDeps {
     aiConfigured: async () => true,
     githubConfigured: () => true,
     gitlabConfigured: () => false,
-    oauthProviders: () => ['github'],
     ...overrides,
   }
 }
@@ -21,11 +20,6 @@ describe('collectReadiness', () => {
     expect(report.checks.ai.ok).toBe(true)
     expect(report.checks.github).toMatchObject({ ok: true, configured: true })
     expect(report.checks.gitlab).toMatchObject({ ok: true, configured: false })
-    expect(report.checks.oauth).toMatchObject({
-      ok: true,
-      configured: true,
-      providers: ['github'],
-    })
     expect(report.time).toEqual(expect.any(String))
   })
 
@@ -63,12 +57,5 @@ describe('collectReadiness', () => {
     expect(report.ok).toBe(true)
     expect(report.checks.github.ok).toBe(false)
     expect(report.checks.github.detail).toContain('config rota')
-  })
-
-  it('informa OAuth vacío sin fallar', async () => {
-    const report = await collectReadiness(deps({ oauthProviders: () => [] }))
-
-    expect(report.ok).toBe(true)
-    expect(report.checks.oauth).toMatchObject({ ok: true, configured: false, providers: [] })
   })
 })

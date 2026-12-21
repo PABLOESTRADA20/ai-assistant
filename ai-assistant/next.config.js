@@ -24,8 +24,8 @@ const nextConfig = {
   /**
    * Cabeceras de seguridad base para todas las respuestas.
    *
-   * La app puede vivir en una URL pública (protegida por ARIA_ACCESS_TOKEN, pero
-   * pública al fin). Estas cabeceras evitan el sniffing de tipos MIME, el framing
+   * La app vive en una URL pública (protegida en el borde por Cloudflare
+   * Access, pero pública al fin). Estas cabeceras evitan el sniffing de tipos MIME, el framing
    * (clickjacking) y bloquean APIs del navegador que la app no usa. NO se añade
    * Content-Security-Policy todavía: Next inyecta scripts/estilos inline y una CSP
    * estricta exigiría nonces y rompería el streaming y la UI; queda para una fase

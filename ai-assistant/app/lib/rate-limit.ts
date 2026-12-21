@@ -1,8 +1,8 @@
 /**
  * Rate limiting nativo de Cloudflare Workers (binding `ratelimits`).
  *
- * Por que: con la clave de acceso ya nadie anonimo puede gastar la cuota, pero
- * si la clave se filtra (una captura, un portapapeles compartido) se puede
+ * Por que: Cloudflare Access ya impide que alguien ajeno gaste la cuota, pero
+ * una sesion comprometida o un bucle del cliente pueden vaciar la cuota diaria
  * vaciar la cuota diaria de Groq en minutos. El binding frena eso sin tocar la
  * base de datos: los contadores viven en el propio Cloudflare location y la
  * llamada no es una peticion de red, asi que no añade latencia apreciable.

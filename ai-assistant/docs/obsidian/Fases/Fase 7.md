@@ -1,11 +1,14 @@
 ---
 title: Fase 7 — Borrar, ramas libres y auto-fusión
-tags: [aria, fase7, github, gitlab, oauth]
+tags: [aria, fase7, github, gitlab, cloudflare-access]
 estado: en curso
-fecha: 2026-10-16 a 2026-12-16
+fecha: 2026-10-16 a 2026-12-21
 ---
 
 # Fase 7 — Escritura avanzada 🟦 En curso
+
+> [!warning] Cambio de acceso (2026-12-21)
+> El usuario pidió **quitar el login propio**. Se retiraron `LoginScreen`, `app/api/auth/*`, `app/lib/auth.ts`, `auth-client.ts`, `oauth.ts`, las sesiones firmadas, `ARIA_ACCESS_TOKEN` y el botón de cerrar sesión. El acceso queda delegado a **Cloudflare Access** en el borde (pendiente de activar en el dashboard). Las secciones de OAuth y del checklist antiguo de abajo son **historial**; el estado vigente está en [[Seguridad]] y [[Pendientes]].
 
 ## Petición del usuario
 
@@ -36,7 +39,10 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - GitLab a nivel código: leer/escribir por rama, abrir MR, consultar pipelines/checks y auto-fusión con CI en verde (mismos guardarraíles que GitHub).
 - Endpoint `/api/platforms` muestra qué plataformas tienen token/configuración; la UI acepta `gitlab:` y URLs.
 
-### OAuth en código (2026-11-24)
+### OAuth en código (2026-11-24) — historial, retirado el 2026-12-21
+
+> [!note] Ya no existe en la app
+> Todo este bloque y los dos siguientes describen el login propio que se retiró el 2026-12-21 al delegar el acceso a Cloudflare Access; se conservan como historial. Ya no existen las rutas `/api/auth*` ni las variables `ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET` o `*_OAUTH_*`.
 
 - `/api/auth` devuelve `required` y la lista de proveedores configurados; el cliente filtra valores desconocidos y muestra los botones en [[Seguridad|la pantalla de acceso]].
 - `/api/auth/oauth/start` guarda un `state` anti-CSRF en una cookie `HttpOnly` (`aria_oauth_state`, 10 min) y redirige a GitHub/Google con `scope`, `redirect_uri` y `state`.
@@ -54,31 +60,26 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - Tests actualizados: `oauth.test.ts` y `oauth-routes.test.ts` ya esperan la URL sin query (40 tests de OAuth en verde).
 
 - **Resuelto 2026-12-16 - login real de GitHub:** la app es una **GitHub App** (`ARIA`), no una OAuth App clásica, así que el campo es **Redirect URIs** y admite varias. El usuario agregó `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` conservando `localhost`. Verificación en vivo: `start` → login de GitHub → callback → sesión firmada en `localStorage` (`provider: github`, usuario `PABLOESTRADA20`, vence 2026-12-23) → `GET /api/conversations` con `Authorization: Bearer` respondió 200. El token no se imprimió. Al alterar el token local, un 401 borró `aria_access_token` y mostró el login; se restauró la sesión original. El 2026-12-21 se agregó el botón visible **Cerrar sesión** en la barra lateral (borra la sesión local, corta streaming/voz y limpia el estado); ver [[Pendientes]].
+- **Resuelto el 2026-12-16 (historial):** el login real de GitHub llegó a funcionar con OAuth propio; el 2026-12-21 el usuario decidió retirar todo el login propio porque solo él usa la app y el acceso queda protegido por Cloudflare Access.
 - **Pendiente:** prueba en vivo de `github_delete_file` y `github_merge_pull_request` con CI verde. `GITHUB_AUTO_MERGE` debe quedar en `false` salvo durante esa prueba.
-- **Pendiente:** Google OAuth y GitLab con token real.
+- **Pendiente:** probar GitLab con token real (lectura, escritura, MR, pipelines y auto-fusión). Google OAuth ya no aplica.
+- **Bloqueo actual de acceso:** activar Cloudflare Access sobre el Worker `ai-assistant` y definir la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true`; sin ella el deploy aborta.
 
 ### Checklist de prueba en vivo
 
 > [!warning] Antes de empezar
-> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker actual (`0306d5af`) ya tiene la callback canónica y el login de GitHub está verificado; M3 todavía no está desplegado.
+> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker desplegado (`0306d5af`) todavía corresponde al login anterior; el cambio a Cloudflare Access está en commits locales sin desplegar.
 
-**1. Callback y configuración (acción del usuario en el navegador)**
+**1. Cloudflare Access y acceso (acción del usuario)**
 
-- [x] En GitHub → Settings → Developer settings → GitHub Apps → `ARIA` → **Redirect URIs**, agregar `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` (sin `?provider=`), conservando `localhost` (hecho 2026-12-16).
-- [x] Confirmar que `GITHUB_OAUTH_ALLOWED_LOGIN` es el **usuario** de GitHub, no el email ni el nombre visible (el login de `PABLOESTRADA20` fue aceptado).
-- [x] Confirmar que `ARIA_OAUTH_REDIRECT_BASE` es la URL pública y que `ARIA_SESSION_SECRET` está definido (la sesión firmada se verificó en `/api/conversations`).
+- [ ] En Cloudflare → **Workers & Pages → `ai-assistant` → Access**, activar **Protect this Worker behind Access**, **All traffic** y una política que solo permita al usuario.
+- [ ] Crear la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true` en GitHub → Settings → Secrets and variables → Actions → Variables.
+- [ ] Verificar que el deploy falla sin esa variable y que, con Access activo, la web y `/api/*` piden login en el borde.
+- [ ] Comprobar que el SSE del chat funciona con la cookie de Access y que cerrar sesión se hace en `https://TU_DOMINIO/cdn-cgi/access/logout`.
 - [ ] Para GitLab: crear token con `api` + `read_repository` + `write_repository` y cargarlo como `GITLAB_TOKEN`.
 - [ ] Para probar escritura en GitHub: cargar `GITHUB_TOKEN` con permiso sobre un repo de prueba y `GITHUB_WRITE_ENABLED=true`; dejar `GITHUB_AUTO_MERGE=false` hasta el paso de fusión.
 
-**2. Humo de OAuth**
-
-- [x] `GET /api/health` → 200.
-- [x] `GET /api/auth` → `required: true` y GitHub entre los proveedores configurados.
-- [x] `GET /api/auth/oauth/start?provider=github` → 302 a GitHub con la callback pública y `state=github.<uuid>`.
-- [x] Login completo en el navegador; la sesión queda en `localStorage` y una llamada autenticada con `Authorization: Bearer` funciona (`/api/conversations` → 200).
-- [x] Limpieza de sesión ante 401: al alterar el token local, `/api/conversations` devolvió 401, la app borró `aria_access_token` de `localStorage`, mostró el login y luego se restauró la sesión original. Además, desde el 2026-12-21 hay botón visible **Cerrar sesión** en la barra lateral (ver [[Pendientes]]).
-
-**3. GitHub en vivo (repo de prueba, nunca `main` directo)**
+**2. GitHub en vivo (repo de prueba, nunca `main` directo)**
 
 - [ ] Lectura: `github_list_repos`, `github_browse_repo` y `github_read_file`.
 - [ ] Escritura: `github_apply_patch` crea una rama y un PR; `main` queda intacta.
@@ -87,19 +88,14 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - [ ] Confirmar que un CI en cola/rojo y un conflicto bloquean la fusión.
 - [ ] Limpiar ramas/PRs de prueba.
 
-**4. GitLab en vivo**
+**3. GitLab en vivo**
 
 - [ ] Ruteo con `gitlab:grupo/proyecto` o URL de GitLab.
 - [ ] Lectura y escritura por rama; apertura de MR.
 - [ ] Consulta de pipelines/checks y auto-fusión solo con CI en verde.
 - [ ] Verificar que un token ausente o sin permisos devuelve un error claro, no un 500.
 
-**5. Google OAuth (si hay credenciales)**
-
-- [ ] Configurar cliente y callback pública; probar login y lista blanca.
-- [ ] Si no hay credenciales, dejar constancia y no bloquear GitHub/GitLab.
-
-**6. Cierre**
+**4. Cierre**
 
 - [ ] Registrar evidencia sin secretos en esta nota y en [[Pendientes]].
 - [ ] Si todo pasa, actualizar el estado de Fase 7; si algo falla, anotar el error exacto y el paso que lo reprodujo.
@@ -111,11 +107,11 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - La fusión exige CI en verde (o, explícitamente, aviso de "sin checks").
 - La auto-fusión tiene interruptor propio, distinto del de escritura.
 - Los nombres de rama se validan para evitar inyección de referencias en la API.
-- Auth de la app acepta solo `Authorization: Bearer` (clave compartida **o** sesión OAuth firmada); la cookie `aria_token` ya no autoriza. Ver [[Seguridad]].
+- Acceso: **Cloudflare Access** en el borde; las rutas `/api/*` no validan `Authorization` ni tienen login propio. Detalle vigente en [[Seguridad]].
 
 ## Cierre
 
-**Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales y completar Google OAuth; el login real de GitHub ya está verificado en producción. Ver [[Pendientes]].
+**Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales. El login propio/OAuth fue retirado el 2026-12-21 y el acceso queda supeditado a activar Cloudflare Access (ver [[Pendientes]]).
 
 ## Enlaces
 

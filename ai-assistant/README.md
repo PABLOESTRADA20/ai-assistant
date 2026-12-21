@@ -39,9 +39,6 @@ DATABASE_URL=postgres://usuario:pass@host-pooler.neon.tech/aria
 CLOUDFLARE_API_TOKEN=tu_token_workers_ai
 CLOUDFLARE_ACCOUNT_ID=tu_account_id
 VAULT_PATH=C:\ruta\a\tu\vault-de-obsidian
-# Obligatoria en produccion: protege la URL publica con una clave de acceso.
-# Sin ella, en produccion la app falla cerrada.
-ARIA_ACCESS_TOKEN=una-clave-larga-y-secreta
 ```
 
 ```
@@ -112,7 +109,7 @@ Verificación estándar antes de commit: `npm run lint`, `npm run typecheck`, `n
 
 Vitest con dos capas dentro de `tests/`:
 
-- **Unitarios** (`tests/unit/`): lógica pura — extractor de memorias, ZIP, auth, ARIA core. No tocan red ni base de datos.
+- **Unitarios** (`tests/unit/`): lógica pura — extractor de memorias, ZIP, acceso a rutas, ARIA core. No tocan red ni base de datos.
 - **Integración** (`tests/integration/`): memoria a largo plazo y memoria de trabajo contra PostgreSQL de verdad (dedupe, búsqueda semántica, refuerzo, consolidación, TTL…).
 
 **Regla de oro:** los tests nunca usan la base de producción. Los de integración apuntan a `TEST_DATABASE_URL`; si no está definida, se omiten (no fallan). El hook `tests/setup.ts` reescribe `DATABASE_URL` con la de pruebas, instala el driver adapter `@prisma/adapter-pg` (TCP, con el que hablan el Postgres propio), fuerza embeddings locales (`EMBEDDING_PROVIDER=local`, deterministas y sin gastar cuota de Workers AI) y registra el loader WASM de Prisma.
@@ -179,8 +176,8 @@ Puntos críticos:
 
 - `DATABASE_URL`: app (en local, Neon o tu Postgres TCP); `DATABASE_URL_UNPOOLED`: CLI de Prisma; `TEST_DATABASE_URL`: BD aislada de tests.
 - `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`: IA (Groq y Workers AI).
-- `ARIA_ACCESS_TOKEN`: obligatoria en producción y en `preview`; en `next dev` puede dejarse vacía.
-- OAuth (GitHub/Google/GitLab), correo, Firecrawl y agente local: todos opcionales y documentados en el propio `.dev.vars.example`.
+- Acceso: la app **no tiene login propio**; en producción la protege **Cloudflare Access** en el borde (ver más abajo). En `next dev` local queda abierta.
+- Correo, Firecrawl y agente local: todos opcionales y documentados en el propio `.dev.vars.example`. Las variables de OAuth y `ARIA_ACCESS_TOKEN` ya no se usan.
 
 > **Búsqueda web sin API key**: `web_search` usa **Firecrawl keyless** (SERP real
 > y noticias) más APIs gratuitas y sin clave (Wikipedia, Stack Exchange, Hacker
@@ -188,25 +185,27 @@ Puntos críticos:
 > `FIRECRAWL_API_KEY` (tier gratis de 1.000 créditos/mes) para subir el límite
 > keyless por IP. El detalle de fuentes está en `app/lib/web-search.ts`.
 
-> **Control de acceso (obligatorio en producción)**: define el secret
-> `ARIA_ACCESS_TOKEN` (secret de GitHub para el pipeline, o
-> `wrangler secret put ARIA_ACCESS_TOKEN`). La app pedirá la clave en el
-> navegador (se guarda en `localStorage` y se envía en cada petición). Sin el
-> secret, **en producción la app falla cerrada** (deniega todas las rutas
-> `/api/*`) y el workflow de deploy aborta; solo queda abierta en desarrollo y
-> en los tests, para poder trabajar sin configurar nada.
+> **Control de acceso con Cloudflare Access (obligatorio en producción)**: la
+> app **no tiene pantalla de login, OAuth ni token propio**. El acceso se
+> controla en el borde con [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/),
+> antes de que la petición llegue al Worker, y cubre también `/api/*`.
 >
-> Desde la FASE 7 también se puede entrar con **GitHub o Google**: el callback
-> canjea el código, exige que la identidad coincida con la lista blanca de un
-> solo usuario y entrega una sesión firmada. Esa sesión viaja en la misma
-> cabecera `Authorization: Bearer` que la clave, así que el SSE del chat no
-> cambia. La cookie `aria_oauth_state` solo evita CSRF: **nunca autoriza**.
-> El callback canónico es `https://TU_DOMINIO/api/auth/oauth/callback`, **sin
-> query string**. En GitHub debe figurar exactamente en las **Redirect URIs** de
-> la GitHub App (una OAuth App clásica solo admite una callback: para alternar
-> entre local y producción, usa un túnel o crea otra app). El login real de
-> GitHub quedó **verificado en producción el 2026-12-16**; Google OAuth y las
-> pruebas de escritura con tokens reales siguen pendientes.
+> 1. En el dashboard de Cloudflare entra en **Workers & Pages**, elige el
+>    Worker `ai-assistant` y abre la pestaña **Access**.
+> 2. Pulsa **Protect this Worker behind Access**, elige **All traffic** y una
+>    política que solo te deje entrar a ti (tu email o tu cuenta de Cloudflare).
+> 3. Crea la variable de repositorio **`CLOUDFLARE_ACCESS_ENABLED=true`** en
+>    GitHub → Settings → Secrets and variables → Actions → **Variables**. El
+>    workflow de deploy **aborta** si no está: así no se publica la app abierta
+>    por descuido.
+> 4. Opcional: para cerrar sesión, abre
+>    `https://TU_DOMINIO/cdn-cgi/access/logout`.
+>
+> El inicio de sesión de Cloudflare Access se hace una vez en cada navegador.
+> La cookie de Access es del mismo origen, así que las llamadas a `/api/*` y el
+> SSE del chat siguen funcionando sin cambios. Si desproteges el Worker,
+> cualquiera con la URL puede leer y escribir conversaciones, usar tus
+> integraciones y gastar tu cuota de IA.
 
 > **Dictado por voz**: el audio se graba en el navegador y se manda a
 > `/api/transcribe`, que lo pasa a **Groq Whisper** (usa la misma `GROQ_API_KEY`;
@@ -244,7 +243,7 @@ Puntos críticos:
 - Confirmación al eliminar
 - Diseño responsive
 - **Tool calls visibles en la UI** — tarjetas colapsables con args y resultado (persistidos en DB)
-- **Acceso protegido por clave u OAuth** - con `ARIA_ACCESS_TOKEN` la API exige `Authorization: Bearer`; con GitHub/Google configurados el login ofrece botones y entrega una sesión firmada. Todo se guarda solo en el navegador. El botón **Cerrar sesión** de la barra lateral borra la sesión local y vuelve al login
+- **Acceso protegido por Cloudflare Access** - sin login ni sesión propia dentro de la app; Cloudflare Access autentica en el borde antes de que la petición llegue al Worker
 - **Exportar conversaciones a Markdown** — botón en el header
 - **Índice del vault Obsidian** — indexación automática al iniciar (`.aria-index.json`)
 - **Búsqueda semántica real (pgvector)** — embeddings `bge-m3` vía Workers AI (1024 dims), indexados en las tablas `VaultNote` y `Memory`; el mismo modelo en local y en producción
@@ -252,7 +251,7 @@ Puntos críticos:
 - **Memoria viva** — memoria de trabajo aislada por conversación e inyectada en el prompt (hilo de temas), refuerzo de los recuerdos que se usan (sube importancia/confianza), y consolidación/olvido automático: los recuerdos viejos y poco importantes se archivan y dejan de recuperarse; los ya olvidados se purgan y los contextos de sesión caducados se limpian
 - **Inspector de memoria** — panel lateral para ver, buscar (semántica o filtro literal sobre contenido/fuente), editar, añadir, exportar a JSON, archivar/olvidar recuerdos y lanzar la consolidación a mano; muestra estadísticas (total, preferencias, hechos, importancia media). Las memorias archivadas se ven con el filtro **Archivados** y se pueden restaurar. Desde el chat, el botón **Memoria** de cada respuesta abre un editor para guardarla con categoría e importancia. Al guardar se avisa de posibles contradicciones (similitud ≥ 0,82 + negación o marca de cambio) y se puede **archivar la anterior** sin borrarla.
 - **Herramientas ampliadas** — web_search, vault (buscar/leer/guardar), calculate, get_time, get_weather (Open-Meteo), semantic_search, recall_memory, **save_memory / forget_memory**, **GitHub (lectura y PRs seguros opcionales)**, **carpeta ARIA** (guardar/listar/leer/editar notas en la nube) y **edición auditada de datos** (`update_memory` / `update_cloud_note` por id; cada cambio guarda el valor anterior en `ChangeLog` y se puede **deshacer** con `revert_change`)
-- **Rate limiting nativo** — límite por ruta con el binding `ratelimits` de Workers (chat 20/min, dictado 15/min) como red de seguridad si la clave se filtra
+- **Rate limiting nativo** - límite por ruta con el binding `ratelimits` de Workers (chat 20/min, dictado 15/min) como red de seguridad adicional frente a ráfagas
 - **Correo saliente (Resend)** — la herramienta `send_email` permite a ARIA enviar correos. Funciona sin dominio propio usando el remitente de pruebas de Resend; con dominio verificado solo cambia `EMAIL_FROM`.
 - **Abrir aplicaciones en tu PC** — la herramienta `open_app` delega en un agente local que corre en tu máquina (`local-agent/`). Desde el chat puedes pedir "abre Spotify", "abre VS Code", "abre la carpeta Descargas", etc. El agente escucha solo en `127.0.0.1` y exige token. Un indicador en el header muestra si está conectado.
 - **GitHub seguro** — el panel agrega repos y ARIA los analiza con herramientas de lectura. Opcionalmente, `github_create_pull_request` (crear/reescribir), `github_apply_patch` (editar) y `github_delete_file` (borrar) preparan cambios en una rama nueva y abren un PR. Las ramas admiten **nombre libre** (no solo `aria/*`), pero nunca se escribe en la rama principal. Con `GITHUB_WRITE_ENABLED=true`; y si además activas `GITHUB_AUTO_MERGE=true`, ARIA puede **fusionar** el PR sola **solo si el CI pasó**. Bloquea `.github/workflows`.
@@ -281,7 +280,7 @@ Además, si el modelo que tienes seleccionado se queda sin cuota a mitad de uso,
 La app es responsive y además **instalable**: en el navegador del móvil, "Añadir a pantalla de inicio" abre ARIA a pantalla completa (manifest + iconos + `viewport-fit=cover`, con las zonas seguras del notch respetadas).
 
 - El dictado por voz y la lectura en voz alta funcionan en el móvil; con el botón **Voz** del header ARIA lee cada respuesta al terminarla.
-- Si defines `ARIA_ACCESS_TOKEN` u OAuth, en el móvil tendrás que entrar una vez (la sesión se guarda en ese navegador).
+- En producción, Cloudflare Access te pedirá iniciar sesión una vez en cada navegador (incluido el móvil).
 - El agente local de "abrir apps en tu PC" **no** funciona desde el móvil (`127.0.0.1` sería el propio teléfono). Para eso usa ARIA en el PC.
 
 ## Correo
@@ -328,8 +327,9 @@ La BD vive en Neon (serverless); la app se despliega como Worker con `@opennextj
 
 1. **Neon**: crea el proyecto, copia las dos conexiones (pooled `DATABASE_URL` + directa `DATABASE_URL_UNPOOLED`).
 2. **Cloudflare**: el Worker se llama `ai-assistant`; expone el binding `AI` (Workers AI) para los embeddings.
-3. **Secrets de Cloudflare** (se ponen solos en el pipeline): `DATABASE_URL`, `GROQ_API_KEY` y `ARIA_ACCESS_TOKEN` (obligatorio). Opcional: `FIRECRAWL_API_KEY`.
-4. **GitHub secrets** del repo: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y `ARIA_ACCESS_TOKEN` (**obligatorio**: sin él el deploy aborta). Opcionales: `FIRECRAWL_API_KEY`, `ARIA_GITHUB_TOKEN` y `GITHUB_WRITE_ENABLED`.
+3. **Secrets de Cloudflare** (se ponen solos en el pipeline): `DATABASE_URL` y `GROQ_API_KEY`. Opcional: `FIRECRAWL_API_KEY`.
+4. **GitHub secrets** del repo: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. Opcionales: `FIRECRAWL_API_KEY`, `ARIA_GITHUB_TOKEN` y `GITHUB_WRITE_ENABLED`.
+5. **Acceso**: activa Cloudflare Access sobre el Worker (ver arriba) y define la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true`. Sin ella el deploy aborta para no publicar la app sin protección.
 
 El pipeline: `prisma migrate deploy` (Neon) → `npm run build:worker` → `wrangler deploy` → `wrangler secret put` de los secrets configurados.
 

@@ -11,7 +11,7 @@
  * gratis pero solo tiene 10.000 neuronas/día y, al ser de razonamiento, no
  * soporta herramientas.
  */
-import { apiFetch } from '@/app/lib/auth-client'
+import { apiFetch } from '@/app/lib/http'
 import { readSseLines, sseData } from '@/app/lib/sse'
 import type { ContextInfo, SourceRef, ToolInvocation } from '@/app/types'
 
@@ -21,14 +21,6 @@ export const MODEL_FALLBACK_ORDER = [
   'openai/gpt-oss-20b',
   '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
 ]
-
-/** El token de acceso dejó de ser válido: la app ya volvió al login. */
-export class UnauthorizedError extends Error {
-  constructor() {
-    super('No autorizado')
-    this.name = 'UnauthorizedError'
-  }
-}
 
 export interface StreamChatOptions {
   messages: { role: string; content: string }[]
@@ -95,8 +87,6 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
       }),
       signal: opts.signal,
     })
-
-    if (res.status === 401) throw new UnauthorizedError()
 
     if (!res.ok) {
       const payload = (await res.json().catch(() => ({}))) as {

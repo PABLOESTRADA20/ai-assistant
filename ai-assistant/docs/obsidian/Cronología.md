@@ -162,6 +162,13 @@ updated: 2026-12-21
 - Se añadió el **botón visible de cerrar sesión** en la barra lateral (`Sidebar.tsx` + `page.tsx`), visible solo cuando la app exige autenticación: borra `aria_access_token`, corta streaming/voz, limpia conversaciones/estado en memoria y vuelve al login. Tests nuevos en `auth-client.test.ts` y `sidebar-logout.test.ts`.
 - Verificación: `lint`, `typecheck`, `test:unit` (**63 archivos / 647 tests**) y `build` en verde; `Pendientes`, `Seguridad`, `Estado actual` y la nota de Fase 7 actualizadas. Fase 7 sigue pendiente de tokens reales (GitHub escritura, GitLab, Google OAuth).
 
+## 2026-12-21 — retirada del login propio y paso a Cloudflare Access
+
+- El usuario pidió eliminar el login propio (clave y OAuth) porque solo él usa la app. Se eliminaron `app/lib/auth.ts`, `oauth.ts`, `auth-client.ts`, `app/api/auth/**`, `LoginScreen.tsx` y los tests de auth/OAuth; `apiFetch` pasa a `app/lib/http.ts` y `withAuth` se sustituye por el envoltorio no-op `withRoute` en `app/lib/api.ts`.
+- Las rutas `/api/*` ya no exigen `Authorization`; `/api/ready` dejó de reportar OAuth. Se retiró el botón **Cerrar sesión** de la barra lateral y la lógica de sesión de `page.tsx`; el HTML de Countach ya no usa token. La página de descarga indica iniciar sesión con Cloudflare Access.
+- El deploy exige la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true` y aborta si no es `true`; ya no se publica `ARIA_ACCESS_TOKEN`. Hay que activar Cloudflare Access sobre el Worker en el dashboard antes de desplegar.
+- Tests nuevos: `http.test.ts`, `api.test.ts` y dos casos en `build-scripts.test.ts` que blindan el guard fail-closed y la ausencia de `ARIA_ACCESS_TOKEN`. Total: **60 archivos / 588 tests unitarios** en verde; `lint`, `typecheck`, `build` y `build:worker` también. Sin push, merge ni deploy.
+
 ## Regla para futuras sesiones
 
 Al cerrar una sesión, añadir aquí una entrada corta y actualizar [[Estado actual]] + la nota de fase correspondiente.

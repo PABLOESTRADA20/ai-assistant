@@ -1,17 +1,17 @@
 ﻿---
-title: ARIA — Seguridad
-tags: [aria, seguridad, auth]
+title: ARIA - Seguridad
+tags: [aria, seguridad, auth, cloudflare-access]
 updated: 2026-12-21
 ---
 
 # Seguridad
 
-## Autenticación
+## Acceso
 
-- La app acepta **solo** `Authorization: Bearer`: la clave compartida o una sesión OAuth firmada (HMAC-SHA256). La cookie `aria_token` **ya no autoriza**; `aria_oauth_state` es solo anti-CSRF.
-- En producción la app falla cerrada si falta `ARIA_ACCESS_TOKEN` (guard en el deploy + tests). `requireAuth` sí acepta una sesión OAuth válida aunque falte esa clave.
-- OAuth de GitHub/Google **en código y desplegado**: `state` en cookie HttpOnly, canje de código, lista blanca de un solo usuario y sesión de 7 días por defecto (`ARIA_SESSION_TTL_SECONDS`). La callback es `https://TU_DOMINIO/api/auth/oauth/callback` (sin query). El login real de **GitHub** se verificó en producción el 2026-12-16 con la GitHub App `ARIA` (sesión firmada en `localStorage`, `provider: github`, usuario `PABLOESTRADA20`; `/api/conversations` respondió 200 con Bearer). Google sigue sin credenciales. Ver [[Fases/Fase 7]].
-- **Cerrar sesión** (2026-12-21): botón visible en la barra lateral cuando la app exige autenticación; borra `aria_access_token`, corta streaming/voz y limpia el estado en memoria antes de volver al login.
+- La app **no tiene login propio**: sin pantalla de clave, sin OAuth y sin sesión firmada dentro del código. El acceso lo controla **Cloudflare Access** (Zero Trust) en el borde, antes de que cualquier petición llegue al Worker `ai-assistant`; cubre la web y todas las rutas `/api/*`.
+- El deploy es **fail-closed**: `.github/workflows/deploy.yml` exige la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true` y aborta si falta, para no publicar la app abierta. Hay que activar Access en el dashboard (**Workers & Pages → `ai-assistant` → Access → Protect this Worker behind Access → All traffic**) antes de poner esa variable.
+- El login de Cloudflare Access se hace una vez por navegador y su cierre de sesión es `https://TU_DOMINIO/cdn-cgi/access/logout`; no depende de `localStorage` de la app.
+- **Historial**: hasta el 2026-12-21 la app exigió `ARIA_ACCESS_TOKEN` u OAuth propio (Fase 7). Ese día se retiraron `app/lib/auth.ts`, `auth-client.ts`, `oauth.ts`, `app/api/auth/*`, `LoginScreen` y las variables asociadas; ver [[Fases/Fase 7]] y [[Pendientes]].
 
 ## Agente local
 

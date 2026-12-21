@@ -16,7 +16,7 @@ import {
   Download,
   RotateCcw,
 } from 'lucide-react'
-import { apiFetch } from '@/app/lib/auth-client'
+import { apiFetch } from '@/app/lib/http'
 import { fmtDate } from '@/app/lib/format'
 import SidePanel, { inputStyle } from '@/app/components/SidePanel'
 import MemoryConflicts from '@/app/components/MemoryConflicts'

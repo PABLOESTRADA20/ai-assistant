@@ -8,15 +8,11 @@ import { GET as getList } from '@/app/api/conversations/route'
 /**
  * Integración de la persistencia de fuentes/contexto/tools (FASE 3.4/durabilidad).
  *
- * Reglas del harness: sin TEST_DATABASE_URL los tests se omiten. En CI no hay
- * ARIA_ACCESS_TOKEN (app abierta) y las rutas pasan sin auth; en local, si
- * .env.local define el token, se manda como lo haría el cliente.
+ * Reglas del harness: sin TEST_DATABASE_URL los tests se omiten. Las rutas ya
+ * no exigen Authorization: el acceso lo protege Cloudflare Access en el borde.
  */
 const RUN = Boolean(process.env.TEST_DATABASE_URL)
 const marker = `vitestpersist${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-const auth: Record<string, string> = process.env.ARIA_ACCESS_TOKEN
-  ? { Authorization: `Bearer ${process.env.ARIA_ACCESS_TOKEN}` }
-  : {}
 
 describe.skipIf(!RUN)('persistencia de fuentes y contexto (integración)', () => {
   afterAll(async () => {
@@ -63,7 +59,7 @@ describe.skipIf(!RUN)('persistencia de fuentes y contexto (integración)', () =>
 
     const req = new NextRequest(`http://x/api/conversations/${conv.id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...auth },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: marker,
         model: 'test/model',
@@ -98,14 +94,14 @@ describe.skipIf(!RUN)('persistencia de fuentes y contexto (integración)', () =>
       { id: `${marker}c2`, role: 'assistant', content: 'y', context },
     ])
 
-    const one = await getOne(new NextRequest(`http://x/api/conversations/${conv.id}`, { headers: auth }), {
+    const one = await getOne(new NextRequest(`http://x/api/conversations/${conv.id}`), {
       params: Promise.resolve({ id: conv.id }),
     })
     expect(one.status).toBe(200)
     const oneBody = await one.json()
     expect(oneBody.messages[1].context).toEqual(context)
 
-    const all = await getList(new NextRequest('http://x/api/conversations', { headers: auth }), {
+    const all = await getList(new NextRequest('http://x/api/conversations'), {
       params: Promise.resolve({}),
     })
     expect(all.status).toBe(200)

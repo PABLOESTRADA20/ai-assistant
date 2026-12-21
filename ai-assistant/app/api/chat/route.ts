@@ -19,7 +19,7 @@ import {
   nextMidnightUtc,
 } from '@/app/lib/quota'
 import { workersAiChatStream } from '@/app/lib/workers-ai'
-import { withAuth } from '@/app/lib/api'
+import { withRoute } from '@/app/lib/api'
 import { getRepos } from '@/app/lib/github'
 import { rateLimit } from '@/app/lib/rate-limit'
 import { registerBackground } from '@/app/lib/background'
@@ -155,7 +155,7 @@ async function groqErrorResponse(
   )
 }
 
-export const POST = withAuth(async (req: NextRequest) => {
+export const POST = withRoute(async (req: NextRequest) => {
   const requestId = newRequestId()
   const startedAt = Date.now()
   const limited = await rateLimit(req, 'CHAT_RATE_LIMITER')
