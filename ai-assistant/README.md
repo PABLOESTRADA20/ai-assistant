@@ -244,7 +244,7 @@ Puntos críticos:
 - Confirmación al eliminar
 - Diseño responsive
 - **Tool calls visibles en la UI** — tarjetas colapsables con args y resultado (persistidos en DB)
-- **Acceso protegido por clave u OAuth** — con `ARIA_ACCESS_TOKEN` la API exige `Authorization: Bearer`; con GitHub/Google configurados el login ofrece botones y entrega una sesión firmada. Todo se guarda solo en el navegador
+- **Acceso protegido por clave u OAuth** - con `ARIA_ACCESS_TOKEN` la API exige `Authorization: Bearer`; con GitHub/Google configurados el login ofrece botones y entrega una sesión firmada. Todo se guarda solo en el navegador. El botón **Cerrar sesión** de la barra lateral borra la sesión local y vuelve al login
 - **Exportar conversaciones a Markdown** — botón en el header
 - **Índice del vault Obsidian** — indexación automática al iniciar (`.aria-index.json`)
 - **Búsqueda semántica real (pgvector)** — embeddings `bge-m3` vía Workers AI (1024 dims), indexados en las tablas `VaultNote` y `Memory`; el mismo modelo en local y en producción

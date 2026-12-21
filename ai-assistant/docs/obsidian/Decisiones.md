@@ -69,6 +69,7 @@ updated: 2026-12-18
 | 2026-12-18 | No integrar ni subir el adaptador hasta la Fase 4 y conservar `training/aria-testgen-kaggle.ipynb` como cuaderno Kaggle | El entrenamiento local completó 5 épocas (`eval_loss` 0.7807 → 0.5582, mejor `checkpoint-135`); el set `test` sigue reservado y la evaluación ciega con CI real decidirá si sirve |
 | 2026-12-19 | Fase 4 ciega con los 38 casos `test` verificados por SHA-256, mismo prompt `system`+`user` (`temperature=0.2`, `max_tokens=3000`) y un worktree por commit base para base, LoRA y Groq | Solo `test` mide generalización; nunca se entrena con él. Reconstruir los metadatos y verificar el JSONL evita mirar el archivo reservado a mano y garantiza el árbol/histórico correcto (`baseCommit`/`commit`/ref/fallback) |
 | 2026-12-19 | No promover ni integrar el LoRA de la Fase 3; mantener base abierta y Groq como referencia | 3/38 `ci-passed` (7,9 %) vs 0/38 base y 12/38 (31,6 %) Groq; no alcanza los +10 pp anunciados y el formato cae de 35/38 a 13/38; prohibidos y degenerados no mejoran. El adaptador queda local, sin subir ni desplegar |
+| 2026-12-21 | Cerrar sesión local explícito en la barra lateral, visible solo si la app exige auth | Limpia el token y el estado en memoria, y corta streaming/voz antes de volver al login; evita depender de borrar `localStorage` a mano o esperar los 7 días o un 401 |
 
 ## Enlaces
 

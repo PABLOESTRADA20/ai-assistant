@@ -53,7 +53,7 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - Una OAuth App clásica admite una sola callback: al pasar a producción, el login local con `http://localhost:3000` deja de coincidir. Para ambos entornos hace falta un túnel o una GitHub App con varias callbacks.
 - Tests actualizados: `oauth.test.ts` y `oauth-routes.test.ts` ya esperan la URL sin query (40 tests de OAuth en verde).
 
-- **Resuelto 2026-12-16 — login real de GitHub:** la app es una **GitHub App** (`ARIA`), no una OAuth App clásica, así que el campo es **Redirect URIs** y admite varias. El usuario agregó `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` conservando `localhost`. Verificación en vivo: `start` → login de GitHub → callback → sesión firmada en `localStorage` (`provider: github`, usuario `PABLOESTRADA20`, vence 2026-12-23) → `GET /api/conversations` con `Authorization: Bearer` respondió 200. El token no se imprimió. Al alterar el token local, un 401 borró `aria_access_token` y mostró el login; se restauró la sesión original. No hay botón visible de cerrar sesión (ver [[Pendientes]]).
+- **Resuelto 2026-12-16 - login real de GitHub:** la app es una **GitHub App** (`ARIA`), no una OAuth App clásica, así que el campo es **Redirect URIs** y admite varias. El usuario agregó `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` conservando `localhost`. Verificación en vivo: `start` → login de GitHub → callback → sesión firmada en `localStorage` (`provider: github`, usuario `PABLOESTRADA20`, vence 2026-12-23) → `GET /api/conversations` con `Authorization: Bearer` respondió 200. El token no se imprimió. Al alterar el token local, un 401 borró `aria_access_token` y mostró el login; se restauró la sesión original. El 2026-12-21 se agregó el botón visible **Cerrar sesión** en la barra lateral (borra la sesión local, corta streaming/voz y limpia el estado); ver [[Pendientes]].
 - **Pendiente:** prueba en vivo de `github_delete_file` y `github_merge_pull_request` con CI verde. `GITHUB_AUTO_MERGE` debe quedar en `false` salvo durante esa prueba.
 - **Pendiente:** Google OAuth y GitLab con token real.
 
@@ -76,7 +76,7 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - [x] `GET /api/auth` → `required: true` y GitHub entre los proveedores configurados.
 - [x] `GET /api/auth/oauth/start?provider=github` → 302 a GitHub con la callback pública y `state=github.<uuid>`.
 - [x] Login completo en el navegador; la sesión queda en `localStorage` y una llamada autenticada con `Authorization: Bearer` funciona (`/api/conversations` → 200).
-- [x] Limpieza de sesión ante 401: al alterar el token local, `/api/conversations` devolvió 401, la app borró `aria_access_token` de `localStorage`, mostró el login y luego se restauró la sesión original. No hay botón visible de cerrar sesión (anotado en [[Pendientes]]).
+- [x] Limpieza de sesión ante 401: al alterar el token local, `/api/conversations` devolvió 401, la app borró `aria_access_token` de `localStorage`, mostró el login y luego se restauró la sesión original. Además, desde el 2026-12-21 hay botón visible **Cerrar sesión** en la barra lateral (ver [[Pendientes]]).
 
 **3. GitHub en vivo (repo de prueba, nunca `main` directo)**
 

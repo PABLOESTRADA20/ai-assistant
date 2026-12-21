@@ -1,7 +1,7 @@
 ---
 title: ARIA — Cronología
 tags: [aria, historia, linea-de-tiempo]
-updated: 2026-12-19
+updated: 2026-12-21
 ---
 
 # Cronología
@@ -155,6 +155,12 @@ updated: 2026-12-19
 - Evaluación real con Vitest en 13 worktrees: base **0/38 `ci-passed` (0,0 %)** (formato 35/38, prohibidos 1, ejecutados 32, degenerados 3, score 3,08); LoRA **3/38 (7,9 %)** (1/9 gold, 2/29 pilot; formato 13/38 = 34,2 %, prohibidos 0, ejecutados 6, degenerados 3, score 1,42); Groq **12/38 (31,6 %)** (1/9 gold, 11/29 pilot; formato 38/38, prohibidos 14, ejecutados 24, degenerados 1, score 4,21).
 - **Decisión**: la regla previa exigía +10 pp sobre la base sin empeorar seguridad ni repetición degenerada; LoRA queda en +7,9 pp y además hunde formato/score. **No se promueve ni integra ni sube** el adaptador; se mantiene base abierta y Groq como referencia. Predicciones y `reporte.json` en `data/lora/testgen-v2/phase4/` (ignorado por git). Fase 6 sigue cerrada.
 - Verificación: `lint`, `typecheck`, `test:unit` (**62 archivos / 643 tests**) y `build` en verde; commit local sin push ni deploy.
+
+## 2026-12-21 — PR #40 actualizado y botón de cerrar sesión
+
+- Se subió la rama `fix/dev-prisma-wasm` con los 18 commits pendientes y se actualizó el **PR #40** (título, descripción y alcance); la CI quedó **4/4 en verde** (lint/typecheck/unit/build, integración con Postgres, smoke y auditoría). Sin merge ni deploy.
+- Se añadió el **botón visible de cerrar sesión** en la barra lateral (`Sidebar.tsx` + `page.tsx`), visible solo cuando la app exige autenticación: borra `aria_access_token`, corta streaming/voz, limpia conversaciones/estado en memoria y vuelve al login. Tests nuevos en `auth-client.test.ts` y `sidebar-logout.test.ts`.
+- Verificación: `lint`, `typecheck`, `test:unit` (**63 archivos / 647 tests**) y `build` en verde; `Pendientes`, `Seguridad`, `Estado actual` y la nota de Fase 7 actualizadas. Fase 7 sigue pendiente de tokens reales (GitHub escritura, GitLab, Google OAuth).
 
 ## Regla para futuras sesiones
 

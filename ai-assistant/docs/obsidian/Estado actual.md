@@ -1,7 +1,7 @@
 ---
 title: ARIA — Estado actual
 tags: [aria, estado, versiones]
-updated: 2026-12-19
+updated: 2026-12-21
 ---
 
 # Estado actual
@@ -47,7 +47,8 @@ updated: 2026-12-19
 
 ## Calidad
 
-- Última corrida local (2026-12-19, cierre de Fase 4): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**62 archivos / 643 tests**) y `build` ✅. `build:worker` no se re-ejecutó en esta sesión. `test:integration` no se pudo ejecutar: no hay Docker ni `TEST_DATABASE_URL` en esta PC.
+- Última corrida local (2026-12-21, cierre de Fase 4 + botón de cerrar sesión): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**63 archivos / 647 tests**) y `build` ✅. `build:worker` no se re-ejecutó en esta sesión. `test:integration` no se pudo ejecutar aquí: no hay Docker ni `TEST_DATABASE_URL` en esta PC; la CI del PR #40 sí lo corrió en verde.
+- PR #40 (`fix/dev-prisma-wasm` → `main`): rama subida con los 18 commits pendientes; CI **4/4 en verde** (lint/typecheck/unit/build, integración con Postgres, smoke y auditoría). Sin merge ni deploy.
 - Deploy del 2026-12-13 en Cloudflare (versión `0306d5af`), con `/api/health` en 200 y las rutas de WhatsApp/cron en 404.
 - CI de #22, #23, #24, #26–#33: 3/3 checks en verde. #15, #16, #21 y los Dependabot #4–#7 y #10 también cerraron con 3/3.
 - Variables usadas para validar: `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`.
@@ -67,7 +68,7 @@ updated: 2026-12-19
 
 ## Bloqueos
 
-- **OAuth de GitHub: ✅ verificado en producción el 2026-12-16.** La app es una **GitHub App** (`ARIA`) y se agregó la Redirect URI pública a `Redirect URIs` (conservando `localhost`). El flujo completo `start → GitHub → callback → localStorage` entregó una sesión firmada (`provider: github`, usuario `PABLOESTRADA20`, vence el 2026-12-23) y `/api/conversations` respondió 200 con `Authorization: Bearer`. No se imprimió el token. La limpieza del token ante un 401 quedó verificada con un token alterado; no hay botón dedicado de cerrar sesión (ver [[Pendientes]]).
+- **OAuth de GitHub: ✅ verificado en producción el 2026-12-16.** La app es una **GitHub App** (`ARIA`) y se agregó la Redirect URI pública a `Redirect URIs` (conservando `localhost`). El flujo completo `start → GitHub → callback → localStorage` entregó una sesión firmada (`provider: github`, usuario `PABLOESTRADA20`, vence el 2026-12-23) y `/api/conversations` respondió 200 con `Authorization: Bearer`. No se imprimió el token. La limpieza del token ante un 401 quedó verificada con un token alterado; el 2026-12-21 se añadió el botón visible **Cerrar sesión** en la barra lateral (ver [[Pendientes]]).
 - Fase 7 en vivo: faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`; Google OAuth sigue sin credenciales. Pendientes: `github_delete_file`, `github_merge_pull_request` con CI verde y GitLab lectura/escritura/MR/pipelines/auto-fusión.
 - Deploy en Cloudflare verificado.
 - 3 vulnerabilidades altas quedan en la cadena de Prisma (`effect`); solo se resolverían con Prisma 8 RC, que no está autorizado. Las 4 moderadas restantes son de la cadena de `terser` de OpenNext y no tienen parche compatible.

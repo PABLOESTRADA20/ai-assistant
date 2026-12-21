@@ -34,6 +34,7 @@ import { useQuota } from './hooks/useQuota'
 import { usePausableInterval } from './hooks/usePausableInterval'
 import {
   apiFetch,
+  clearToken,
   fetchAuthInfo,
   getToken,
   UNAUTHORIZED_EVENT,
@@ -81,6 +82,7 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
   const [authState, setAuthState] = useState<'checking' | 'needed' | 'ready'>('checking')
+  const [authRequired, setAuthRequired] = useState(false)
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
   const [streamingContent, setStreamingContent] = useState('')
   const [streamingTools, setStreamingTools] = useState<ToolInvocation[]>([])
@@ -119,6 +121,7 @@ export default function Home() {
     ;(async () => {
       const { required, providers } = await fetchAuthInfo()
       if (cancelled) return
+      setAuthRequired(required)
       setOauthProviders(providers)
       if (!required) {
         setAuthState('ready')
@@ -548,6 +551,31 @@ export default function Home() {
     abortRef.current?.abort()
   }, [])
 
+  // Cierre de sesión explícito en este navegador: borra el token, corta el
+  // streaming/voz y limpia el estado en memoria antes de volver al login.
+  const handleLogout = useCallback(() => {
+    abortRef.current?.abort()
+    stopSpeech()
+    clearToken()
+    saveDraft(activeIdRef.current, '')
+    setConversations([])
+    setActiveId(null)
+    setInput('')
+    setStreamingContent('')
+    setStreamingTools([])
+    setStreamingSources([])
+    setStreamContext(null)
+    setIsLoading(false)
+    setInitialLoading(true)
+    setModelNotice(null)
+    setMemoryOpen(false)
+    setGithubOpen(false)
+    setNotesOpen(false)
+    setSidebarOpen(false)
+    setHeaderMenuOpen(false)
+    setAuthState('needed')
+  }, [stopSpeech])
+
   const handleRegenerate = useCallback(async (messageId?: string) => {
     if (!activeConversation || isLoading) return
     const msgs = activeConversation.messages
@@ -837,6 +865,7 @@ export default function Home() {
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onOpenMemory={() => setMemoryOpen(true)}
+        onLogout={authRequired ? handleLogout : undefined}
       />
 
       {memoryOpen && <MemoryInspector open={memoryOpen} onClose={() => setMemoryOpen(false)} />}
