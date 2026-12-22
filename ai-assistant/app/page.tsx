@@ -104,7 +104,7 @@ export default function Home() {
   const { speak, stop: stopSpeech, prime } = useTTS()
 
   // Cargar las conversaciones al arrancar. El acceso ya está resuelto por
-  // Cloudflare Access antes de que la petición llegue al Worker.
+  // el Basic Auth del Worker antes de que la petición llegue a Next.
   useEffect(() => {
     getConversations()
       .then((stored) => {

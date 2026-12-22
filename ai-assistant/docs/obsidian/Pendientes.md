@@ -1,20 +1,20 @@
 ﻿---
 title: ARIA — Pendientes
 tags: [aria, pendientes, bloqueos]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Pendientes
 
 > [!warning] Fase 7 no se cierra
-> El 2026-12-21 el usuario pidió **quitar el login propio**: se retiraron la pantalla de acceso, OAuth, las sesiones firmadas y `ARIA_ACCESS_TOKEN`. El acceso queda delegado a **Cloudflare Access** (pendiente de activar en el dashboard). Siguen pendientes las pruebas de escritura en GitHub y GitLab con tokens reales.
+> El 2026-12-21 el usuario pidió **quitar el login propio**: se retiraron la pantalla de acceso, OAuth, las sesiones firmadas y `ARIA_ACCESS_TOKEN`. Después se descartó Cloudflare Access (pide tarjeta) y el 2026-12-22 se implementó **HTTP Basic Auth propio en el Worker** (`aria` + `ARIA_BASIC_AUTH_PASSWORD`). Queda definir ese secret en GitHub y desplegar con autorización explícita. Siguen pendientes las pruebas de escritura en GitHub y GitLab con tokens reales.
 
 ## Bloqueos externos
 
-1. **Cloudflare Access pendiente de activar** (acción del usuario en el dashboard): Workers & Pages → `ai-assistant` → Access → Protect this Worker behind Access → All traffic con una política que solo le permita entrar a él. Después crear la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true`; sin ella el deploy aborta para no publicar la app abierta.
+1. **Basic Auth pendiente de configurar el secret** (acción del usuario): crear el secret `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres) en GitHub → Settings → Secrets and variables → Actions → Secrets. Sin él el deploy aborta para no publicar la app abierta; el Worker también falla cerrado (503) si le falta la clave. No hace falta activar nada en Cloudflare ni pegar tarjeta.
 2. Token de **GitLab** y prueba en vivo de lectura/escritura, MR, pipelines y auto-fusión.
 3. Prueba real en GitHub de `github_delete_file` y `github_merge_pull_request` con CI verde (`GITHUB_AUTO_MERGE=false` salvo durante la prueba).
-4. Credenciales y entorno: faltan `GITHUB_TOKEN`, `GITLAB_TOKEN` y `kaggle.json` (este último ya no bloquea la Fase 3, que se entrenó en local). Las variables OAuth (`GITHUB_OAUTH_*`, `GOOGLE_OAUTH_*`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `ARIA_ACCESS_TOKEN`) ya no se usan; el login propio de GitHub verificado el 2026-12-16 quedó como historial en [[Fases/Fase 7]].
+4. Credenciales y entorno: faltan `GITHUB_TOKEN`, `GITLAB_TOKEN` y `kaggle.json` (este último ya no bloquea la Fase 3, que se entrenó en local). Las variables OAuth (`GITHUB_OAUTH_*`, `GOOGLE_OAUTH_*`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `ARIA_ACCESS_TOKEN`) y `CLOUDFLARE_ACCESS_ENABLED` ya no se usan; el login propio de GitHub verificado el 2026-12-16 quedó como historial en [[Fases/Fase 7]].
 
 ## Deuda técnica
 
@@ -22,7 +22,8 @@ updated: 2026-12-21
 - [x] Dependencias actualizadas el 2026-12-15 sin saltos mayores: OpenNext 1.21.0, Wrangler 4.173.1, Vitest 5.1.2, uuid 11.1.1, `react-syntax-highlighter` 16.1.2 y ajustes de tipos/PostCSS/tsx. Auditoría: **7 avisos** (3 altas de `effect` vía Prisma, 4 moderadas de `terser` vía OpenNext; 0 críticas). `npm audit fix --force` no se aplica porque propone bajar Prisma a 6.12 o OpenNext a 0.2.1.
 - Dependabot actualizado el 2026-11-25: fusionados #15, #16, #4–#7, #10, #32 y #33 (todos con CI verde). Siguen abiertos #9 (CI roja), #11 (`@types/node` 26) y #12 (Tailwind 4), excluidos por las versiones acordadas; #8 estaba cerrado. No se cierran sin decisión explícita.
 - [x] M3 de memoria (2026-12-15): búsqueda híbrida vectorial+léxica con `match`, degradación a solo-texto si falla el embedding, dedupe con unión de etiquetas (`merged`) y filtro con debounce en el Inspector. Tests: `memory-hybrid.test.ts`, `memory-create.test.ts` y `data-change.test.ts`; **56 archivos / 568 unitarios**.
-- [x] Login propio retirado y acceso delegado a Cloudflare Access (2026-12-21): se eliminaron `LoginScreen`, `app/api/auth/*`, `auth.ts`, `auth-client.ts`, `oauth.ts`, el botón de cerrar sesión y `ARIA_ACCESS_TOKEN`; las rutas `/api/*` ya no piden `Authorization`. El deploy exige `CLOUDFLARE_ACCESS_ENABLED=true`. Tests nuevos: `http.test.ts`, `api.test.ts` y dos casos fail-closed en `build-scripts.test.ts`; se retiraron `auth.test.ts`, `oauth.test.ts`, `oauth-routes.test.ts`, `auth-client.test.ts` y `sidebar-logout.test.ts` (**60 archivos / 588 tests**). Falta activar Access en el dashboard (bloqueo 1).
+- [x] Login propio retirado y acceso delegado a Cloudflare Access (2026-12-21): se eliminaron `LoginScreen`, `app/api/auth/*`, `auth.ts`, `auth-client.ts`, `oauth.ts`, el botón de cerrar sesión y `ARIA_ACCESS_TOKEN`; las rutas `/api/*` ya no piden `Authorization`. Tests nuevos: `http.test.ts`, `api.test.ts` y dos casos fail-closed en `build-scripts.test.ts`; se retiraron `auth.test.ts`, `oauth.test.ts`, `oauth-routes.test.ts`, `auth-client.test.ts` y `sidebar-logout.test.ts`.
+- [x] **Cloudflare Access descartado y HTTP Basic Auth propio en el Worker (2026-12-22)**: Zero Trust pedía datos de pago aunque el plan sea Free. Se añadió `app/lib/basic-auth.ts` (SHA-256 + comparación en tiempo constante, 401 con desafío Basic, 503 fail-closed sin clave), `worker-entry.mjs` como `main` de `wrangler.jsonc` con `assets.run_worker_first: true`, guard fail-closed del secret `ARIA_BASIC_AUTH_PASSWORD` en `deploy.yml`, tests `basic-auth.test.ts` y actualización de la app móvil. Se borró la variable de GitHub `CLOUDFLARE_ACCESS_ENABLED`. Total: **61 archivos / 600 tests unitarios**. Falta definir el secret y desplegar (bloqueo 1).
 - [ ] Prueba en vivo de M3 contra Postgres/Worker: confirmar la consulta `websearch_to_tsquery('spanish', …)`, la fusión de puntajes y la unión de etiquetas en una fila real. Requiere BD y cuota de Workers AI.
 - [x] OpenNext 1.21.0 admite Next 16.4.6 (`>=16.4.5`); se quitó `--dangerouslyUseUnsupportedNextVersion` y el parche de WASM sigue aplicando. `next dev/build` fuerzan webpack por el externalizado del WASM de Prisma.
 - [x] `ROADMAP.md` actualizado al recuento real: 215/215 ficheros y 1.344 trozos. Existe `npm run db:index-code -- --force` para repetir la indexación tras cambiar el chunker.

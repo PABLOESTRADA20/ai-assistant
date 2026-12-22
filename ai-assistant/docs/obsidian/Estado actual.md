@@ -1,17 +1,17 @@
 ---
 title: ARIA — Estado actual
 tags: [aria, estado, versiones]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Estado actual
 
 > [!tip] Fecha de corte
-> 2026-12-21, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, memoria explícita, M2 y **M3 de memoria**; el login propio/OAuth se retiró el 2026-12-21 y el acceso queda delegado a **Cloudflare Access**, pendiente de activar en el dashboard; Fase 4 de IA propia cerrada con resultado negativo).
+> 2026-12-22, rama `fix/dev-prisma-wasm` (main en `3314c7c`; la rama contiene main y suma Fase 8/9, limpieza de WhatsApp, memoria explícita, M2 y **M3 de memoria**; el login propio/OAuth se retiró el 2026-12-21, Cloudflare Access se descartó porque pide tarjeta y **HTTP Basic Auth propio en el Worker** quedó implementado el 2026-12-22, a la espera de definir el secret y desplegar; Fase 4 de IA propia cerrada con resultado negativo).
 
 ## Repositorio
 
-- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; el PR #40 sigue abierto. Últimos commits: `12435cf` (Fase 1 de datos), `ecd60a5` (salida v2 y `--out=`), `ce27dfd` (cierre de Fase 2: `--per-file`, auditoría y Gate B), `86aff1c` (preparación de Fase 3: `pilot:package`, cuaderno y docs), el commit local de cierre de Fase 3 (entrenamiento local, resultados y docs), el commit local de cierre de Fase 4 (evaluación ciega, resultados y docs), `b911ce8` (botón de cerrar sesión, después retirado) y el commit local de retirada del login propio y paso a Cloudflare Access (sin push). El detalle de **M3** está en [[Fases/Fase 4]].
+- Rama de trabajo `fix/dev-prisma-wasm`, por delante de su `origin`. `main` está en `3314c7c` (merge del PR #35) y es ancestro de la rama; el PR #40 sigue abierto. Últimos commits: `12435cf` (Fase 1 de datos), `ecd60a5` (salida v2 y `--out=`), `ce27dfd` (cierre de Fase 2: `--per-file`, auditoría y Gate B), `86aff1c` (preparación de Fase 3: `pilot:package`, cuaderno y docs), el commit local de cierre de Fase 3 (entrenamiento local, resultados y docs), el commit local de cierre de Fase 4 (evaluación ciega, resultados y docs), `b911ce8` (botón de cerrar sesión, después retirado), `9fafcd1` (retirada del login propio y paso a Cloudflare Access, ya en `origin`) y el commit de Basic Auth propio en el Worker (2026-12-22). El detalle de **M3** está en [[Fases/Fase 4]].
 - Deploy verificado el 2026-12-13 (versión `0306d5af`): `/api/health` → 200; `/api/whatsapp/webhook` y `/api/cron/daily-summary` → 404.
 - Las ramas ya fusionadas no se borran: `feat/piloto-signal-quality`, `fix/audit-idempotente`, `feat/testgen-dataset`, `feat/oauth-fase7` y el resto siguen vivas.
 - PRs fusionados con **merge commit**: #3 → `59974dc`, #13 → `c1ea9e3`, #14 → `eb68f0b`, #17 → `c69e070`, #18 → `58250b7`, #19 → `3530f64`, #20 → `1e66de9`, #21 → `1ea90f0`, #16 → `af0032b`, #15 → `b795264`, #22 → `527137b`, #23 → `a835beb`, #24 → `93269a9`, #26 → `d3f64ea`, #27 → `d0c2557`, #28 → `fda75f9`, #29 → `41042bb`, #30 → `2bc43c6`. Ver [[Registro de PRs]].
@@ -28,7 +28,7 @@ updated: 2026-12-21
 | 4 | ✅ | Edición por id, `ChangeLog` y reversión; 2026-12-13: `save_memory`/`forget_memory` y embeddings tolerantes a fallos; 2026-12-14: M2 (memoria desde el chat, filtro/exportación y conflictos reversibles); 2026-12-15: M3 (búsqueda híbrida, dedupe con etiquetas, conflictos más finos y UX de archivar/borrar) |
 | 5 | ❌ | Clasificador no construido: las regex bastaron |
 | 6 | ❌ | `aria-v1` (chat) entrenado, evaluado, no mejora y borrado; Fase 6 (chat general) sigue cerrada. El pipeline de datos superó Gate B (308 ejemplos) y la **Fase 3 de IA propia** (generador de tests) se entrenó en local el 2026-12-18: 5 épocas, `eval_loss` 0.5582 y adaptador de 46,4 MB; la **Fase 4 ciega** (2026-12-19) dio base 0/38, LoRA 3/38 (7,9 %) y Groq 12/38 (31,6 %), así que el adaptador no se integra ni se sube |
-| 7 | 🟦 | Parte A/B de plataformas; login propio/OAuth retirado el 2026-12-21 y acceso delegado a Cloudflare Access (pendiente de activar); faltan pruebas de escritura en GitHub y GitLab |
+| 7 | 🟦 | Parte A/B de plataformas; login propio/OAuth retirado el 2026-12-21 y reemplazado por **HTTP Basic Auth en el Worker** el 2026-12-22 (pendiente de secret y deploy); faltan pruebas de escritura en GitHub y GitLab |
 
 ## Versiones instaladas
 
@@ -47,8 +47,8 @@ updated: 2026-12-21
 
 ## Calidad
 
-- Última corrida local (2026-12-21, retirada de login/OAuth): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**60 archivos / 588 tests**), `build` ✅ y `build:worker` ✅ (parchea los 16 imports WASM y genera `.open-next/worker.js`). `test:integration` no se pudo ejecutar aquí: no hay Docker ni `TEST_DATABASE_URL` en esta PC; la CI del PR #40 sí lo corrió en verde.
-- PR #40 (`fix/dev-prisma-wasm` → `main`): la CI quedó **4/4 en verde** sobre `b911ce8` (lint/typecheck/unit/build, integración con Postgres, smoke y auditoría). El commit local que retira el login propio aún no se subió; sin merge ni deploy.
+- Última corrida local (2026-12-22, Basic Auth en el Worker): `lint` ✅, `typecheck` ✅, `test:unit` ✅ (**61 archivos / 600 tests**), `build` ✅ y `build:worker` ✅ (parchea los 16 imports WASM y genera `.open-next/worker.js`). `wrangler deploy --dry-run` y `wrangler dev` local validaron el wrapper: sin credenciales 401 con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"`, con credenciales 200 en `/`, `/api/health`, `/icon.svg`, `/cyberpunk-bg` y `/descargar.html`, y 503 si falta la clave. `test:integration` no se pudo ejecutar aquí: no hay Docker ni `TEST_DATABASE_URL` en esta PC; la CI del PR #40 sí lo corrió en verde.
+- PR #40 (`fix/dev-prisma-wasm` → `main`): la CI quedó **4/4 en verde** sobre `b911ce8` (lint/typecheck/unit/build, integración con Postgres, smoke y auditoría). Después se subió `9fafcd1` y el commit de Basic Auth (2026-12-22), sin merge ni deploy.
 - Deploy del 2026-12-13 en Cloudflare (versión `0306d5af`), con `/api/health` en 200 y las rutas de WhatsApp/cron en 404.
 - CI de #22, #23, #24, #26–#33: 3/3 checks en verde. #15, #16, #21 y los Dependabot #4–#7 y #10 también cerraron con 3/3.
 - Variables usadas para validar: `DATABASE_URL=postgres://ci:ci@localhost:5432/ci` y `GROQ_API_KEY=x`.
@@ -68,7 +68,7 @@ updated: 2026-12-21
 
 ## Bloqueos
 
-- **Acceso: Cloudflare Access pendiente de activar (2026-12-21).** Se retiró el login propio/OAuth y `ARIA_ACCESS_TOKEN`. Queda activar Access sobre el Worker `ai-assistant` (**All traffic**, política que solo permita al usuario) y crear la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true`; sin ella el deploy aborta. Historial: el login propio de GitHub se verificó el 2026-12-16 y quedó retirado el 2026-12-21 (ver [[Fases/Fase 7]]).
+- **Acceso: Basic Auth listo, pendiente de secret y deploy (2026-12-22).** Se retiró el login propio/OAuth y `ARIA_ACCESS_TOKEN`; Cloudflare Access se descartó porque Zero Trust pide datos de pago aunque el plan sea Free. El Worker (`worker-entry.mjs`) exige **HTTP Basic Auth** (usuario `aria` + `ARIA_BASIC_AUTH_PASSWORD`) antes de OpenNext y `run_worker_first: true` cubre también los assets. Falta crear el secret `ARIA_BASIC_AUTH_PASSWORD` (≥12 caracteres) en GitHub y desplegar con autorización explícita; sin el secret el deploy aborta y sin clave en el Worker responde 503. Historial: el login propio de GitHub se verificó el 2026-12-16 y quedó retirado el 2026-12-21 (ver [[Fases/Fase 7]]).
 - Fase 7 en vivo: faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`. Pendientes: `github_delete_file`, `github_merge_pull_request` con CI verde y GitLab lectura/escritura/MR/pipelines/auto-fusión. Google OAuth ya no aplica.
 - Deploy en Cloudflare verificado.
 - 3 vulnerabilidades altas quedan en la cadena de Prisma (`effect`); solo se resolverían con Prisma 8 RC, que no está autorizado. Las 4 moderadas restantes son de la cadena de `terser` de OpenNext y no tienen parche compatible.

@@ -65,7 +65,8 @@ jobs:
       run:
         working-directory: ./ai-assistant
 
-    # Sin secretos reales: el acceso lo protege Cloudflare Access en producción.
+    # Sin secretos reales: `next start` no usa worker-entry.mjs (Basic Auth
+    # se valida en el Worker y en tests unitarios).
     env:
       DATABASE_URL: postgres://ci:ci@localhost:5432/ci
       GROQ_API_KEY: ci-placeholder

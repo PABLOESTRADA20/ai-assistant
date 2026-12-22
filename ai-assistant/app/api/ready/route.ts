@@ -8,7 +8,7 @@ import { collectReadiness, type ReadinessDeps } from '@/app/lib/readiness'
  * IA. Las integraciones opcionales se informan como `configured` sin tumbar la
  * app, porque el chat puede funcionar sin GitHub o GitLab.
  *
- * La ruta queda detrás de Cloudflare Access igual que el resto del Worker y
+ * La ruta queda detrás del Basic Auth del Worker igual que el resto de la app y
  * no expone valores de secretos, solo booleanos y nombres de proveedores.
  */
 export const dynamic = 'force-dynamic'

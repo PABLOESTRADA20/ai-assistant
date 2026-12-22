@@ -1,9 +1,9 @@
 /**
  * Ayudantes comunes para los handlers de `/api/*`.
  *
- * La app ya no tiene login propio: el acceso lo controla **Cloudflare Access**
- * en el borde (Zero Trust), antes de que la petición llegue al Worker. Por eso
- * estas rutas no comprueban tokens ni cabeceras `Authorization`.
+ * La app no tiene login propio ni pantalla de acceso. El Worker valida
+ * **HTTP Basic Auth** en `worker-entry.mjs` antes de que la petición llegue a
+ * Next/OpenNext; por eso estas rutas no comprueban credenciales.
  *
  * `withRoute` se conserva como envoltorio fino para no repetir la firma en las
  * rutas dinámicas y para tener un único punto donde añadir comprobaciones

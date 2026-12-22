@@ -4,10 +4,13 @@ import 'package:http/http.dart' as http;
 
 import '../models/models.dart';
 
-/// Servidor de ARIA (Cloudflare Worker). El backend no cambia: la app solo
-/// consume la misma API que la versión web.
+/// Servidor de ARIA (Cloudflare Worker). La app solo consume la misma API que
+/// la versión web, protegida con Basic Auth.
 const String kBaseUrl =
     'https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev';
+
+/// Usuario fijo de Basic Auth; la clave es el secreto del Worker.
+const String kBasicAuthUser = 'aria';
 
 /// Orden de reintento cuando un modelo se queda sin cuota.
 const List<String> kFallbackOrder = [
@@ -35,45 +38,42 @@ class ChatStreamResult {
 }
 
 class AriaApi {
-  AriaApi({this.token});
+  AriaApi({this.password});
 
-  String? token;
+  String? password;
+
+  /// Cabecera `Authorization: Basic ...` lista para usar, o cadena vacía.
+  String get authorizationHeader {
+    final value = password;
+    if (value == null || value.isEmpty) return '';
+    final encoded = base64Encode(utf8.encode('$kBasicAuthUser:$value'));
+    return 'Basic $encoded';
+  }
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
-        if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
+        if (authorizationHeader.isNotEmpty)
+          'Authorization': authorizationHeader,
       };
 
-  /// ¿La app exige clave? Endpoint público.
-  Future<bool> authRequired() async {
-    try {
-      final res = await http
-          .get(Uri.parse('$kBaseUrl/api/auth'))
-          .timeout(const Duration(seconds: 10));
-      if (res.statusCode != 200) return false;
-      final data = jsonDecode(utf8.decode(res.bodyBytes));
-      return data is Map && data['required'] == true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Comprueba la clave contra una ruta protegida.
-  Future<bool> verifyToken(String value) async {
+  /// Comprueba la clave contra una ruta protegida del Worker.
+  Future<bool> verifyPassword(String value) async {
+    final candidate = AriaApi(password: value);
     final res = await http.get(
       Uri.parse('$kBaseUrl/api/conversations'),
-      headers: {'Authorization': 'Bearer $value'},
+      headers: candidate._headers,
     ).timeout(const Duration(seconds: 15));
     if (res.statusCode == 401) return false;
     return res.statusCode == 200;
   }
 
-  /// Catalogo de modelos disponibles en el servidor (publico). Devuelve solo
-  /// los que pueden responder: los gratis sin clave y los que ya tienen clave.
+  /// Catálogo de modelos disponibles en el servidor. Devuelve solo los que
+  /// pueden responder: los gratis sin clave y los que ya tienen clave.
   Future<List<AIModel>> getModels() async {
-    final res = await http
-        .get(Uri.parse('$kBaseUrl/api/models'))
-        .timeout(const Duration(seconds: 15));
+    final res = await http.get(
+      Uri.parse('$kBaseUrl/api/models'),
+      headers: _headers,
+    ).timeout(const Duration(seconds: 15));
     if (res.statusCode != 200) return const [];
     final data = jsonDecode(utf8.decode(res.bodyBytes));
     final raw = (data is Map ? data['models'] : data);

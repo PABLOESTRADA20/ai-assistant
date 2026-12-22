@@ -1,7 +1,7 @@
 ---
 title: ARIA — Cronología
 tags: [aria, historia, linea-de-tiempo]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Cronología
@@ -168,6 +168,15 @@ updated: 2026-12-21
 - Las rutas `/api/*` ya no exigen `Authorization`; `/api/ready` dejó de reportar OAuth. Se retiró el botón **Cerrar sesión** de la barra lateral y la lógica de sesión de `page.tsx`; el HTML de Countach ya no usa token. La página de descarga indica iniciar sesión con Cloudflare Access.
 - El deploy exige la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true` y aborta si no es `true`; ya no se publica `ARIA_ACCESS_TOKEN`. Hay que activar Cloudflare Access sobre el Worker en el dashboard antes de desplegar.
 - Tests nuevos: `http.test.ts`, `api.test.ts` y dos casos en `build-scripts.test.ts` que blindan el guard fail-closed y la ausencia de `ARIA_ACCESS_TOKEN`. Total: **60 archivos / 588 tests unitarios** en verde; `lint`, `typecheck`, `build` y `build:worker` también. Sin push, merge ni deploy.
+
+## 2026-12-22 - Cloudflare Access descartado y HTTP Basic Auth propio en el Worker
+
+- Cloudflare Access (Zero Trust) se descartó porque el onboarding pide datos de pago aunque el plan sea Free; se borró la variable de GitHub `CLOUDFLARE_ACCESS_ENABLED`.
+- Se añadió `app/lib/basic-auth.ts`: parsea `Authorization: Basic`, compara `aria:<clave>` con SHA-256 y comparación en tiempo constante, responde **401** con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`, y **503** fail-closed si `ARIA_BASIC_AUTH_PASSWORD` falta o son solo espacios.
+- `worker-entry.mjs` es ahora el `main` de `wrangler.jsonc`: exige Basic Auth antes de llamar a `.open-next/worker.js`. `assets.run_worker_first: true` (con `html_handling`/`not_found_handling: "none"`) hace que hasta los estáticos pasen por el guard.
+- `deploy.yml` exige el secret `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres) y lo publica con `wrangler secret put`; se quitó el guard de `CLOUDFLARE_ACCESS_ENABLED`.
+- La app móvil adapta su login a Basic Auth (guarda la clave, manda `Authorization: Basic`, valida contra `/api/conversations`), y el WebView de la escena 3D envía la cabecera y responde al desafío HTTP.
+- Tests nuevos `basic-auth.test.ts` y actualización de `build-scripts.test.ts` (guard de deploy y wrapper). Total: **61 archivos / 600 tests unitarios** en verde; `lint`, `typecheck`, `build`, `build:worker`, `wrangler deploy --dry-run` y `wrangler dev` local (401 sin credenciales / 200 con credenciales / 503 sin clave) también. Sin merge ni deploy.
 
 ## Regla para futuras sesiones
 

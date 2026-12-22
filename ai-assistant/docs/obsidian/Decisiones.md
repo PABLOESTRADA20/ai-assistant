@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Decisiones
 tags: [aria, decisiones, adr]
-updated: 2026-12-18
+updated: 2026-12-22
 ---
 
 # Decisiones
@@ -71,6 +71,7 @@ updated: 2026-12-18
 | 2026-12-19 | No promover ni integrar el LoRA de la Fase 3; mantener base abierta y Groq como referencia | 3/38 `ci-passed` (7,9 %) vs 0/38 base y 12/38 (31,6 %) Groq; no alcanza los +10 pp anunciados y el formato cae de 35/38 a 13/38; prohibidos y degenerados no mejoran. El adaptador queda local, sin subir ni desplegar |
 | 2026-12-21 | Cerrar sesión local explícito en la barra lateral, visible solo si la app exige auth | Limpia el token y el estado en memoria, y corta streaming/voz antes de volver al login; evita depender de borrar `localStorage` a mano o esperar los 7 días o un 401 |
 | 2026-12-21 | Retirar el login propio/OAuth y delegar el acceso a Cloudflare Access | Solo el usuario usa la app: sin pantalla de login, botones GitHub/Google, sesiones firmadas ni `ARIA_ACCESS_TOKEN`; el Worker queda protegido en el borde y el deploy falla cerrado si falta `CLOUDFLARE_ACCESS_ENABLED=true`. Se retira también el botón de cerrar sesión añadido ese día |
+| 2026-12-22 | Descartar Cloudflare Access e implementar HTTP Basic Auth propio en el Worker | Zero Trust pide datos de pago aunque el plan sea Free. `worker-entry.mjs` valida usuario fijo `aria` + secret `ARIA_BASIC_AUTH_PASSWORD` (SHA-256 en tiempo constante) antes de OpenNext y `assets.run_worker_first: true` cubre también los estáticos; sin clave responde 503 y el deploy falla cerrado si falta el secret |
 
 ## Enlaces
 

@@ -176,7 +176,7 @@ Puntos críticos:
 
 - `DATABASE_URL`: app (en local, Neon o tu Postgres TCP); `DATABASE_URL_UNPOOLED`: CLI de Prisma; `TEST_DATABASE_URL`: BD aislada de tests.
 - `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`: IA (Groq y Workers AI).
-- Acceso: la app **no tiene login propio**; en producción la protege **Cloudflare Access** en el borde (ver más abajo). En `next dev` local queda abierta.
+- Acceso: la app **no tiene login propio ni OAuth**; el Worker exige **HTTP Basic Auth** (usuario `aria` + `ARIA_BASIC_AUTH_PASSWORD`, ver más abajo). En `next dev` local queda abierta.
 - Correo, Firecrawl y agente local: todos opcionales y documentados en el propio `.dev.vars.example`. Las variables de OAuth y `ARIA_ACCESS_TOKEN` ya no se usan.
 
 > **Búsqueda web sin API key**: `web_search` usa **Firecrawl keyless** (SERP real
@@ -185,27 +185,28 @@ Puntos críticos:
 > `FIRECRAWL_API_KEY` (tier gratis de 1.000 créditos/mes) para subir el límite
 > keyless por IP. El detalle de fuentes está en `app/lib/web-search.ts`.
 
-> **Control de acceso con Cloudflare Access (obligatorio en producción)**: la
-> app **no tiene pantalla de login, OAuth ni token propio**. El acceso se
-> controla en el borde con [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/),
-> antes de que la petición llegue al Worker, y cubre también `/api/*`.
+> **Control de acceso con HTTP Basic Auth (obligatorio en producción)**: la
+> app **no tiene pantalla de login, OAuth ni sesión propia**. El Worker
+> (`worker-entry.mjs`) exige **HTTP Basic Auth** antes de ejecutar OpenNext y
+> `wrangler.jsonc` usa `assets.run_worker_first: true`, así que el cartel nativo
+> del navegador cubre la web, `/api/*`, SSE y hasta los archivos de `public/`
+> (incluido el ZIP de escritorio). El usuario es siempre `aria` y la clave vive
+> en el secret `ARIA_BASIC_AUTH_PASSWORD`.
 >
-> 1. En el dashboard de Cloudflare entra en **Workers & Pages**, elige el
->    Worker `ai-assistant` y abre la pestaña **Access**.
-> 2. Pulsa **Protect this Worker behind Access**, elige **All traffic** y una
->    política que solo te deje entrar a ti (tu email o tu cuenta de Cloudflare).
-> 3. Crea la variable de repositorio **`CLOUDFLARE_ACCESS_ENABLED=true`** en
->    GitHub → Settings → Secrets and variables → Actions → **Variables**. El
->    workflow de deploy **aborta** si no está: así no se publica la app abierta
->    por descuido.
-> 4. Opcional: para cerrar sesión, abre
->    `https://TU_DOMINIO/cdn-cgi/access/logout`.
+> 1. Elige una clave de al menos 12 caracteres y guárdala como **secret** del
+>    repositorio en GitHub → Settings → Secrets and variables → Actions →
+>    **Secrets**: `ARIA_BASIC_AUTH_PASSWORD`.
+> 2. El workflow de deploy **aborta** si falta o es demasiado corta; cuando
+>    existe, la publica en el Worker con `wrangler secret put`.
+> 3. El navegador muestra el cartel nativo (usuario `aria` y la contraseña) una
+>    vez por navegador. En `npm run preview` / `wrangler dev` define la misma
+>    variable en `.dev.vars`; si falta, el Worker responde **503** (fail-closed).
+> 4. Si cambias la clave, vuelve a correr el deploy (o
+>    `wrangler secret put ARIA_BASIC_AUTH_PASSWORD`) y actualiza la app móvil.
 >
-> El inicio de sesión de Cloudflare Access se hace una vez en cada navegador.
-> La cookie de Access es del mismo origen, así que las llamadas a `/api/*` y el
-> SSE del chat siguen funcionando sin cambios. Si desproteges el Worker,
-> cualquiera con la URL puede leer y escribir conversaciones, usar tus
-> integraciones y gastar tu cuota de IA.
+> En `next dev` / `next start` local no hay Basic Auth: solo el Worker lo aplica.
+> Si quitas la protección, cualquiera con la URL puede leer y escribir
+> conversaciones, usar tus integraciones y gastar tu cuota de IA.
 
 > **Dictado por voz**: el audio se graba en el navegador y se manda a
 > `/api/transcribe`, que lo pasa a **Groq Whisper** (usa la misma `GROQ_API_KEY`;
@@ -243,7 +244,7 @@ Puntos críticos:
 - Confirmación al eliminar
 - Diseño responsive
 - **Tool calls visibles en la UI** — tarjetas colapsables con args y resultado (persistidos en DB)
-- **Acceso protegido por Cloudflare Access** - sin login ni sesión propia dentro de la app; Cloudflare Access autentica en el borde antes de que la petición llegue al Worker
+- **Acceso protegido con HTTP Basic Auth** - usuario fijo `aria` y clave en `ARIA_BASIC_AUTH_PASSWORD`, validados en el Worker antes de cualquier ruta; sin login ni sesión propia dentro de la app
 - **Exportar conversaciones a Markdown** — botón en el header
 - **Índice del vault Obsidian** — indexación automática al iniciar (`.aria-index.json`)
 - **Búsqueda semántica real (pgvector)** — embeddings `bge-m3` vía Workers AI (1024 dims), indexados en las tablas `VaultNote` y `Memory`; el mismo modelo en local y en producción
@@ -280,7 +281,7 @@ Además, si el modelo que tienes seleccionado se queda sin cuota a mitad de uso,
 La app es responsive y además **instalable**: en el navegador del móvil, "Añadir a pantalla de inicio" abre ARIA a pantalla completa (manifest + iconos + `viewport-fit=cover`, con las zonas seguras del notch respetadas).
 
 - El dictado por voz y la lectura en voz alta funcionan en el móvil; con el botón **Voz** del header ARIA lee cada respuesta al terminarla.
-- En producción, Cloudflare Access te pedirá iniciar sesión una vez en cada navegador (incluido el móvil).
+- En producción, el navegador pide usuario `aria` y la clave de acceso una vez (también en el móvil); en la app nativa la clave se ingresa en la pantalla de acceso y se guarda en el dispositivo.
 - El agente local de "abrir apps en tu PC" **no** funciona desde el móvil (`127.0.0.1` sería el propio teléfono). Para eso usa ARIA en el PC.
 
 ## Correo
@@ -327,9 +328,9 @@ La BD vive en Neon (serverless); la app se despliega como Worker con `@opennextj
 
 1. **Neon**: crea el proyecto, copia las dos conexiones (pooled `DATABASE_URL` + directa `DATABASE_URL_UNPOOLED`).
 2. **Cloudflare**: el Worker se llama `ai-assistant`; expone el binding `AI` (Workers AI) para los embeddings.
-3. **Secrets de Cloudflare** (se ponen solos en el pipeline): `DATABASE_URL` y `GROQ_API_KEY`. Opcional: `FIRECRAWL_API_KEY`.
-4. **GitHub secrets** del repo: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. Opcionales: `FIRECRAWL_API_KEY`, `ARIA_GITHUB_TOKEN` y `GITHUB_WRITE_ENABLED`.
-5. **Acceso**: activa Cloudflare Access sobre el Worker (ver arriba) y define la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true`. Sin ella el deploy aborta para no publicar la app sin protección.
+3. **Secrets de Cloudflare** (se ponen solos en el pipeline): `DATABASE_URL`, `GROQ_API_KEY` y `ARIA_BASIC_AUTH_PASSWORD`. Opcional: `FIRECRAWL_API_KEY`.
+4. **GitHub secrets** del repo: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `GROQ_API_KEY`, `ARIA_BASIC_AUTH_PASSWORD`, `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. Opcionales: `FIRECRAWL_API_KEY`, `ARIA_GITHUB_TOKEN` y `GITHUB_WRITE_ENABLED`.
+5. **Acceso**: define el secret `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres). Sin él el deploy aborta para no publicar la app sin protección; si faltara en el Worker, este responde 503.
 
 El pipeline: `prisma migrate deploy` (Neon) → `npm run build:worker` → `wrangler deploy` → `wrangler secret put` de los secrets configurados.
 
@@ -352,6 +353,7 @@ ai-assistant/
 │   ├── components/                  # UI components (incl. MemoryInspector.tsx, GithubRepos.tsx, NotesPanel.tsx)
 │   ├── hooks/useTTS.ts              # Hook de TTS
 │   ├── lib/
+│   │   ├── basic-auth.ts           # Basic Auth del Worker (SHA-256, tiempo constante, 401/503)
 │   │   ├── prisma.ts               # Cliente Prisma (adapter Neon)
 │   │   ├── background.ts           # ctx.waitUntil() para tareas tras responder
 │   │   ├── aria-core.ts            # Núcleo compartido: prompt + memoria + contexto
@@ -383,7 +385,8 @@ ai-assistant/
 │   └── migrations/                 # Migraciones SQL
 ├── instrumentation.ts              # adapter pg solo en next dev (Node)
 ├── scripts/                        # reindex.ts, smoke-memory.ts, next-wasm.cjs
-├── wrangler.jsonc                  # Config del Worker
+├── worker-entry.mjs                # Entrada del Worker: Basic Auth + OpenNext
+├── wrangler.jsonc                  # Config del Worker (run_worker_first: true)
 ├── open-next.config.ts             # Config de OpenNext
 ├── .env.local                      # Variables de la app
 ├── .env                            # Variables del CLI de Prisma

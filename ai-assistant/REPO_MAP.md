@@ -5,8 +5,10 @@
 > y símbolos) pensado para personas y para futuras herramientas: hoy NINGÚN
 > código de la app lo lee - la app consulta `search_code`.
 >
-> Nota (2026-12-21): se quitaron a mano las entradas del login/OAuth retirado;
-> la próxima ejecución de `npm run db:index-code` regenerará este mapa completo.
+> Nota (2026-12-21 / 2026-12-22): se quitaron a mano las entradas del
+> login/OAuth retirado y se añadieron las de `basic-auth.ts` y
+> `worker-entry.mjs`; la próxima ejecución de `npm run db:index-code`
+> regenerará este mapa completo.
 
 - Ficheros indexados: 215
 - De ellos, con símbolos: 155
@@ -17,6 +19,7 @@
 - `next.config.js` → nextConfig
 - `tailwind.config.ts` → config
 - `vitest.config.mts` → wasmModuleConvention
+- `worker-entry.mjs` → fetch (Basic Auth + OpenNext)
 
 ## app/
 - `app/error.tsx` → clearAndReload, Error
@@ -117,6 +120,7 @@
 - `app/lib/aria-reply.ts` → TextReplyOptions, drainToText, generateTextReply
 - `app/lib/background.ts` → registerBackground
 - `app/lib/base64.ts` → decodeBase64, encodeBase64
+- `app/lib/basic-auth.ts` → BASIC_AUTH_USER, BASIC_AUTH_PASSWORD_ENV, parseBasicAuthorization, verifyBasicAuth, basicAuthChallengeResponse, basicAuthUnconfiguredResponse, basicAuthGuard
 - `app/lib/brain.ts` → vaultCandidate, safeQuery, MemoryRow, Candidate, rankBoost, RANK_BOOST_MAX, BrainSearchOptions, BrainHit, BrainKind, mirrorNoteToMemory, jaccard, contentTokens, DEDUPE_JACCARD, labelHit, normalizeLexical, lexicalSim, orFuse, dedupeHits, removeMirroredNote, NOTE_TAG_PREFIX, searchBrain, memoryHit
 - `app/lib/changelog.ts` → ChangeEntity, ChangeRecord, toRecord, jsonParam, countRecentChanges, recordChange, getChange, latestChange, markReverted
 - `app/lib/chat-client.ts` → isRetryable, streamChat, MODEL_FALLBACK_ORDER, StreamChatOptions, StreamChatResult

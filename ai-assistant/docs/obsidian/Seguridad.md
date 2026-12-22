@@ -1,17 +1,19 @@
 ﻿---
 title: ARIA - Seguridad
-tags: [aria, seguridad, auth, cloudflare-access]
-updated: 2026-12-21
+tags: [aria, seguridad, auth, basic-auth]
+updated: 2026-12-22
 ---
 
 # Seguridad
 
 ## Acceso
 
-- La app **no tiene login propio**: sin pantalla de clave, sin OAuth y sin sesión firmada dentro del código. El acceso lo controla **Cloudflare Access** (Zero Trust) en el borde, antes de que cualquier petición llegue al Worker `ai-assistant`; cubre la web y todas las rutas `/api/*`.
-- El deploy es **fail-closed**: `.github/workflows/deploy.yml` exige la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true` y aborta si falta, para no publicar la app abierta. Hay que activar Access en el dashboard (**Workers & Pages → `ai-assistant` → Access → Protect this Worker behind Access → All traffic**) antes de poner esa variable.
-- El login de Cloudflare Access se hace una vez por navegador y su cierre de sesión es `https://TU_DOMINIO/cdn-cgi/access/logout`; no depende de `localStorage` de la app.
-- **Historial**: hasta el 2026-12-21 la app exigió `ARIA_ACCESS_TOKEN` u OAuth propio (Fase 7). Ese día se retiraron `app/lib/auth.ts`, `auth-client.ts`, `oauth.ts`, `app/api/auth/*`, `LoginScreen` y las variables asociadas; ver [[Fases/Fase 7]] y [[Pendientes]].
+- La app **no tiene pantalla de login propia, OAuth ni sesión firmada dentro del código**. El Worker (`worker-entry.mjs`) exige **HTTP Basic Auth** antes de ejecutar OpenNext: el navegador muestra su cartel nativo y el usuario enviado es siempre `aria`.
+- La clave vive en el secret `ARIA_BASIC_AUTH_PASSWORD` del Worker (y en `.dev.vars` para `npm run preview` / `wrangler dev`). `app/lib/basic-auth.ts` compara `usuario:clave` con SHA-256 en tiempo constante; sin clave configurada (o solo espacios) responde **503 fail-closed**, y sin credenciales o con credenciales incorrectas responde **401** con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`.
+- `wrangler.jsonc` apunta `main` a `worker-entry.mjs` y activa `assets.run_worker_first: true` con `html_handling: "none"` y `not_found_handling: "none"`: así pasan por el guard también los archivos de `public/` (incluido el ZIP de escritorio) y `/cyberpunk-bg`, no solo la web y `/api/*` + SSE.
+- El deploy es **fail-closed**: `.github/workflows/deploy.yml` exige el secret de GitHub `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres) y aborta si falta; cuando existe lo publica en el Worker con `wrangler secret put`.
+- En `next dev` / `next start` local no hay Basic Auth: la protección vive solo en el Worker. La app móvil (`mobile/`) guarda la clave y la manda como `Authorization: Basic`; el WebView de la escena 3D reenvía la cabecera y responde al desafío HTTP.
+- **Historial**: hasta el 2026-12-21 la app exigió `ARIA_ACCESS_TOKEN` u OAuth propio (Fase 7); ese día se retiraron `app/lib/auth.ts`, `auth-client.ts`, `oauth.ts`, `app/api/auth/*`, `LoginScreen` y las variables asociadas. El 2026-12-22 se descartó **Cloudflare Access** (Zero Trust pide datos de pago aunque el plan sea Free) y se implementó el Basic Auth propio. Ver [[Fases/Fase 7]] y [[Pendientes]].
 
 ## Agente local
 

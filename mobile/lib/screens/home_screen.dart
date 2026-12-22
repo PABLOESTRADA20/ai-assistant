@@ -102,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          if (_escena) SceneBackdrop(handle: _scene),
+          if (_escena) SceneBackdrop(handle: _scene, password: c.password),
           AriaBackground(
             transparent: _escena,
             veil: 0x73000000,

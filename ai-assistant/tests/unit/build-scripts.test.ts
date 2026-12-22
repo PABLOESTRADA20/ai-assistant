@@ -18,6 +18,14 @@ const ciWorkflow = readFileSync(
   path.join(repoRoot, '.github', 'workflows', 'ci.yml'),
   'utf8',
 )
+const wranglerConfig = readFileSync(
+  path.join(appRoot, 'wrangler.jsonc'),
+  'utf8',
+)
+const workerEntry = readFileSync(
+  path.join(appRoot, 'worker-entry.mjs'),
+  'utf8',
+)
 
 describe('scripts de build para Workers', () => {
   it('centraliza el build de OpenNext en build:worker sin banderas de versión', () => {
@@ -38,15 +46,34 @@ describe('scripts de build para Workers', () => {
     expect(deployWorkflow).not.toContain('run: npx opennextjs-cloudflare build')
   })
 
-  it('el deploy falla cerrado si Cloudflare Access no está confirmado', () => {
-    expect(deployWorkflow).toContain('CLOUDFLARE_ACCESS_ENABLED: ${{ vars.CLOUDFLARE_ACCESS_ENABLED }}')
-    expect(deployWorkflow).toContain('if [ "$CLOUDFLARE_ACCESS_ENABLED" != "true" ]; then')
+  it('el deploy falla cerrado si falta la clave de Basic Auth', () => {
+    expect(deployWorkflow).toContain('ARIA_BASIC_AUTH_PASSWORD: ${{ secrets.ARIA_BASIC_AUTH_PASSWORD }}')
+    expect(deployWorkflow).toContain('if [ -z "$ARIA_BASIC_AUTH_PASSWORD" ]')
     expect(deployWorkflow).toContain('exit 1')
+    expect(deployWorkflow).toContain('SECRET_ARIA_BASIC_AUTH_PASSWORD: ${{ secrets.ARIA_BASIC_AUTH_PASSWORD }}')
+    expect(deployWorkflow).toContain('put ARIA_BASIC_AUTH_PASSWORD "$SECRET_ARIA_BASIC_AUTH_PASSWORD"')
+    expect(deployWorkflow).not.toContain('CLOUDFLARE_ACCESS_ENABLED')
   })
 
   it('deploy y CI ya no exigen ni publican ARIA_ACCESS_TOKEN', () => {
     expect(deployWorkflow).not.toContain('ARIA_ACCESS_TOKEN')
     expect(ciWorkflow).not.toContain('ARIA_ACCESS_TOKEN')
     expect(ciWorkflow).not.toContain('Authorization: Bearer')
+  })
+})
+
+describe('Basic Auth en el Worker', () => {
+  it('Wrangler usa el wrapper propio y manda todos los assets por el Worker', () => {
+    expect(wranglerConfig).toContain('"main": "worker-entry.mjs"')
+    expect(wranglerConfig).toContain('"run_worker_first": true')
+    expect(wranglerConfig).toContain('"html_handling": "none"')
+    expect(wranglerConfig).toContain('"not_found_handling": "none"')
+  })
+
+  it('el wrapper exige Basic Auth antes de llamar a OpenNext', () => {
+    const guardIndex = workerEntry.indexOf('basicAuthGuard(request, env.ARIA_BASIC_AUTH_PASSWORD)')
+    const delegateIndex = workerEntry.indexOf('openNextWorker.fetch(request, env, ctx)')
+    expect(guardIndex).toBeGreaterThan(-1)
+    expect(delegateIndex).toBeGreaterThan(guardIndex)
   })
 })

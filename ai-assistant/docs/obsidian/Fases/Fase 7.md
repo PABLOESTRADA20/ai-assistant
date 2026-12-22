@@ -1,14 +1,14 @@
 ---
 title: Fase 7 — Borrar, ramas libres y auto-fusión
-tags: [aria, fase7, github, gitlab, cloudflare-access]
+tags: [aria, fase7, github, gitlab, basic-auth]
 estado: en curso
-fecha: 2026-10-16 a 2026-12-21
+fecha: 2026-10-16 a 2026-12-22
 ---
 
 # Fase 7 — Escritura avanzada 🟦 En curso
 
-> [!warning] Cambio de acceso (2026-12-21)
-> El usuario pidió **quitar el login propio**. Se retiraron `LoginScreen`, `app/api/auth/*`, `app/lib/auth.ts`, `auth-client.ts`, `oauth.ts`, las sesiones firmadas, `ARIA_ACCESS_TOKEN` y el botón de cerrar sesión. El acceso queda delegado a **Cloudflare Access** en el borde (pendiente de activar en el dashboard). Las secciones de OAuth y del checklist antiguo de abajo son **historial**; el estado vigente está en [[Seguridad]] y [[Pendientes]].
+> [!warning] Cambio de acceso (2026-12-21 / 2026-12-22)
+> El usuario pidió **quitar el login propio**. Se retiraron `LoginScreen`, `app/api/auth/*`, `app/lib/auth.ts`, `auth-client.ts`, `oauth.ts`, las sesiones firmadas, `ARIA_ACCESS_TOKEN` y el botón de cerrar sesión. Cloudflare Access se descartó después porque Zero Trust pide tarjeta; desde el 2026-12-22 el Worker exige **HTTP Basic Auth propio** (`aria` + `ARIA_BASIC_AUTH_PASSWORD`, ver [[Seguridad]]). Las secciones de OAuth y del checklist antiguo de abajo son **historial**; el estado vigente está en [[Seguridad]] y [[Pendientes]].
 
 ## Petición del usuario
 
@@ -60,22 +60,22 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - Tests actualizados: `oauth.test.ts` y `oauth-routes.test.ts` ya esperan la URL sin query (40 tests de OAuth en verde).
 
 - **Resuelto 2026-12-16 - login real de GitHub:** la app es una **GitHub App** (`ARIA`), no una OAuth App clásica, así que el campo es **Redirect URIs** y admite varias. El usuario agregó `https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev/api/auth/oauth/callback` conservando `localhost`. Verificación en vivo: `start` → login de GitHub → callback → sesión firmada en `localStorage` (`provider: github`, usuario `PABLOESTRADA20`, vence 2026-12-23) → `GET /api/conversations` con `Authorization: Bearer` respondió 200. El token no se imprimió. Al alterar el token local, un 401 borró `aria_access_token` y mostró el login; se restauró la sesión original. El 2026-12-21 se agregó el botón visible **Cerrar sesión** en la barra lateral (borra la sesión local, corta streaming/voz y limpia el estado); ver [[Pendientes]].
-- **Resuelto el 2026-12-16 (historial):** el login real de GitHub llegó a funcionar con OAuth propio; el 2026-12-21 el usuario decidió retirar todo el login propio porque solo él usa la app y el acceso queda protegido por Cloudflare Access.
+- **Resuelto el 2026-12-16 (historial):** el login real de GitHub llegó a funcionar con OAuth propio; el 2026-12-21 el usuario decidió retirar todo el login propio porque solo él usa la app. El 2026-12-22 se descartó Cloudflare Access (pide tarjeta) y se pasó a **HTTP Basic Auth propio** en el Worker.
 - **Pendiente:** prueba en vivo de `github_delete_file` y `github_merge_pull_request` con CI verde. `GITHUB_AUTO_MERGE` debe quedar en `false` salvo durante esa prueba.
 - **Pendiente:** probar GitLab con token real (lectura, escritura, MR, pipelines y auto-fusión). Google OAuth ya no aplica.
-- **Bloqueo actual de acceso:** activar Cloudflare Access sobre el Worker `ai-assistant` y definir la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true`; sin ella el deploy aborta.
+- **Bloqueo actual de acceso:** crear el secret `ARIA_BASIC_AUTH_PASSWORD` (≥12 caracteres) en GitHub → Settings → Secrets and variables → Actions → Secrets; sin él el deploy aborta. Después desplegar con autorización explícita.
 
 ### Checklist de prueba en vivo
 
 > [!warning] Antes de empezar
-> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker desplegado (`0306d5af`) todavía corresponde al login anterior; el cambio a Cloudflare Access está en commits locales sin desplegar.
+> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker desplegado (`0306d5af`) todavía corresponde al login anterior; el cambio a Basic Auth propio está en commits sin desplegar.
 
-**1. Cloudflare Access y acceso (acción del usuario)**
+**1. Basic Auth y acceso (acción del usuario)**
 
-- [ ] En Cloudflare → **Workers & Pages → `ai-assistant` → Access**, activar **Protect this Worker behind Access**, **All traffic** y una política que solo permita al usuario.
-- [ ] Crear la variable de repositorio `CLOUDFLARE_ACCESS_ENABLED=true` en GitHub → Settings → Secrets and variables → Actions → Variables.
-- [ ] Verificar que el deploy falla sin esa variable y que, con Access activo, la web y `/api/*` piden login en el borde.
-- [ ] Comprobar que el SSE del chat funciona con la cookie de Access y que cerrar sesión se hace en `https://TU_DOMINIO/cdn-cgi/access/logout`.
+- [ ] Crear el secret `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres) en GitHub → Settings → Secrets and variables → Actions → Secrets.
+- [ ] Verificar que el deploy falla si el secret falta o es demasiado corto.
+- [ ] Con autorización explícita, desplegar y comprobar que `/`, `/api/health`, `/icon.svg`, `/descargar.html` y `/cyberpunk-bg` responden **401** con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` sin credenciales y **200** con usuario `aria` y la clave.
+- [ ] Comprobar que `/api/ready` y el SSE del chat funcionan con las mismas credenciales y que el cartel nativo del navegador se muestra una vez por navegador.
 - [ ] Para GitLab: crear token con `api` + `read_repository` + `write_repository` y cargarlo como `GITLAB_TOKEN`.
 - [ ] Para probar escritura en GitHub: cargar `GITHUB_TOKEN` con permiso sobre un repo de prueba y `GITHUB_WRITE_ENABLED=true`; dejar `GITHUB_AUTO_MERGE=false` hasta el paso de fusión.
 
@@ -107,11 +107,11 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - La fusión exige CI en verde (o, explícitamente, aviso de "sin checks").
 - La auto-fusión tiene interruptor propio, distinto del de escritura.
 - Los nombres de rama se validan para evitar inyección de referencias en la API.
-- Acceso: **Cloudflare Access** en el borde; las rutas `/api/*` no validan `Authorization` ni tienen login propio. Detalle vigente en [[Seguridad]].
+- Acceso: **HTTP Basic Auth propio en el Worker** (`worker-entry.mjs` + `assets.run_worker_first: true`); cubre web, `/api/*`, SSE y estáticos. Detalle vigente en [[Seguridad]].
 
 ## Cierre
 
-**Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales. El login propio/OAuth fue retirado el 2026-12-21 y el acceso queda supeditado a activar Cloudflare Access (ver [[Pendientes]]).
+**Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales. El login propio/OAuth fue retirado el 2026-12-21, Cloudflare Access se descartó y el 2026-12-22 quedó implementado el Basic Auth propio (pendiente del secret y de desplegar; ver [[Pendientes]]).
 
 ## Enlaces
 

@@ -9,7 +9,7 @@ import { GET as getList } from '@/app/api/conversations/route'
  * Integración de la persistencia de fuentes/contexto/tools (FASE 3.4/durabilidad).
  *
  * Reglas del harness: sin TEST_DATABASE_URL los tests se omiten. Las rutas ya
- * no exigen Authorization: el acceso lo protege Cloudflare Access en el borde.
+ * no exigen Authorization: el acceso lo protege el Basic Auth del Worker.
  */
 const RUN = Boolean(process.env.TEST_DATABASE_URL)
 const marker = `vitestpersist${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`

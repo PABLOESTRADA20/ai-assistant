@@ -29,13 +29,15 @@ NEXT_PUBLIC_ARIA_LOCAL_AGENT=http://127.0.0.1:8787
 ARIA_LOCAL_TOKEN=
 
 # --- Acceso ----------------------------------------------------------------
-# La app no tiene login propio: Cloudflare Access protege el Worker en el
-# borde (Zero Trust > Access) antes de que cualquier petición llegue al
-# código. Todas las rutas /api/* y la web quedan detrás de esa política.
-# Antes de desplegar tiene que estar activo; el pipeline exige la variable de
-# repositorio CLOUDFLARE_ACCESS_ENABLED=true (GitHub > Actions > Variables).
+# La app no tiene login propio ni OAuth: el Worker (worker-entry.mjs) exige
+# HTTP Basic Auth (usuario fijo "aria") antes de servir cualquier cosa, sea la
+# web, /api/* o un archivo estático. Sin clave el Worker falla cerrado (503).
+# En el deploy, ARIA_BASIC_AUTH_PASSWORD es un secret obligatorio de GitHub
+# (mínimo 12 caracteres) y se publica con `wrangler secret put`.
+# En `next dev` local no aplica (solo corre el Worker).
 # Ya no se usan: ARIA_ACCESS_TOKEN, ARIA_SESSION_SECRET,
 # ARIA_OAUTH_REDIRECT_BASE, GITHUB_OAUTH_* ni GOOGLE_OAUTH_*.
+ARIA_BASIC_AUTH_PASSWORD=
 
 # --- GitHub / GitLab / Bitbucket -------------------------------------------
 # Lectura por defecto. Para crear ramas (nombre libre) y PRs, configura un token
