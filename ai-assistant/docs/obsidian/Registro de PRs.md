@@ -37,6 +37,7 @@ Todos los PRs locales se fusionaron con **merge commit** y las ramas **no se eli
 | #34 | `deps/next-16` | `8335183` | Next 16.4.6 + ESLint 9, webpack explícito, sin bandera de OpenNext; auditoría 17 → 10; CI 3/3 |
 | #35 | `docs/registro-prs-32-34` | `3314c7c` | Registro de #32–#34 y actualización de la bóveda |
 | #40 | `fix/dev-prisma-wasm` | `e7423bf` | Fases 8/9, limpieza de WhatsApp, memoria explícita, M2/M3, retiro del login propio/OAuth y **HTTP Basic Auth propio** en el Worker; CI 4/4 y workflow `Deploy` en verde (2026-12-25) |
+| #45 | `docs/post-merge-40` | — | Documentación del cierre del PR #40, deploy de Basic Auth y estado al 2026-12-25 (sin cambios de código) |
 
 ## Ramas remotas vivas
 

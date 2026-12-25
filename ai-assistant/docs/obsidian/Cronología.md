@@ -185,7 +185,7 @@ updated: 2026-12-25
 - Workflow `Deploy` (run `51862830446`) en verde sobre `e7423bf`: 4/4 CI, migraciones con Neon, `build:worker`, `wrangler deploy` y `wrangler secret put` del secret de Basic Auth. `Build PC` (que actualizó el ZIP de escritorio en `b3c9a9a`) y `Build APK` también terminaron en verde.
 - Verificación en producción (`https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev`): sin credenciales o con clave incorrecta, `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip` responden **401 Unauthorized** con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`. La 401 (y no 503) confirma que el secret está cargado en el Worker; la prueba con la clave válida queda del lado del usuario en el navegador/app. No se imprimió ningún secreto.
 - Dependabot revisado: #44 (minor-and-patch, CI 4/4 verde) y #39 (`@types/node` 26.6.12, CI 4/4 verde) quedan abiertos esperando decisión; #38 (Tailwind 4.3.5), #37 (React) y #9 (react-dom) tienen CI roja o versión excluida. #11 y #12 fueron cerrados. No se fusionó ni cerró ningún Dependabot.
-- Bóveda actualizada (Estado actual, Pendientes, Seguridad, Infraestructura, Inicio, Decisiones, Registro de PRs, Fase 7 y ROADMAP) en la rama `docs/post-merge-40`.
+- Bóveda actualizada (Estado actual, Pendientes, Seguridad, Infraestructura, Inicio, Decisiones, Registro de PRs, Fase 7 y ROADMAP) en la rama `docs/post-merge-40` (PR #45), sin cambios de código.
 
 ## Regla para futuras sesiones
 
