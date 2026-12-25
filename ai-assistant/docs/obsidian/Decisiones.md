@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Decisiones
 tags: [aria, decisiones, adr]
-updated: 2026-12-22
+updated: 2026-12-25
 ---
 
 # Decisiones
@@ -72,6 +72,7 @@ updated: 2026-12-22
 | 2026-12-21 | Cerrar sesión local explícito en la barra lateral, visible solo si la app exige auth | Limpia el token y el estado en memoria, y corta streaming/voz antes de volver al login; evita depender de borrar `localStorage` a mano o esperar los 7 días o un 401 |
 | 2026-12-21 | Retirar el login propio/OAuth y delegar el acceso a Cloudflare Access | Solo el usuario usa la app: sin pantalla de login, botones GitHub/Google, sesiones firmadas ni `ARIA_ACCESS_TOKEN`; el Worker queda protegido en el borde y el deploy falla cerrado si falta `CLOUDFLARE_ACCESS_ENABLED=true`. Se retira también el botón de cerrar sesión añadido ese día |
 | 2026-12-22 | Descartar Cloudflare Access e implementar HTTP Basic Auth propio en el Worker | Zero Trust pide datos de pago aunque el plan sea Free. `worker-entry.mjs` valida usuario fijo `aria` + secret `ARIA_BASIC_AUTH_PASSWORD` (SHA-256 en tiempo constante) antes de OpenNext y `assets.run_worker_first: true` cubre también los estáticos; sin clave responde 503 y el deploy falla cerrado si falta el secret |
+| 2026-12-25 | Fusionar el PR #40 y desplegar Basic Auth tras cargar el usuario el secret `ARIA_BASIC_AUTH_PASSWORD` en GitHub | CI 4/4 en verde sobre `9f7f3a7`, merge commit `e7423bf` y workflow `Deploy` en verde (migraciones, `build:worker`, `wrangler deploy`, secrets). En producción sin credenciales o con clave incorrecta responde 401 con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`; la prueba con clave válida la hace el usuario |
 
 ## Enlaces
 

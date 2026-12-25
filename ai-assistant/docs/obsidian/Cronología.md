@@ -1,7 +1,7 @@
 ---
 title: ARIA — Cronología
 tags: [aria, historia, linea-de-tiempo]
-updated: 2026-12-22
+updated: 2026-12-25
 ---
 
 # Cronología
@@ -177,6 +177,15 @@ updated: 2026-12-22
 - `deploy.yml` exige el secret `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres) y lo publica con `wrangler secret put`; se quitó el guard de `CLOUDFLARE_ACCESS_ENABLED`.
 - La app móvil adapta su login a Basic Auth (guarda la clave, manda `Authorization: Basic`, valida contra `/api/conversations`), y el WebView de la escena 3D envía la cabecera y responde al desafío HTTP.
 - Tests nuevos `basic-auth.test.ts` y actualización de `build-scripts.test.ts` (guard de deploy y wrapper). Total: **61 archivos / 600 tests unitarios** en verde; `lint`, `typecheck`, `build`, `build:worker`, `wrangler deploy --dry-run` y `wrangler dev` local (401 sin credenciales / 200 con credenciales / 503 sin clave) también. Sin merge ni deploy.
+
+## 2026-12-25 - secret de Basic Auth, merge del PR #40, deploy y verificación en producción
+
+- El usuario cargó el secret `ARIA_BASIC_AUTH_PASSWORD` en GitHub (≥12 caracteres). El primer intento quedó con el nombre truncado `ARIA_BASIC_AUTH_PASSWOR`; se detectó con `gh secret list` (solo nombres) antes de fusionar y el usuario creó el nombre correcto `ARIA_BASIC_AUTH_PASSWORD`.
+- CI del PR #40 **4/4 en verde** sobre `9f7f3a7` (lint/typecheck/unit/build, integración con Postgres, smoke y auditoría). Se fusionó con merge commit `e7423bf` (2026-12-25T23:15:22Z) usando `--match-head-commit`.
+- Workflow `Deploy` (run `51862830446`) en verde sobre `e7423bf`: 4/4 CI, migraciones con Neon, `build:worker`, `wrangler deploy` y `wrangler secret put` del secret de Basic Auth. `Build PC` (que actualizó el ZIP de escritorio en `b3c9a9a`) y `Build APK` también terminaron en verde.
+- Verificación en producción (`https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev`): sin credenciales o con clave incorrecta, `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip` responden **401 Unauthorized** con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`. La 401 (y no 503) confirma que el secret está cargado en el Worker; la prueba con la clave válida queda del lado del usuario en el navegador/app. No se imprimió ningún secreto.
+- Dependabot revisado: #44 (minor-and-patch, CI 4/4 verde) y #39 (`@types/node` 26.6.12, CI 4/4 verde) quedan abiertos esperando decisión; #38 (Tailwind 4.3.5), #37 (React) y #9 (react-dom) tienen CI roja o versión excluida. #11 y #12 fueron cerrados. No se fusionó ni cerró ningún Dependabot.
+- Bóveda actualizada (Estado actual, Pendientes, Seguridad, Infraestructura, Inicio, Decisiones, Registro de PRs, Fase 7 y ROADMAP) en la rama `docs/post-merge-40`.
 
 ## Regla para futuras sesiones
 
