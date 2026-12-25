@@ -72,6 +72,10 @@ async function main(): Promise<void> {
     .map((line) => line.trim())
     .filter(Boolean)
 
+  const commit = args.ref ? git(['rev-parse', args.ref]).trim() : null
+  const baseCommit = commit ?? git(['rev-parse', 'HEAD']).trim()
+  const parent = commit ? git(['rev-parse', `${commit}^1`]).trim() : null
+
   mkdirSync(dirname(OUT), { recursive: true })
   const result = await runPilot({
     diff,
@@ -90,7 +94,12 @@ async function main(): Promise<void> {
     sink: { append: (line) => appendFileSync(OUT, line, 'utf8') },
     verdict: args.verdict,
     score: args.score ?? undefined,
-    meta: { mode: 'llm', model: args.model, ...(args.ref ? { ref: args.ref } : {}) },
+    meta: {
+      mode: 'llm',
+      model: args.model,
+      ...(args.ref ? { ref: args.ref, commit, parent } : {}),
+      baseCommit,
+    },
   })
 
   console.log(

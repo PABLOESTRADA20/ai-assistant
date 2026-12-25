@@ -3,24 +3,60 @@ import { Prisma } from '../generated/prisma/client'
 import { prisma } from './prisma'
 import { embed } from './llm-embed'
 import { clamp01, round01 } from './num'
+import { MEMORY_CATEGORIES, MEMORY_TYPES } from './memory-meta'
+import { normalizeLexical, orFuse } from './search-fusion'
+import type { MemoryConflict, MemoryConflictReason, MemoryMatch } from '@/app/types'
 
-export const MEMORY_TYPES = {
-  longTerm: 'long_term',
-  episodic: 'episodic',
-  factual: 'factual',
-  procedural: 'procedural',
-  semantic: 'semantic',
-} as const
-
-export const MEMORY_CATEGORIES = {
-  preference: 'preference',
-  knowledge: 'knowledge',
-  event: 'event',
-  skill: 'skill',
-  fact: 'fact',
-} as const
+// Se reexportan desde `memory.ts` para no romper a quien ya las importaba de
+// aquí; los componentes de cliente las leen directamente de `memory-meta`.
+export { MEMORY_CATEGORIES, MEMORY_TYPES }
 
 const DEDUPE_THRESHOLD = 0.92
+
+/**
+ * Umbral para avisar de una posible contradicción. Es más bajo que el de
+ * deduplicación porque dos frases pueden hablar de lo mismo sin ser idénticas.
+ * No se archiva nada automáticamente: solo se avisa y el usuario decide.
+ */
+const CONFLICT_THRESHOLD = 0.82
+const CONFLICT_LIMIT = 3
+const NEIGHBOR_LIMIT = 5
+
+/**
+ * Heurística conservadora: una negación de un lado y no del otro, o una marca
+ * explícita de cambio. Evita falsos positivos como "me gusta el café" frente a
+ * "me gusta el té", que son preferencias compatibles, no contradictorias.
+ *
+ * `sin` no cuenta como negación (aparece en complementos como "sin azúcar") y
+ * "no solo" tampoco (es una suma, no una negación). Las marcas de cambio
+ * incluyen verbos frecuentes ("me mudé", "dejé de", "cambié", "pasé a/de",
+ * "empecé/comencé a", "renuncié", "terminé") además de los adverbios.
+ */
+const NEGATION_RE =
+  /(?:^|\s)(?:no(?!\s+(?:solo|sólo|solamente))|nunca|jamás|jamas|ningún|ningun|ninguna|tampoco)(?=\s|$)/i
+const CHANGE_RE =
+  /(?:^|\s)(?:ahora|actualmente|en realidad|ya no|desde ahora|a partir de ahora|cambi(?:é|aste|ó|amos|aron|ado|ada|ando)|mud(?:é|aste|ó|amos|aron)|dej(?:é|aste|ó|amos|aron) de|pas(?:é|aste|ó|amos|aron) (?:a|de)|empec(?:é|aste|ó|amos|aron) a|comenc(?:é|aste|ó|amos|aron) a|renunci(?:é|aste|ó|amos|aron)|termin(?:é|aste|ó|amos|aron))(?=\s|$)/i
+
+/**
+ * Decide si dos textos parecidos podrían contradecirse. Devuelve el motivo o
+ * `null` si no hay una señal clara. Es deliberadamente conservador: una
+ * contradicción de valores ("azul" vs "rojo") sin negación ni "ahora" no se
+ * detecta, para no archivar memorias complementarias por error.
+ */
+export function detectConflictReason(
+  newContent: string,
+  oldContent: string
+): MemoryConflictReason | null {
+  const next = newContent.trim()
+  const prev = oldContent.trim()
+  if (!next || !prev) return null
+
+  const nextNegated = NEGATION_RE.test(next)
+  const prevNegated = NEGATION_RE.test(prev)
+  if (nextNegated !== prevNegated) return 'negation'
+  if (CHANGE_RE.test(next) || CHANGE_RE.test(prev)) return 'change'
+  return null
+}
 
 /** Cuanto sube una memoria cada vez que se usa para responder. */
 const REINFORCE_IMPORTANCE = 0.05
@@ -48,6 +84,33 @@ export interface StoredMemory {
   isCompressed: boolean
   createdAt: Date
   similarity?: number
+  /**
+   * true si la memoria se guardó sin embedding (cuota de Workers AI agotada).
+   * Sigue apareciendo en el listado y en la búsqueda por filtros, pero no en
+   * la búsqueda semántica hasta que se reindexe.
+   */
+  embeddingPending?: boolean
+  /** true si se reforzó una memoria casi idéntica en vez de crear otra. */
+  merged?: boolean
+  /** Vía por la que entró a los resultados (solo en búsqueda híbrida). */
+  match?: MemoryMatch
+  /** Memorias parecidas que podrían contradecir a esta (solo al crearla). */
+  conflicts?: MemoryConflict[]
+}
+
+/** Fila de la consulta de vecinos: memoria completa + similitud coseno. */
+type MemoryNeighborRow = {
+  id: string
+  type: string
+  category: string
+  content: string
+  importance: number
+  confidence: number
+  tags: unknown
+  source: string
+  isCompressed: boolean
+  createdAt: Date
+  similarity: number
 }
 
 function toTags(json: unknown): string[] {
@@ -105,29 +168,67 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
 
   const importance = clamp01(input.importance ?? 0.5)
   const confidence = clamp01(input.confidence ?? 0.5)
-  const vec = await embed(`passage: ${content}`)
 
-  const dups = await prisma.$queryRaw<
-    { id: string; importance: number; confidence: number; similarity: number }[]
-  >`
-    SELECT "id", "importance", "confidence", 1 - (embedding <=> ${vec}::vector) AS similarity
-    FROM "Memory"
-    WHERE embedding IS NOT NULL
-    ORDER BY embedding <=> ${vec}::vector
-    LIMIT 1
-  `
+  // El embedding es deseable pero no imprescindible: si Workers AI agotó la
+  // cuota, la memoria se guarda igual con `embedding = NULL`. El listado y los
+  // filtros la ven; la búsqueda semántica la ignora hasta `db:reindex`.
+  let vec: string | null = null
+  try {
+    vec = await embed(`passage: ${content}`)
+  } catch (err) {
+    console.warn('Memory embedding no disponible; se guarda sin vector:', err)
+  }
 
-  if (dups.length > 0 && dups[0].similarity >= DEDUPE_THRESHOLD) {
-    // Ya existe una memoria casi identica: se refuerza en vez de duplicarla.
-    const best = dups[0]
-    await prisma.$executeRaw`
-      UPDATE "Memory"
-      SET "importance" = ${Math.max(best.importance, importance)},
-          "confidence" = ${Math.max(best.confidence, confidence)},
-          "updatedAt" = NOW()
-      WHERE "id" = ${best.id}
+  let conflicts: MemoryConflict[] = []
+
+  if (vec) {
+    const neighbors = await prisma.$queryRaw<MemoryNeighborRow[]>`
+      SELECT "id", "type", "category", "content", "importance", "confidence",
+             "tags", "source", "isCompressed", "createdAt",
+             1 - (embedding <=> ${vec}::vector) AS similarity
+      FROM "Memory"
+      WHERE embedding IS NOT NULL
+        AND "isCompressed" = false
+      ORDER BY embedding <=> ${vec}::vector
+      LIMIT ${NEIGHBOR_LIMIT}
     `
-    return getMemoryById(best.id)
+
+    const best = neighbors[0]
+    if (best && best.similarity >= DEDUPE_THRESHOLD) {
+      // Ya existe una memoria casi identica: se refuerza en vez de duplicarla.
+      // Las etiquetas se unen para no perder contexto al fusionar.
+      const mergedTags = [...new Set([...toTags(best.tags), ...(input.tags ?? [])])].slice(0, 8)
+      await prisma.$executeRaw`
+        UPDATE "Memory"
+        SET "importance" = ${Math.max(best.importance, importance)},
+            "confidence" = ${Math.max(best.confidence, confidence)},
+            "tags" = ${JSON.stringify(mergedTags)}::jsonb,
+            "updatedAt" = NOW()
+        WHERE "id" = ${best.id}
+      `
+      return { ...(await getMemoryById(best.id)), merged: true }
+    }
+
+    // Si no es duplicado, se avisa de las memorias parecidas que podrían haber
+    // quedado obsoletas. No se archiva nada solo: el usuario decide.
+    conflicts = neighbors
+      .filter((row) => row.similarity >= CONFLICT_THRESHOLD)
+      .flatMap((row) => {
+        const reason = detectConflictReason(content, row.content)
+        return reason
+          ? [
+              {
+                id: row.id,
+                type: row.type,
+                category: row.category,
+                content: row.content,
+                similarity: round01(row.similarity),
+                reason,
+              },
+            ]
+          : []
+      })
+      .slice(0, CONFLICT_LIMIT)
   }
 
   const id = uuidv4()
@@ -138,7 +239,12 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
       (${id}, ${input.type}, ${input.category}, ${content}, ${importance}, ${confidence},
        ${JSON.stringify(input.tags ?? [])}::jsonb, ${input.source ?? 'conversation'}, ${vec}::vector, NOW(), NOW())
   `
-  return getMemoryById(id)
+  const stored = await getMemoryById(id)
+  return {
+    ...stored,
+    ...(vec ? {} : { embeddingPending: true }),
+    ...(conflicts.length > 0 ? { conflicts } : {}),
+  }
 }
 
 /**
@@ -154,6 +260,8 @@ export interface MemoryUpdate {
   importance?: number
   confidence?: number
   tags?: string[]
+  /** Archivar (true) o restaurar (false) una memoria sin borrarla. */
+  isCompressed?: boolean
 }
 
 export async function updateMemory(id: string, patch: MemoryUpdate): Promise<StoredMemory> {
@@ -171,7 +279,11 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
       ...(patch.importance !== undefined ? { importance: clamp01(patch.importance) } : {}),
       ...(patch.confidence !== undefined ? { confidence: clamp01(patch.confidence) } : {}),
       ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
-      ...(revive ? { isCompressed: false } : {}),
+      ...(patch.isCompressed !== undefined
+        ? { isCompressed: patch.isCompressed }
+        : revive
+          ? { isCompressed: false }
+          : {}),
     },
   })
 
@@ -224,6 +336,123 @@ export async function searchSemanticMemories(
   return rows.map((row) => toStored(row))
 }
 
+/** Fila de la vía léxica: mismos campos + `ts_rank_cd` crudo. */
+type MemoryLexicalRow = MemoryNeighborRow & { rank: number }
+
+/** Piso vectorial de la búsqueda híbrida: deja entrar coincidencias débiles. */
+const HYBRID_VECTOR_FLOOR = 0.1
+
+/** Ejecuta una consulta de búsqueda y, si falla, devuelve vacío. */
+async function safeRows<T>(label: string, run: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await run()
+  } catch (err) {
+    console.warn(`[memory] búsqueda ${label} no disponible:`, err)
+    return []
+  }
+}
+
+/**
+ * Búsqueda híbrida de memorias: vectorial + léxica.
+ *
+ * La vía vectorial encuentra paráfrasis; la léxica (`ts_rank_cd` en español)
+ * encuentra nombres propios, siglas y términos exactos que el embedding puede
+ * diluir. Se funden con `orFuse` y el resultado queda marcado con `match` para
+ * que la UI explique de dónde salió. Si Workers AI no puede calcular el
+ * embedding, la búsqueda sigue funcionando solo con la vía léxica.
+ */
+export async function searchMemoriesHybrid(
+  query: string,
+  limit = 8,
+  minSimilarity = 0,
+): Promise<StoredMemory[]> {
+  const q = query.trim()
+  if (!q) return []
+
+  const take = Math.min(Math.max(1, Math.floor(limit)), 50)
+  const floor = clamp01(minSimilarity)
+
+  let vec: string | null = null
+  try {
+    vec = await embed(`query: ${q}`)
+  } catch (err) {
+    console.warn('[memory] embedding no disponible; búsqueda solo léxica:', err)
+  }
+
+  const queryTs = Prisma.sql`websearch_to_tsquery('spanish', ${q})`
+  const [vectorRows, lexicalRows] = await Promise.all([
+    vec
+      ? safeRows('vectorial', () =>
+          prisma.$queryRaw<MemoryNeighborRow[]>`
+            SELECT "id", "type", "category", "content", "importance", "confidence",
+                   "tags", "source", "isCompressed", "createdAt",
+                   1 - (embedding <=> ${vec}::vector) AS similarity
+            FROM "Memory"
+            WHERE embedding IS NOT NULL
+              AND "isCompressed" = false
+              AND 1 - (embedding <=> ${vec}::vector) >= ${HYBRID_VECTOR_FLOOR}
+            ORDER BY (1 - (embedding <=> ${vec}::vector)) * (0.7 + 0.3 * "importance") DESC
+            LIMIT ${take * 3}
+          `,
+        )
+      : Promise.resolve([] as MemoryNeighborRow[]),
+    safeRows('léxica', () =>
+      prisma.$queryRaw<MemoryLexicalRow[]>`
+        SELECT "id", "type", "category", "content", "importance", "confidence",
+               "tags", "source", "isCompressed", "createdAt",
+               ts_rank_cd(to_tsvector('spanish', "content" || ' ' || "source"), ${queryTs}) AS rank
+        FROM "Memory"
+        WHERE "isCompressed" = false
+          AND to_tsvector('spanish', "content" || ' ' || "source") @@ ${queryTs}
+        ORDER BY rank DESC
+        LIMIT ${take * 3}
+      `,
+    ),
+  ])
+
+  type Candidate = {
+    row: MemoryNeighborRow
+    scores: number[]
+    matches: Set<'semantic' | 'text'>
+  }
+  const byId = new Map<string, Candidate>()
+
+  for (const row of vectorRows) {
+    byId.set(row.id, {
+      row,
+      scores: [row.similarity],
+      matches: new Set<'semantic' | 'text'>(['semantic']),
+    })
+  }
+  for (const row of lexicalRows) {
+    const score = normalizeLexical(row.rank)
+    const existing = byId.get(row.id)
+    if (existing) {
+      existing.scores.push(score)
+      existing.matches.add('text')
+    } else {
+      byId.set(row.id, { row, scores: [score], matches: new Set<'semantic' | 'text'>(['text']) })
+    }
+  }
+
+  const results: StoredMemory[] = []
+  for (const { row, scores, matches } of byId.values()) {
+    const similarity = orFuse(scores)
+    if (similarity < floor) continue
+    const match: MemoryMatch =
+      matches.size === 2 ? 'both' : matches.has('semantic') ? 'semantic' : 'text'
+    results.push({ ...toStored(row), similarity, match })
+  }
+
+  results.sort(
+    (a, b) =>
+      (b.similarity ?? 0) - (a.similarity ?? 0) ||
+      b.importance - a.importance ||
+      b.createdAt.getTime() - a.createdAt.getTime(),
+  )
+  return results.slice(0, take)
+}
+
 export interface MemoryFilters {
   type?: string
   category?: string
@@ -231,15 +460,26 @@ export interface MemoryFilters {
   limit?: number
   /** Incluir memorias archivadas (por defecto no; el inspector si las muestra). */
   includeCompressed?: boolean
+  /** Filtro de texto literal sobre contenido o fuente (sin búsqueda semántica). */
+  q?: string
 }
 
 export async function searchMemories(filters: MemoryFilters = {}): Promise<StoredMemory[]> {
   const { type, category, minImportance, limit = 20, includeCompressed = false } = filters
+  const q = filters.q?.trim()
   const where: Prisma.MemoryWhereInput = {
     ...(includeCompressed ? {} : { isCompressed: false }),
     ...(type ? { type } : {}),
     ...(category ? { category } : {}),
     ...(minImportance !== undefined ? { importance: { gte: minImportance } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { content: { contains: q, mode: 'insensitive' } },
+            { source: { contains: q, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
   }
   const rows = await prisma.memory.findMany({
     where,

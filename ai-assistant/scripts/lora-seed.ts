@@ -1206,19 +1206,6 @@ const definiciones: Definicion[] = [
     ],
   },
   {
-    title: 'WhatsApp firma',
-    pares: [
-      qa(
-        '¿Qué valido en el webhook de WhatsApp?',
-        t(
-          'La firma `X-Hub-Signature-256` con el `WHATSAPP_APP_SECRET`, sobre el cuerpo crudo, antes de parsear o procesar. Si falta el secreto o la firma no coincide, respondé 401 y no ejecutes nada.',
-          '',
-          'La lista blanca de números filtra, no autentica. Y deduplicá por id de mensaje para que un reintento de Meta no genere dos respuestas.',
-        ),
-      ),
-    ],
-  },
-  {
     title: 'multi-turn corrección',
     pares: [
       qa(

@@ -16,7 +16,7 @@ Bajar el consumo de memoria para poder trabajar con Next, Vitest y el build sin 
 - RAM real confirmada por varias fuentes del sistema: **2×8 GB = 16 GB**, 8 núcleos / 12 hilos (Intel Core 5 210H), máximo 64 GB.
 - `C:\Users\pablo\.wslconfig`: `memory=6GB`, `processors=6`, `swap=4GB`, `autoMemoryReclaim=gradual`. **WSL no tiene distro instalada**, así que su efecto no se pudo medir.
 - `next.config.js` con `experimental.webpackMemoryOptimizations: true`: pico del build 1811 → 1751 MB (−3 %), **no aporta ahorro real**; se conserva porque no rompe nada.
-- `vitest.config.ts` con `maxWorkers: 4` (en Vitest 5.0.3 se llama `maxWorkers`, no `maxThreads`).
+- `vitest.config.mts` con `maxWorkers: 4` (en Vitest 5.0.3 se llama `maxWorkers`, no `maxThreads`).
 - Fuera del roadmap: `poweredByHeader: false` y cabeceras de seguridad base.
 
 ## Evidencia

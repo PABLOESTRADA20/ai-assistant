@@ -45,10 +45,11 @@ const DENIED = [
   /\baxios\b/,
   /\bPrismaClient\b/,
   /\brequire\s*\(/,
-  /\bDATABASE_URL\b|\bGROQ_API_KEY\b|\bWHATSAPP_APP_SECRET\b/,
+  /\bDATABASE_URL\b|\bGROQ_API_KEY\b/,
 ]
 
-function deniedPattern(code: string): string | null {
+/** Devuelve el patrón prohibido que aparece en el código propuesto, o null. */
+export function unsafeTestPattern(code: string): string | null {
   const found = DENIED.find((pattern) => pattern.test(code))
   return found ? found.source : null
 }
@@ -72,7 +73,7 @@ function changedBases(changedFiles: string[]): string[] {
 export function evaluateTestProposal(input: TestEvalInput): ProposalEval {
   const reasons: string[] = []
   let score = 0
-  const denied = deniedPattern(input.proposal.code)
+  const denied = unsafeTestPattern(input.proposal.code)
   if (denied) {
     reasons.push(`patrón prohibido (${denied})`)
   } else {
@@ -175,6 +176,43 @@ export function applyVitestResult(base: ProposalEval, result: VitestResult): Pro
     safeToRun: false,
     verdict: ok && base.score >= 3 ? 'ci-passed' : 'ci-failed',
   }
+}
+
+/** SHA del padre donde debe correr la propuesta; null para trazas viejas. */
+export function baseCommitOf(trace: PilotTrace): string | null {
+  const value = trace.meta?.baseCommit
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return /^[0-9a-f]{7,40}$/i.test(trimmed) ? trimmed : null
+}
+
+export interface EvalWorktreePlan {
+  /** Commit base, o null para usar HEAD (trazas anteriores a `baseCommit`). */
+  base: string | null
+  key: string
+  traces: PilotTrace[]
+}
+
+/**
+ * Agrupa las trazas por commit base para reutilizar un worktree cuando varias
+ * propuestas salieron del mismo diff. Mantiene el orden de aparición.
+ */
+export function planEvalWorktrees(traces: PilotTrace[]): EvalWorktreePlan[] {
+  const plans = new Map<string, EvalWorktreePlan>()
+  for (const trace of traces) {
+    const base = baseCommitOf(trace)
+    const key = base ?? 'HEAD'
+    const plan = plans.get(key) ?? { base, key, traces: [] }
+    plan.traces.push(trace)
+    plans.set(key, plan)
+  }
+  return [...plans.values()]
+}
+
+/** Nombre corto y seguro para el directorio del worktree. */
+export function worktreeSlug(base: string | null): string {
+  const text = (base ?? 'head').toLowerCase().replace(/[^a-z0-9]/g, '')
+  return text.slice(0, 12) || 'head'
 }
 
 export interface BuildEvalRecordInput {

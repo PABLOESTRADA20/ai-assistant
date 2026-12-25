@@ -13,30 +13,22 @@ import {
   Check,
   Archive,
   Sparkles,
+  Download,
+  RotateCcw,
 } from 'lucide-react'
-import { apiFetch } from '@/app/lib/auth-client'
+import { apiFetch } from '@/app/lib/http'
 import { fmtDate } from '@/app/lib/format'
 import SidePanel, { inputStyle } from '@/app/components/SidePanel'
-import type { MemoryRecord, MemoryStats } from '@/app/types'
-
-const TYPE_LABELS: Record<string, string> = {
-  long_term: 'Largo plazo',
-  episodic: 'Episódica',
-  factual: 'Factual',
-  procedural: 'Procedural',
-  semantic: 'Semántica',
-}
-
-const CATEGORY_LABELS: Record<string, string> = {
-  preference: 'Preferencia',
-  knowledge: 'Conocimiento',
-  event: 'Evento',
-  skill: 'Habilidad',
-  fact: 'Hecho',
-}
-
-const TYPES = ['long_term', 'episodic', 'factual', 'procedural', 'semantic']
-const CATEGORIES = ['preference', 'knowledge', 'event', 'skill', 'fact']
+import MemoryConflicts from '@/app/components/MemoryConflicts'
+import {
+  MEMORY_CATEGORY_LABELS as CATEGORY_LABELS,
+  MEMORY_CATEGORY_VALUES as CATEGORIES,
+  MEMORY_CONTENT_MAX,
+  MEMORY_TYPE_LABELS as TYPE_LABELS,
+  MEMORY_TYPE_VALUES as TYPES,
+} from '@/app/lib/memory-meta'
+import { memoriesToJson, memoryExportFilename } from '@/app/lib/memory-export'
+import type { MemoryConflict, MemoryRecord, MemoryStats } from '@/app/types'
 
 interface Props {
   open: boolean
@@ -51,6 +43,7 @@ export default function MemoryInspector({ open, onClose }: Props) {
   const [notice, setNotice] = useState<string | null>(null)
 
   const [query, setQuery] = useState('')
+  const [searchMode, setSearchMode] = useState<'semantic' | 'text'>('semantic')
   const [filterType, setFilterType] = useState('')
   const [filterCategory, setFilterCategory] = useState('')
   const [showCompressed, setShowCompressed] = useState(false)
@@ -64,8 +57,9 @@ export default function MemoryInspector({ open, onClose }: Props) {
   const [newContent, setNewContent] = useState('')
   const [newCategory, setNewCategory] = useState('fact')
   const [newImportance, setNewImportance] = useState(0.6)
+  const [conflicts, setConflicts] = useState<MemoryConflict[]>([])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts: { q?: string } = {}) => {
     setLoading(true)
     setError(null)
     try {
@@ -73,6 +67,8 @@ export default function MemoryInspector({ open, onClose }: Props) {
       if (filterType) params.set('type', filterType)
       if (filterCategory) params.set('category', filterCategory)
       if (showCompressed) params.set('includeCompressed', 'true')
+      const q = opts.q?.trim()
+      if (q) params.set('q', q)
       const res = await apiFetch(`/api/memory?${params.toString()}`)
       if (!res.ok) throw new Error('No se pudo cargar la memoria')
       const data = await res.json()
@@ -86,13 +82,33 @@ export default function MemoryInspector({ open, onClose }: Props) {
   }, [filterType, filterCategory, showCompressed])
 
   useEffect(() => {
-    if (open) void load()
-  }, [open, load])
+    // En modo semántico el listado se recarga al abrir o cambiar filtros; en
+    // modo texto lo maneja el efecto con debounce de abajo.
+    if (open && searchMode === 'semantic') void load()
+  }, [open, searchMode, load])
+
+  // En modo texto, filtrar mientras se escribe (con debounce) sin gastar
+  // embeddings ni esperar a que el usuario presione Enter. Si se borra la
+  // consulta, vuelve al listado completo.
+  useEffect(() => {
+    if (!open || searchMode !== 'text') return
+    const q = query.trim()
+    if (!q) {
+      void load()
+      return
+    }
+    const timer = setTimeout(() => void load({ q }), 350)
+    return () => clearTimeout(timer)
+  }, [open, searchMode, query, load])
 
   const runSearch = async () => {
     const q = query.trim()
     if (!q) {
       void load()
+      return
+    }
+    if (searchMode === 'text') {
+      await load({ q })
       return
     }
     setLoading(true)
@@ -135,13 +151,19 @@ export default function MemoryInspector({ open, onClose }: Props) {
   }
 
   const remove = async (id: string) => {
-    if (!window.confirm('¿Olvidar esta memoria? Esta acción no se puede deshacer.')) return
+    if (
+      !window.confirm(
+        '¿Borrar esta memoria para siempre? No se puede deshacer. Para conservarla, usá Archivar.',
+      )
+    ) {
+      return
+    }
     setBusyId(id)
     try {
       const res = await apiFetch(`/api/memory/${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('No se pudo borrar')
       setRecords((prev) => prev.filter((r) => r.id !== id))
-      setNotice('Memoria olvidada')
+      setNotice('Memoria borrada definitivamente')
       void load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al borrar')
@@ -153,8 +175,13 @@ export default function MemoryInspector({ open, onClose }: Props) {
   const add = async () => {
     const content = newContent.trim()
     if (!content) return
+    if (content.length > MEMORY_CONTENT_MAX) {
+      setError(`El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres`)
+      return
+    }
     setLoading(true)
     setError(null)
+    setConflicts([])
     try {
       const res = await apiFetch('/api/memory', {
         method: 'POST',
@@ -168,15 +195,58 @@ export default function MemoryInspector({ open, onClose }: Props) {
         }),
       })
       if (!res.ok) throw new Error('No se pudo guardar')
+      const data = await res.json().catch(() => ({}))
+      const nextConflicts = Array.isArray(data.conflicts) ? data.conflicts : []
       setNewContent('')
       setAdding(false)
-      setNotice('Memoria añadida')
+      setConflicts(nextConflicts)
+      setNotice(
+        data.merged
+          ? 'Ya existía una memoria casi idéntica; se reforzó'
+          : typeof data.warning === 'string'
+            ? data.warning
+            : nextConflicts.length > 0
+              ? 'Memoria añadida. Revisá la posible contradicción.'
+              : 'Memoria añadida',
+      )
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al añadir')
     } finally {
       setLoading(false)
     }
+  }
+
+  /** Archiva o restaura una memoria sin borrarla. */
+  const setArchived = async (id: string, archived: boolean) => {
+    setBusyId(id)
+    setError(null)
+    try {
+      const res = await apiFetch(`/api/memory/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isCompressed: archived }),
+      })
+      if (!res.ok) throw new Error(archived ? 'No se pudo archivar' : 'No se pudo restaurar')
+      setNotice(archived ? 'Memoria archivada' : 'Memoria restaurada')
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error al actualizar')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const exportMemories = () => {
+    if (records.length === 0) return
+    const blob = new Blob([memoriesToJson(records)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = memoryExportFilename()
+    anchor.click()
+    URL.revokeObjectURL(url)
+    setNotice(`Exportadas ${records.length} memorias`)
   }
 
   const consolidate = async () => {
@@ -264,7 +334,11 @@ export default function MemoryInspector({ open, onClose }: Props) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') void runSearch() }}
-                placeholder="Buscar en la memoria…"
+                placeholder={
+                  searchMode === 'semantic'
+                    ? 'Buscar semánticamente…'
+                    : 'Filtrar por texto…'
+                }
                 className="bg-transparent outline-none flex-1 text-xs"
                 style={{ color: 'var(--text-primary)' }}
               />
@@ -280,6 +354,17 @@ export default function MemoryInspector({ open, onClose }: Props) {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={searchMode}
+              onChange={(e) => setSearchMode(e.target.value as 'semantic' | 'text')}
+              className="px-2 py-1 rounded-lg text-xs outline-none"
+              style={inputStyle}
+              title="Semántica busca por significado; Texto filtra por coincidencia literal"
+            >
+              <option value="semantic">Semántica</option>
+              <option value="text">Texto</option>
+            </select>
+
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
@@ -315,8 +400,18 @@ export default function MemoryInspector({ open, onClose }: Props) {
             </label>
 
             <button
+              onClick={exportMemories}
+              disabled={records.length === 0}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs transition hover:opacity-70 disabled:opacity-40 ml-auto"
+              style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+              title="Descargar las memorias visibles en JSON"
+            >
+              <Download size={12} />
+              Exportar
+            </button>
+            <button
               onClick={() => setAdding((v) => !v)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs transition hover:opacity-70 ml-auto"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs transition hover:opacity-70"
               style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
             >
               <Plus size={12} />
@@ -388,6 +483,15 @@ export default function MemoryInspector({ open, onClose }: Props) {
               {error}
             </div>
           )}
+          {conflicts.length > 0 && (
+            <MemoryConflicts
+              conflicts={conflicts}
+              onArchived={(id) => {
+                setConflicts((prev) => prev.filter((c) => c.id !== id))
+                void load()
+              }}
+            />
+          )}
         </div>
 
         {/* List */}
@@ -431,6 +535,15 @@ export default function MemoryInspector({ open, onClose }: Props) {
                   {m.isCompressed && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded-md flex items-center gap-1" style={{ background: 'var(--surface-3)', color: 'var(--text-muted)' }}>
                       <Archive size={9} /> archivada
+                    </span>
+                  )}
+                  {m.match && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-md"
+                      style={{ background: 'var(--surface-3)', color: 'var(--text-muted)' }}
+                      title="Vía por la que apareció: semántica, texto o ambas"
+                    >
+                      {m.match === 'both' ? 'híbrida' : m.match === 'text' ? 'texto' : 'semántica'}
                     </span>
                   )}
                   {typeof m.similarity === 'number' && (
@@ -512,12 +625,33 @@ export default function MemoryInspector({ open, onClose }: Props) {
                       >
                         <Pencil size={11} />
                       </button>
+                      {m.isCompressed ? (
+                        <button
+                          onClick={() => void setArchived(m.id, false)}
+                          disabled={busy}
+                          className="w-6 h-6 rounded-lg flex items-center justify-center transition hover:opacity-70 disabled:opacity-40"
+                          style={{ color: 'var(--accent)' }}
+                          title="Restaurar memoria archivada"
+                        >
+                          {busy ? <Loader2 size={11} className="animate-spin" /> : <RotateCcw size={11} />}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => void setArchived(m.id, true)}
+                          disabled={busy}
+                          className="w-6 h-6 rounded-lg flex items-center justify-center transition hover:opacity-70 disabled:opacity-40"
+                          style={{ color: 'var(--text-muted)' }}
+                          title="Archivar (se puede restaurar)"
+                        >
+                          {busy ? <Loader2 size={11} className="animate-spin" /> : <Archive size={11} />}
+                        </button>
+                      )}
                       <button
                         onClick={() => remove(m.id)}
                         disabled={busy}
                         className="w-6 h-6 rounded-lg flex items-center justify-center transition hover:bg-red-500/20 disabled:opacity-40"
                         style={{ color: '#f87171' }}
-                        title="Olvidar"
+                        title="Borrar definitivamente"
                       >
                         {busy ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
                       </button>

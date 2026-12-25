@@ -1,22 +1,19 @@
 ﻿---
-title: ARIA — Seguridad
-tags: [aria, seguridad, auth, whatsapp]
-updated: 2026-11-24
+title: ARIA - Seguridad
+tags: [aria, seguridad, auth, basic-auth]
+updated: 2026-12-22
 ---
 
 # Seguridad
 
-## Autenticación
+## Acceso
 
-- La app acepta **solo** `Authorization: Bearer`: la clave compartida o una sesión OAuth firmada (HMAC-SHA256). La cookie `aria_token` **ya no autoriza**; `aria_oauth_state` es solo anti-CSRF.
-- En producción la app falla cerrada si falta `ARIA_ACCESS_TOKEN` (guard en el deploy + tests). `requireAuth` sí acepta una sesión OAuth válida aunque falte esa clave.
-- OAuth de GitHub/Google **en código**: `state` en cookie HttpOnly, canje de código, lista blanca de un solo usuario y sesión de 7 días por defecto (`ARIA_SESSION_TTL_SECONDS`). Falta probarlo con apps y credenciales reales; ver [[Fases/Fase 7]].
-
-## WhatsApp
-
-- Exige `WHATSAPP_APP_SECRET` y una firma válida; firma inválida responde **401**.
-- Deduplica por `whatsapp:msg:<id>` durante **7 días**.
-- La lista blanca **solo filtra números**, no autentica: no sustituye a la firma.
+- La app **no tiene pantalla de login propia, OAuth ni sesión firmada dentro del código**. El Worker (`worker-entry.mjs`) exige **HTTP Basic Auth** antes de ejecutar OpenNext: el navegador muestra su cartel nativo y el usuario enviado es siempre `aria`.
+- La clave vive en el secret `ARIA_BASIC_AUTH_PASSWORD` del Worker (y en `.dev.vars` para `npm run preview` / `wrangler dev`). `app/lib/basic-auth.ts` compara `usuario:clave` con SHA-256 en tiempo constante; sin clave configurada (o solo espacios) responde **503 fail-closed**, y sin credenciales o con credenciales incorrectas responde **401** con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`.
+- `wrangler.jsonc` apunta `main` a `worker-entry.mjs` y activa `assets.run_worker_first: true` con `html_handling: "none"` y `not_found_handling: "none"`: así pasan por el guard también los archivos de `public/` (incluido el ZIP de escritorio) y `/cyberpunk-bg`, no solo la web y `/api/*` + SSE.
+- El deploy es **fail-closed**: `.github/workflows/deploy.yml` exige el secret de GitHub `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres) y aborta si falta; cuando existe lo publica en el Worker con `wrangler secret put`.
+- En `next dev` / `next start` local no hay Basic Auth: la protección vive solo en el Worker. La app móvil (`mobile/`) guarda la clave y la manda como `Authorization: Basic`; el WebView de la escena 3D reenvía la cabecera y responde al desafío HTTP.
+- **Historial**: hasta el 2026-12-21 la app exigió `ARIA_ACCESS_TOKEN` u OAuth propio (Fase 7); ese día se retiraron `app/lib/auth.ts`, `auth-client.ts`, `oauth.ts`, `app/api/auth/*`, `LoginScreen` y las variables asociadas. El 2026-12-22 se descartó **Cloudflare Access** (Zero Trust pide datos de pago aunque el plan sea Free) y se implementó el Basic Auth propio. Ver [[Fases/Fase 7]] y [[Pendientes]].
 
 ## Agente local
 

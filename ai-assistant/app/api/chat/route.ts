@@ -19,13 +19,14 @@ import {
   nextMidnightUtc,
 } from '@/app/lib/quota'
 import { workersAiChatStream } from '@/app/lib/workers-ai'
-import { withAuth } from '@/app/lib/api'
+import { withRoute } from '@/app/lib/api'
 import { getRepos } from '@/app/lib/github'
 import { rateLimit } from '@/app/lib/rate-limit'
 import { registerBackground } from '@/app/lib/background'
 import { toSourceRefs } from '@/app/lib/sources'
 import { contextEvent, modelSwitchEvent, sourcesEvent } from '@/app/lib/chat-events'
 import { openAiDelta, readSseLines } from '@/app/lib/sse'
+import { logError, logInfo, logWarn, newRequestId } from '@/app/lib/observability'
 import { DEFAULT_CONTEXT_BUDGET, estimateMessagesTokens } from '@/app/lib/tokens'
 import {
   MODEL_CONFIG,
@@ -61,12 +62,22 @@ import {
  * Cuando `code` es `quota_daily` se agrega `until` (ISO): es lo que el cliente
  * usa para mostrar la cuenta regresiva del banner de cuota.
  */
-async function groqErrorResponse(status: number, errText: string, provider: Provider = GROQ): Promise<Response> {
+async function groqErrorResponse(
+  status: number,
+  errText: string,
+  provider: Provider = GROQ,
+  requestId?: string,
+): Promise<Response> {
   // Workers AI (DeepSeek gratis) no comparte los códigos de Groq: el fallo más
   // común es quedarse sin las 10.000 neuronas/día del plan Free.
   if (provider.id === 'workers-ai') {
     const neurons = /neuron/i.test(errText)
-    console.error(`Workers AI ${status}: ${errText.slice(0, 400)}`)
+    logError('chat.upstream', {
+      requestId,
+      provider: provider.id,
+      status,
+      detail: errText.slice(0, 400),
+    })
     return Response.json(
       {
         error: neurons
@@ -83,7 +94,12 @@ async function groqErrorResponse(status: number, errText: string, provider: Prov
   // no comparten los codigos de Groq, asi que se responde generico con su nombre.
   if (provider.id !== 'groq') {
     const rateLimited = status === 429 || /rate limit|quota|exceeded|too many|limit/i.test(errText)
-    console.error(`${provider.label} ${status}: ${errText.slice(0, 400)}`)
+    logError('chat.upstream', {
+      requestId,
+      provider: provider.id,
+      status,
+      detail: errText.slice(0, 400),
+    })
     return Response.json(
       {
         error: rateLimited
@@ -127,16 +143,26 @@ async function groqErrorResponse(status: number, errText: string, provider: Prov
     )
   }
 
-  console.error(`Groq ${status}: ${errText.slice(0, 400)}`)
+  logError('chat.upstream', {
+    requestId,
+    provider: provider.id,
+    status,
+    detail: errText.slice(0, 400),
+  })
   return Response.json(
     { error: 'ARIA no pudo completar la peticion. Intentalo de nuevo en un momento.', code: 'upstream_error' },
     { status: 502, headers: { 'Content-Type': 'application/json' } },
   )
 }
 
-export const POST = withAuth(async (req: NextRequest) => {
+export const POST = withRoute(async (req: NextRequest) => {
+  const requestId = newRequestId()
+  const startedAt = Date.now()
   const limited = await rateLimit(req, 'CHAT_RATE_LIMITER')
-  if (limited) return limited
+  if (limited) {
+    logWarn('chat.rate_limited', { requestId })
+    return limited
+  }
 
   // Proveedor del modelo pedido. Se inicializa a Groq para que el catch exterior
   // pueda traducir errores de cuota aunque el body falle antes de resolverse.
@@ -148,6 +174,7 @@ export const POST = withAuth(async (req: NextRequest) => {
     const requestedModel = model
 
     if (!messages || !Array.isArray(messages)) {
+      logWarn('chat.bad_request', { requestId, reason: 'messages' })
       return new Response(JSON.stringify({ error: 'Messages array is required' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' },
@@ -155,6 +182,12 @@ export const POST = withAuth(async (req: NextRequest) => {
     }
 
     provider = providerForModel(model)
+    logInfo('chat.start', {
+      requestId,
+      model: requestedModel,
+      conversationId: conversationId ?? null,
+      messages: messages.length,
+    })
 
     const rawLastUser =
       [...messages].reverse().find((m: ChatMessage) => m?.role === 'user') ?? null
@@ -191,18 +224,29 @@ export const POST = withAuth(async (req: NextRequest) => {
       if (quotaUntil) {
         const available = await firstAvailableGroqModel(groqChatModels())
         if (available) {
-          console.warn(`[chat] ${model} sin cuota diaria; respondo con ${available}`)
+          logWarn('chat.model_switch', {
+            requestId,
+            from: model,
+            to: available,
+            reason: 'quota',
+          })
           model = available
           provider = providerForModel(available)
           switchedForQuota = true
         } else if (await fallbackBudgetLeft()) {
-          console.warn('[chat] Groq completo: modo reserva con Workers AI (DeepSeek)')
+          logWarn('chat.model_switch', {
+            requestId,
+            from: model,
+            to: RESERVE_MODEL,
+            reason: 'quota',
+          })
           model = RESERVE_MODEL
           provider = WORKERS_AI
           reserveMode = true
           switchedForQuota = true
         } else {
           // Sin Groq y sin reserva para hoy: se contesta con la cuenta regresiva.
+          logWarn('chat.quota_exhausted', { requestId, model, until: quotaUntil })
           return Response.json(
             {
               error:
@@ -223,18 +267,24 @@ export const POST = withAuth(async (req: NextRequest) => {
       // NO_TOOLS_NOTICE le pide al modelo que lo diga con claridad.
       const cheapAvailable = !(await modelQuotaUntil(CHEAP_MODEL))
       if (cheapAvailable) {
-        console.warn(`[chat] ${model} no soporta herramientas; se responde con ${CHEAP_MODEL}`)
+        logWarn('chat.model_switch', {
+          requestId,
+          from: model,
+          to: CHEAP_MODEL,
+          reason: 'no_tools',
+        })
         switchedForTools = true
         model = CHEAP_MODEL
         provider = GROQ
       } else {
-        console.warn('[chat] pedido con herramientas pero Groq sin cuota: se responde sin tools')
+        logWarn('chat.tools_unavailable', { requestId, model })
       }
     }
 
     // Clave del proveedor que responde el chat. Workers AI va por binding (sin clave).
     const apiKey = (provider.apiKeyEnv ? process.env[provider.apiKeyEnv] : '') ?? ''
     if (provider.apiKeyEnv && !apiKey) {
+      logError('chat.config', { requestId, provider: provider.id, missing: provider.apiKeyEnv })
       return new Response(JSON.stringify({ error: `${provider.apiKeyEnv} no configurada` }), {
         status: 500,
         headers: { 'Content-Type': 'application/json' },
@@ -245,7 +295,7 @@ export const POST = withAuth(async (req: NextRequest) => {
     const groqKey = process.env.GROQ_API_KEY
 
     // Contexto compartido (resumen + memoria del usuario + memoria de trabajo).
-    // Es el mismo cerebro que usan WhatsApp y el correo.
+    // Es el mismo cerebro que usa el correo.
     const { allMessages, contextMessages, injectedMemoryIds, brainHits, summary, summarizedCount, lastUserMsg } =
       await buildAriaContext(messages, conversationId)
 
@@ -265,8 +315,12 @@ export const POST = withAuth(async (req: NextRequest) => {
     // Extracción de memoria del turno en segundo plano (no bloquea la respuesta).
     // `registerBackground` lo registra con ctx.waitUntil() para que workerd no lo
     // cancele al terminar el request (lo que además corrompería el cliente Prisma).
-    if (groqKey && groqQuotaLeft && lastUserMsg?.content) {
-      await registerBackground(rememberTurn(groqKey, lastUserMsg.content, conversationId))
+    // Sin cuota de Groq se pasa clave vacía: `rememberTurn` usa la heurística
+    // local y la memoria de trabajo sigue funcionando en modo reserva.
+    if (lastUserMsg?.content) {
+      await registerBackground(
+        rememberTurn(groqQuotaLeft && groqKey ? groqKey : '', lastUserMsg.content, conversationId),
+      )
     }
 
     // Mantenimiento perezoso: una fracción de los turnos revisa si toca
@@ -317,7 +371,7 @@ export const POST = withAuth(async (req: NextRequest) => {
       try {
         const forceSearch = wantsWebSearch(contextMessages)
         if (forceSearch) {
-          console.log('Busqueda web forzada: el usuario la pide explicitamente')
+          logInfo('chat.search_forced', { requestId, model })
         }
         const { stream, toolCalls, hitRoundLimit } = await callGroqWithTools(
           apiKey,
@@ -329,6 +383,12 @@ export const POST = withAuth(async (req: NextRequest) => {
           selectedTools,
           provider,
         )
+        logInfo('chat.tools', {
+          requestId,
+          model,
+          tools: toolCalls.map((tc) => ({ name: tc.name, status: tc.status })),
+          hitRoundLimit,
+        })
 
         const encoder = new TextEncoder()
         const readable = new ReadableStream({
@@ -404,11 +464,15 @@ export const POST = withAuth(async (req: NextRequest) => {
               // rechace el request entero ("'messages.2' : for 'role:tool' the
               // following must be satisfied"), dejando al usuario sin respuesta.
               if (emitted === 0) {
-                console.warn(
-                  `Stream post-herramientas vacio (${reasoningChars} chars de reasoning, ` +
-                  `finish_reason=${finishReason}, tools=${toolCalls.length}` +
-                  `${hitRoundLimit ? ', limite de rondas alcanzado' : ''}), reintentando`
-                )
+                logWarn('chat.retry', {
+                  requestId,
+                  model,
+                  reasoningChars,
+                  finishReason,
+                  tools: toolCalls.length,
+                  hitRoundLimit,
+                  reason: 'empty_tools',
+                })
                 const digest = toolCalls
                   .map((tc) => `- ${tc.name}(${JSON.stringify(tc.args)}): ${tc.result}`)
                   .join('\n')
@@ -435,8 +499,22 @@ export const POST = withAuth(async (req: NextRequest) => {
                 }
               }
             } catch (err) {
-              console.error('Stream error:', err)
+              logError('chat.stream', {
+                requestId,
+                model,
+                mode: 'tools',
+                error: err instanceof Error ? err.message : String(err),
+              })
             } finally {
+              logInfo('chat.done', {
+                requestId,
+                model,
+                mode: 'tools',
+                emitted,
+                reasoningChars,
+                tools: toolCalls.length,
+                durationMs: Date.now() - startedAt,
+              })
               controller.enqueue(encoder.encode('data: [DONE]\n\n'))
               controller.close()
             }
@@ -466,7 +544,12 @@ export const POST = withAuth(async (req: NextRequest) => {
          */
         const detail = String(err instanceof Error ? err.message : err)
         if (/rate limit|rate_limit_exceeded|429/i.test(detail)) {
-          console.error('Rate limit durante tool calling:', detail.slice(0, 300))
+          logError('chat.tool_call', {
+            requestId,
+            model,
+            status: 429,
+            detail: detail.slice(0, 300),
+          })
           const perDay = /tokens per day|TPD/i.test(detail)
           return Response.json(
             {
@@ -479,7 +562,12 @@ export const POST = withAuth(async (req: NextRequest) => {
             { status: 429, headers: { 'Content-Type': 'application/json' } },
           )
         }
-        console.error('Tool calling error, falling back to simple mode:', err)
+        logError('chat.tool_call', {
+          requestId,
+          model,
+          status: 500,
+          error: err instanceof Error ? err.message : String(err),
+        })
         // Fall through to simple mode below
       }
     }
@@ -539,8 +627,8 @@ export const POST = withAuth(async (req: NextRequest) => {
           return new Response(stream, { status: 200 })
         } catch (err) {
           const detail = String(err instanceof Error ? err.message : err)
-          console.error('Workers AI error:', detail)
-          return groqErrorResponse(502, detail, WORKERS_AI)
+          logError('chat.workers_ai', { requestId, model, detail })
+          return groqErrorResponse(502, detail, WORKERS_AI, requestId)
         }
       }
       return groqFetch(apiKey, {
@@ -556,7 +644,7 @@ export const POST = withAuth(async (req: NextRequest) => {
 
     if (!groqRes.ok) {
       const errText = await groqRes.text()
-      return groqErrorResponse(groqRes.status, errText, provider)
+      return groqErrorResponse(groqRes.status, errText, provider, requestId)
     }
 
     const encoder = new TextEncoder()
@@ -619,9 +707,12 @@ export const POST = withAuth(async (req: NextRequest) => {
 
           // Content vacio tras razonar: unico reintento con el aviso explicito.
           if (emitted === 0) {
-            console.warn(
-              `Simple mode devolvio solo reasoning (${reasoningChars} chars) sin content, reintentando sin tools`
-            )
+            logWarn('chat.retry', {
+              requestId,
+              model,
+              reasoningChars,
+              reason: 'empty_simple',
+            })
             const retry = await streamSimple([
               ...allMessages,
               { role: 'system', content: NO_TOOLS_NOTICE },
@@ -629,7 +720,12 @@ export const POST = withAuth(async (req: NextRequest) => {
             if (retry.ok) {
               await drain(retry)
             } else {
-              console.error(`Reintento simple mode fallo: ${retry.status}`)
+              logError('chat.retry', {
+                requestId,
+                model,
+                status: retry.status,
+                reason: 'empty_simple',
+              })
               controller.enqueue(
                 encoder.encode(
                   `data: ${JSON.stringify({
@@ -641,8 +737,21 @@ export const POST = withAuth(async (req: NextRequest) => {
             }
           }
         } catch (err) {
-          console.error('Stream error:', err)
+          logError('chat.stream', {
+            requestId,
+            model,
+            mode: 'simple',
+            error: err instanceof Error ? err.message : String(err),
+          })
         } finally {
+          logInfo('chat.done', {
+            requestId,
+            model,
+            mode: 'simple',
+            emitted,
+            reasoningChars,
+            durationMs: Date.now() - startedAt,
+          })
           // Cierre del turno de reserva: se contabiliza lo emitido para que el
           // tope diario de neuronas refleje el uso real (o su cota superior).
           if (reserveInputChars > 0) {
@@ -662,6 +771,7 @@ export const POST = withAuth(async (req: NextRequest) => {
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal error'
+    logError('chat.error', { requestId, provider: provider.id, error: message })
     /**
      * Cuota agotada que se escapó del camino simple.
      *
@@ -672,7 +782,7 @@ export const POST = withAuth(async (req: NextRequest) => {
      * código para que el fallback funcione.
      */
     if (/rate limit|rate_limit_exceeded|tokens per day|TPD|free-models-per-day|neurons|quota/i.test(message)) {
-      return groqErrorResponse(429, message, provider)
+      return groqErrorResponse(429, message, provider, requestId)
     }
     return new Response(JSON.stringify({ error: message }), {
       status: 500,

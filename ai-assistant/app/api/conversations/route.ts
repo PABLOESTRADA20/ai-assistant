@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/app/lib/prisma'
-import { withAuth } from '@/app/lib/api'
+import { withRoute } from '@/app/lib/api'
 import { hydrateMessages } from '@/app/lib/persist-messages'
 
 const DEFAULT_MODEL = 'openai/gpt-oss-120b'
 
-export const GET = withAuth(async (req: NextRequest) => {
+export const GET = withRoute(async (req: NextRequest) => {
   try {
     const conversations = await prisma.conversation.findMany({
       orderBy: { updatedAt: 'desc' },
@@ -24,7 +24,7 @@ export const GET = withAuth(async (req: NextRequest) => {
   }
 })
 
-export const POST = withAuth(async (req: NextRequest) => {
+export const POST = withRoute(async (req: NextRequest) => {
   try {
     const body = await req.json()
     const { model = DEFAULT_MODEL } = body

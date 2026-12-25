@@ -11,7 +11,7 @@ import '../models/models.dart';
 enum AuthState { checking, needed, ready }
 
 class ChatController extends ChangeNotifier {
-  static const _tokenKey = 'aria_access_token';
+  static const _passwordKey = 'aria_basic_auth_password';
   static const _modelKey = 'aria_model';
 
   final Uuid _uuid = const Uuid();
@@ -40,35 +40,28 @@ class ChatController extends ChangeNotifier {
 
   List<Message> get messages => active?.messages ?? const [];
 
+  /// Clave actual de Basic Auth (para el WebView de la escena 3D).
+  String get password => _api?.password ?? '';
+
   Future<void> init() async {
     final api = AriaApi();
     _api = api;
     final prefs = await SharedPreferences.getInstance();
     model = prefs.getString(_modelKey) ?? defaultModelId;
-    final savedToken = prefs.getString(_tokenKey);
+    final savedPassword = prefs.getString(_passwordKey);
 
-    final required = await api.authRequired();
-    if (!required) {
-      api.token = savedToken;
-      authState = AuthState.ready;
-      notifyListeners();
-      unawaited(_loadModels());
-      await _loadConversations();
-      return;
-    }
-
-    if (savedToken == null || savedToken.isEmpty) {
+    if (savedPassword == null || savedPassword.isEmpty) {
       authState = AuthState.needed;
       notifyListeners();
       return;
     }
 
-    api.token = savedToken;
+    api.password = savedPassword;
     bool ok;
     try {
-      ok = await api.verifyToken(savedToken);
+      ok = await api.verifyPassword(savedPassword);
     } catch (_) {
-      // Sin red: dejamos entrar con el token guardado.
+      // Sin red: dejamos entrar con la clave guardada.
       ok = true;
     }
     if (ok) {
@@ -83,19 +76,19 @@ class ChatController extends ChangeNotifier {
   }
 
   /// Devuelve `null` si la clave sirvió, o un mensaje de error.
-  Future<String?> login(String token) async {
+  Future<String?> login(String password) async {
     final api = _api ??= AriaApi();
-    final value = token.trim();
+    final value = password.trim();
     if (value.isEmpty) return 'Ingresá la clave de acceso.';
     try {
-      final ok = await api.verifyToken(value);
+      final ok = await api.verifyPassword(value);
       if (!ok) return 'La clave no es correcta.';
     } catch (_) {
       return 'No se pudo validar la clave. Revisá la conexión.';
     }
-    api.token = value;
+    api.password = value;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, value);
+    await prefs.setString(_passwordKey, value);
     authState = AuthState.ready;
     notifyListeners();
     unawaited(_loadModels());
@@ -105,8 +98,8 @@ class ChatController extends ChangeNotifier {
 
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
-    _api?.token = null;
+    await prefs.remove(_passwordKey);
+    _api?.password = null;
     conversations.clear();
     activeId = null;
     authState = AuthState.needed;

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { withAuth, jsonError, jsonInvalid, readJson } from '@/app/lib/api'
+import { withRoute, jsonError, jsonInvalid, readJson } from '@/app/lib/api'
 import { listNotes, saveNote } from '@/app/lib/notes'
 
 /**
@@ -9,7 +9,7 @@ import { listNotes, saveNote } from '@/app/lib/notes'
  * POST /api/notes         → guarda o actualiza por título
  */
 
-export const GET = withAuth(async (req: Request) => {
+export const GET = withRoute(async (req: Request) => {
   try {
     const q = new URL(req.url).searchParams.get('q') ?? undefined
     const notes = await listNotes(q)
@@ -19,7 +19,7 @@ export const GET = withAuth(async (req: Request) => {
   }
 })
 
-export const POST = withAuth(async (req: Request) => {
+export const POST = withRoute(async (req: Request) => {
   const body = await readJson<{ title?: unknown; content?: unknown; tags?: unknown }>(req)
   if (!body) return jsonInvalid()
 

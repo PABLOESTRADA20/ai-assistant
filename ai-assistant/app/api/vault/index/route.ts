@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { withAuth, jsonError } from '@/app/lib/api'
+import { withRoute, jsonError } from '@/app/lib/api'
 
-export const GET = withAuth(async (req) => {
+export const GET = withRoute(async (req) => {
   try {
     const { getVaultIndex } = await import('@/app/lib/vault-index')
     const index = getVaultIndex(true)

@@ -9,6 +9,7 @@ import {
   trimMessagesToBudget,
 } from '@/app/lib/tokens'
 import { sliceWindow, stubToolResult } from '@/app/lib/truncate'
+import { MEMORY_CONTENT_MAX } from '@/app/lib/memory-meta'
 
 const GROQ_API = GROQ.apiUrl!
 
@@ -293,6 +294,48 @@ export const TOOL_DEFINITIONS = [
           query: { type: 'string', description: 'Topic or question to recall memories about, e.g. "editor de código" or "proyectos recientes"' },
         },
         required: ['query'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'save_memory',
+      description:
+        'Save a durable fact, preference, habit or important event about the user to long-term memory. ' +
+        'Use it when the user explicitly asks to remember, save or note something down, or when a stable ' +
+        'personal fact clearly deserves to be remembered. Do not use it for transient commands or for ' +
+        'documents (use save_cloud_note for notes).',
+      parameters: {
+        type: 'object',
+        properties: {
+          content: {
+            type: 'string',
+            description:
+              'The fact to remember, in the user\'s language and ideally in third person ' +
+              '("al usuario le gusta..."). Max 2000 characters.',
+          },
+          type: {
+            type: 'string',
+            enum: ['long_term', 'episodic', 'factual', 'procedural', 'semantic'],
+            description: 'Memory type; long_term for stable preferences and facts.',
+          },
+          category: {
+            type: 'string',
+            enum: ['preference', 'knowledge', 'event', 'skill', 'fact'],
+            description: 'Memory category; preference for likes/dislikes, fact for personal data.',
+          },
+          importance: {
+            type: 'number',
+            description: 'How important it is, 0..1. Explicit preferences ~0.9, facts/habits ~0.7.',
+          },
+          tags: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Optional short tags (max 8).',
+          },
+        },
+        required: ['content'],
       },
     },
   },
@@ -685,8 +728,8 @@ export const TOOL_DEFINITIONS = [
       name: 'update_memory',
       description:
         'Edit an existing memory of the user, by id (get the id with recall_memory first). Use it only ' +
-        'when the user asks to correct, update or forget something you had memorized. Every change is ' +
-        'audited and can be undone with revert_change.',
+        'when the user asks to correct or update something you had memorized. To forget or archive a ' +
+        'memory, use forget_memory instead. Every change is audited and can be undone with revert_change.',
       parameters: {
         type: 'object',
         properties: {
@@ -696,6 +739,23 @@ export const TOOL_DEFINITIONS = [
           category: { type: 'string', description: 'New category' },
           type: { type: 'string', description: 'New memory type' },
           tags: { type: 'array', items: { type: 'string' }, description: 'Replacement tags' },
+        },
+        required: ['id'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'forget_memory',
+      description:
+        'Archive a memory the user asks to forget, by id (get the id with recall_memory first). ' +
+        'Archiving hides it from semantic recall but does not hard-delete it; the change is audited ' +
+        'and can be undone with revert_change. Use update_memory for corrections instead.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Memory id (uuid), obtained from recall_memory' },
         },
         required: ['id'],
       },
@@ -728,8 +788,8 @@ export const TOOL_DEFINITIONS = [
       name: 'revert_change',
       description:
         'Undo a previous data change made by ARIA on a memory or a cloud note, restoring its previous ' +
-        'value. Pass changeId (returned by update_memory / update_cloud_note), or entity + entityId to ' +
-        'undo the latest change on that item.',
+        'value. Pass changeId (returned by update_memory / forget_memory / update_cloud_note), or entity ' +
+        '+ entityId to undo the latest change on that item.',
       parameters: {
         type: 'object',
         properties: {
@@ -766,6 +826,8 @@ export async function executeToolCall(toolCall: ToolCall): Promise<string> {
       return semanticSearchVault(args.query)
     case 'recall_memory':
       return recallMemory(args.query)
+    case 'save_memory':
+      return saveMemoryTool(args)
     case 'open_app':
       return openApp(args.app, args.args)
     case 'send_email':
@@ -798,6 +860,8 @@ export async function executeToolCall(toolCall: ToolCall): Promise<string> {
       return readCloudNote(args.title, args.offset)
     case 'update_memory':
       return updateMemoryTool(args)
+    case 'forget_memory':
+      return forgetMemoryTool(args)
     case 'update_cloud_note':
       return updateCloudNoteTool(args)
     case 'revert_change':
@@ -1019,8 +1083,6 @@ async function readCloudNote(title?: unknown, offset?: unknown): Promise<string>
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Tope de texto de una memoria (una memoria es una frase, no un documento). */
-const MEMORY_CONTENT_MAX = 2000
 /** Topes de una nota de la nube. */
 const NOTE_TITLE_MAX = 200
 const NOTE_CONTENT_MAX = 50000
@@ -1033,6 +1095,7 @@ function memorySnapshot(m: {
   importance: number
   confidence: number
   tags: string[]
+  isCompressed: boolean
 }) {
   return {
     type: m.type,
@@ -1041,11 +1104,152 @@ function memorySnapshot(m: {
     importance: m.importance,
     confidence: m.confidence,
     tags: m.tags,
+    // Se audita para que revert_change pueda restaurar también el archivado.
+    isCompressed: m.isCompressed,
   }
 }
 
 function noteSnapshot(n: { title: string; content: string; tags: string[]; pinned: boolean }) {
   return { title: n.title, content: n.content, tags: n.tags, pinned: n.pinned }
+}
+
+/**
+ * Guardado explícito de una memoria. A diferencia de la extracción de fondo,
+ * aquí el modelo decide el texto, la categoría y la importancia, y recibe el id
+ * para poder confirmarlo al usuario.
+ */
+async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
+  const content = typeof args.content === 'string' ? args.content.trim() : ''
+  if (!content) return JSON.stringify({ error: 'Falta el contenido de la memoria' })
+  if (content.length > MEMORY_CONTENT_MAX) {
+    return JSON.stringify({ error: `El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres` })
+  }
+
+  const memory = await import('@/app/lib/memory')
+  const types = new Set<string>(Object.values(memory.MEMORY_TYPES))
+  const categories = new Set<string>(Object.values(memory.MEMORY_CATEGORIES))
+
+  const type = typeof args.type === 'string' && args.type.trim() ? args.type.trim() : 'long_term'
+  if (!types.has(type)) {
+    return JSON.stringify({ error: `Tipo de memoria no válido. Usa: ${[...types].join(', ')}` })
+  }
+  const category = typeof args.category === 'string' && args.category.trim() ? args.category.trim() : 'fact'
+  if (!categories.has(category)) {
+    return JSON.stringify({ error: `Categoría no válida. Usa: ${[...categories].join(', ')}` })
+  }
+
+  let importance = 0.7
+  if (args.importance !== undefined) {
+    const n = Number(args.importance)
+    if (!Number.isFinite(n) || n < 0 || n > 1) {
+      return JSON.stringify({ error: 'importance debe ser un número entre 0 y 1' })
+    }
+    importance = n
+  }
+
+  const tags = Array.isArray(args.tags)
+    ? args.tags
+        .filter((t): t is string => typeof t === 'string')
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 8)
+    : []
+
+  const saved = await memory.createMemory({
+    type,
+    category,
+    content,
+    importance,
+    confidence: 0.9,
+    tags,
+    source: 'assistant',
+  })
+
+  const warnings: string[] = []
+  if (saved.embeddingPending) {
+    warnings.push(
+      'La memoria se guardó, pero sin embedding (cuota de Workers AI). ' +
+        'No aparecerá en la búsqueda semántica hasta reindexar.',
+    )
+  }
+  if (saved.conflicts && saved.conflicts.length > 0) {
+    warnings.push(
+      'Hay memorias parecidas que podrían contradecirla. ' +
+        'Revisalas y, si quedaron obsoletas, archivalas con forget_memory (reversible).',
+    )
+  }
+
+  return JSON.stringify({
+    success: true,
+    message: saved.merged ? 'Memoria existente reforzada.' : 'Memoria guardada.',
+    id: saved.id,
+    memory: {
+      content: saved.content,
+      type: saved.type,
+      category: saved.category,
+      importance: saved.importance,
+      tags: saved.tags,
+    },
+    ...(saved.merged ? { merged: true } : {}),
+    ...(saved.conflicts && saved.conflicts.length > 0
+      ? { conflicts: saved.conflicts }
+      : {}),
+    ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}),
+  })
+}
+
+/**
+ * Olvido reversible: archiva (`isCompressed=true`) en vez de borrar. La
+ * auditoría guarda el valor anterior, así que `revert_change` la restaura.
+ */
+async function forgetMemoryTool(args: Record<string, unknown>): Promise<string> {
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  if (!UUID_RE.test(id)) {
+    return JSON.stringify({ error: 'Falta un id de memoria válido (uuid). Obtenlo con recall_memory.' })
+  }
+
+  const [memory, changelog] = await Promise.all([
+    import('@/app/lib/memory'),
+    import('@/app/lib/changelog'),
+  ])
+
+  const before = await memory.findMemoryById(id)
+  if (!before) return JSON.stringify({ error: `No encontré una memoria con id ${id}` })
+  if (before.isCompressed) {
+    return JSON.stringify({
+      success: true,
+      message: 'Esa memoria ya estaba archivada.',
+      id,
+      alreadyArchived: true,
+    })
+  }
+
+  const recent = await changelog.countRecentChanges('memory', id)
+  if (recent >= changelog.MAX_CHANGES_PER_MINUTE) {
+    return JSON.stringify({
+      error: `Demasiados cambios seguidos en esta memoria (límite ${changelog.MAX_CHANGES_PER_MINUTE}/min). Esperá un momento.`,
+    })
+  }
+
+  const updated = await memory.updateMemory(id, { isCompressed: true })
+  const change = await changelog.recordChange({
+    entity: 'memory',
+    entityId: id,
+    before: memorySnapshot(before),
+    after: memorySnapshot(updated),
+  })
+
+  return JSON.stringify({
+    success: true,
+    message: 'Memoria archivada. Podés deshacerlo con revert_change.',
+    id,
+    changeId: change.id,
+    memory: {
+      content: updated.content,
+      category: updated.category,
+      isCompressed: updated.isCompressed,
+    },
+  })
 }
 
 async function updateMemoryTool(args: Record<string, unknown>): Promise<string> {
@@ -1391,8 +1595,8 @@ async function semanticSearchVault(query: string): Promise<string> {
 
 async function recallMemory(query: string): Promise<string> {
   try {
-    const { searchSemanticMemories } = await import('@/app/lib/memory')
-    const memories = await searchSemanticMemories(query, 5, 0.4)
+    const { searchMemoriesHybrid } = await import('@/app/lib/memory')
+    const memories = await searchMemoriesHybrid(query, 5, 0.4)
     if (memories.length === 0) {
       return JSON.stringify({ memories: [], note: 'No hay memorias relevantes sobre este tema' })
     }
@@ -1405,6 +1609,7 @@ async function recallMemory(query: string): Promise<string> {
         content: m.content,
         importance: m.importance,
         similarity: m.similarity,
+        match: m.match,
         recalledAt: m.createdAt.toISOString(),
       })),
     })
@@ -1771,8 +1976,8 @@ export async function callGroqWithTools(
   forceSearch = false,
   /**
    * Si se indica, solo se ofrecen estas herramientas. Útil para canales donde
-   * algunas no tienen sentido: `open_app` no puede funcionar por WhatsApp (no hay
-   * agente local), así que allí se excluye.
+   * algunas no tienen sentido: `open_app` necesita el agente local, así que se
+   * excluye en canales remotos.
    */
   allowedTools?: string[],
   /** Proveedor del modelo (Groq por defecto). Permite enrutar a otro gateway. */

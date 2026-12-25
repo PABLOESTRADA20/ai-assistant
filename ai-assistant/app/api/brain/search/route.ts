@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { withAuth, jsonError } from '@/app/lib/api'
+import { withRoute, jsonError } from '@/app/lib/api'
 
 /**
  * Búsqueda unificada del cerebro: memoria a largo plazo + notas de la carpeta
@@ -11,7 +11,7 @@ import { withAuth, jsonError } from '@/app/lib/api'
  * Devuelve `{ hits: BrainHit[] }`, cada uno con `kind` ('memory' | 'note' |
  * 'vault' | 'message'), `content`, `snippet`, `score` (0..1) y origen.
  */
-export const POST = withAuth(async (req: Request) => {
+export const POST = withRoute(async (req: Request) => {
   try {
     const body = (await req.json()) as {
       query?: unknown

@@ -27,16 +27,16 @@ Repo: `PABLOESTRADA20/ai-assistant`. Usuario único (no multiusuario), confirmad
 | Selección de tools | `selectTools` + `TOOL_GROUPS` + regex | elige schemas según la orden en lenguaje natural |
 | GitHub / GitLab | `git.ts` distribuye a `github.ts` / `gitlab.ts` sobre `git-common.ts` | PRs, MRs, checks, borrado, auto-fusión |
 | Índice de código | `CodeChunk` + `searchCode` (vectorial + léxica) | herramienta `search_code`, `REPO_MAP.md` |
-| Memorias y notas | `VaultNote`, `Note`, `ChangeLog` | `update_memory`, `update_cloud_note`, `revert_change` |
+| Memorias y notas | `VaultNote`, `Note`, `ChangeLog`, `Memory` | `save_memory`, `forget_memory`, `update_memory`, `update_cloud_note`, `revert_change` |
 | Cerebro / vault | notas copiadas al vault de Obsidian e indexadas | `npm run docs:vault`, `VaultNote` |
 | Modelo | base de Cloudflare + Groq + adaptadores LoRA | Fase 6 descartada; ver [[Piloto/Piloto de trazas]] |
 | Agente local | ejecuta comandos con política de destinos | `ARIA_ALLOW_ANY` **no** permite ejecutables por ruta |
 
 ## Runtime
 
-- Next 16.4.6 + React 18.3.1 + Tailwind 3.4.x, empaquetado con OpenNext 1.20.17 para **workerd** (Cloudflare Workers).
+- Next 16.4.6 + React 18.3.x + Tailwind 3.4.x, empaquetado con OpenNext 1.21.0 para **workerd** (Cloudflare Workers).
 - Prisma 7.10.1 (cliente regenerado limpio; `client.ts` + `query_compiler_fast_bg.wasm`).
-- Vitest 5.1.0 con `maxWorkers: 4`; ESLint 9.39.5 con `eslint.config.mjs`.
+- Vitest 5.1.2 con `maxWorkers: 4`; ESLint 9.39.5 con `eslint.config.mjs`.
 - El build se centralizó en `npm run build:worker` con parche WASM, sin bandera de versión. Detalles en [[Infraestructura]].
 
 ## Flujo de cambio seguro

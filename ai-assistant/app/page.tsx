@@ -14,7 +14,7 @@ import { useTTS } from './hooks/useTTS'
 
 import { Message, Conversation, ToolInvocation, SourceRef, ContextInfo, AVAILABLE_MODELS } from './types'
 import { checkLocalAgent, openAppLocally, saveLocalToken } from './lib/local-agent'
-import { streamChat, UnauthorizedError } from './lib/chat-client'
+import { streamChat } from './lib/chat-client'
 import { loadDraft, saveDraft } from './lib/chat-draft'
 import { downloadBlob } from './lib/download'
 import { ERROR_MESSAGE_PREFIX } from './lib/error-message'
@@ -25,20 +25,13 @@ import {
   deleteConversation,
   generateTitle,
 } from './lib/store'
-import LoginScreen from './components/LoginScreen'
 import CountachViewer, { type SceneStatus } from './components/scene/CountachViewer'
 import AriaMark from './components/AriaMark'
 import InstallButton from './components/InstallButton'
 import QuotaBadge from './components/QuotaBadge'
 import { useQuota } from './hooks/useQuota'
 import { usePausableInterval } from './hooks/usePausableInterval'
-import {
-  apiFetch,
-  fetchAuthInfo,
-  getToken,
-  UNAUTHORIZED_EVENT,
-} from './lib/auth-client'
-import type { OAuthProvider } from './lib/oauth'
+import { apiFetch } from './lib/http'
 
 // Paneles laterales: viven en chunks aparte y se descargan recién al abrirlos
 // (T1 de la fase de rendimiento). `ssr: false` porque son overlays que solo
@@ -80,8 +73,6 @@ export default function Home() {
   }, [activeId])
   const [isLoading, setIsLoading] = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
-  const [authState, setAuthState] = useState<'checking' | 'needed' | 'ready'>('checking')
-  const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
   const [streamingContent, setStreamingContent] = useState('')
   const [streamingTools, setStreamingTools] = useState<ToolInvocation[]>([])
   const [streamingSources, setStreamingSources] = useState<SourceRef[]>([])
@@ -112,48 +103,9 @@ export default function Home() {
   // Voz de salida (TTS). `prime` desbloquea la síntesis en iOS durante un gesto.
   const { speak, stop: stopSpeech, prime } = useTTS()
 
-  // Comprobar si la app pide clave y, si hay una guardada, validarla antes de
-  // cargar nada. Evita mostrar conversaciones o lanzar peticiones a ciegas.
+  // Cargar las conversaciones al arrancar. El acceso ya está resuelto por
+  // el Basic Auth del Worker antes de que la petición llegue a Next.
   useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      const { required, providers } = await fetchAuthInfo()
-      if (cancelled) return
-      setOauthProviders(providers)
-      if (!required) {
-        setAuthState('ready')
-        return
-      }
-      if (!getToken()) {
-        setAuthState('needed')
-        return
-      }
-      try {
-        const res = await apiFetch('/api/conversations')
-        if (cancelled) return
-        setAuthState(res.ok ? 'ready' : 'needed')
-      } catch {
-        // Sin red no se puede validar ahora: dejamos entrar y que las peticiones
-        // posteriores decidan (un 401 devuelve al login).
-        if (!cancelled) setAuthState('ready')
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  // Si una peticion posterior recibe 401, volver al login.
-  useEffect(() => {
-    const onUnauthorized = () => setAuthState('needed')
-    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-  }, [])
-
-  // Load conversations from API once authenticated
-  useEffect(() => {
-    if (authState !== 'ready') return
-
     getConversations()
       .then((stored) => {
         setConversations(stored)
@@ -170,7 +122,7 @@ export default function Home() {
 
     // Pre-index the Obsidian vault on startup (best-effort)
     apiFetch('/api/vault/index', { method: 'GET' }).catch(() => {})
-  }, [authState])
+  }, [])
 
   // Apply theme
   useEffect(() => {
@@ -197,24 +149,20 @@ export default function Home() {
   }, [])
 
   // Red de seguridad: pase lo que pase, no quedarse atascado en la pantalla de
-  // carga. Si a los 12 s seguimos arrancando, entramos igual; las peticiones
-  // posteriores resolverán la sesión (un 401 devuelve al login).
+  // carga. Si a los 12 s seguimos arrancando, entramos igual.
   useEffect(() => {
-    const t = setTimeout(() => {
-      setInitialLoading(false)
-      setAuthState((s) => (s === 'checking' ? (getToken() ? 'ready' : 'needed') : s))
-    }, 12_000)
+    const t = setTimeout(() => setInitialLoading(false), 12_000)
     return () => clearTimeout(t)
   }, [])
 
   // Marca de "la app ya arrancó" para el aviso de emergencia del HTML. Si está,
   // ocultamos ese aviso por si había aparecido mientras cargaba.
   useEffect(() => {
-    if (authState === 'checking' || initialLoading) return
+    if (initialLoading) return
     ;(window as Window & { __ariaBooted?: boolean }).__ariaBooted = true
     const el = document.getElementById('aria-boot-fallback')
     if (el) el.style.display = 'none'
-  }, [authState, initialLoading])
+  }, [initialLoading])
 
   // Preferencia de voz: persistente entre recargas.
   useEffect(() => {
@@ -421,8 +369,6 @@ export default function Home() {
         // Voz: se lee la respuesta final (no el streaming, que sería entrecortado).
         if (autoSpeak && result.content.trim()) speak(result.content)
       } catch (err: unknown) {
-        // 401: apiFetch ya limpió el token y la app volvió al login.
-        if (err instanceof UnauthorizedError) return
         if (err instanceof Error && err.name === 'AbortError') {
           // Stream cortado a mitad: conservar lo que ya se generó.
           if (streamingContent || streamingTools.length > 0 || streamingSources.length > 0) {
@@ -691,7 +637,7 @@ export default function Home() {
     window.location.reload()
   }
 
-  if (authState === 'checking' || (authState === 'ready' && initialLoading)) {
+  if (initialLoading) {
     return (
       <div className="relative flex h-dvh items-center justify-center" style={{ background: 'var(--app-bg)' }}>
         <CountachViewer neuralOpacity={0.35} enabled={threeDEnabled} onStatusChange={setThreeDStatus} />
@@ -724,15 +670,6 @@ export default function Home() {
           )}
         </div>
       </div>
-    )
-  }
-
-  if (authState === 'needed') {
-    return (
-      <LoginScreen
-        providers={oauthProviders}
-        onSuccess={() => setAuthState('ready')}
-      />
     )
   }
 

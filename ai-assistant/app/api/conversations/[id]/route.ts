@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/app/lib/prisma'
-import { withAuth } from '@/app/lib/api'
+import { withRoute } from '@/app/lib/api'
 import { hydrateMessages, persistMessages } from '@/app/lib/persist-messages'
 
-export const GET = withAuth(async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+export const GET = withRoute(async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
   try {
     const conversation = await prisma.conversation.findUnique({
@@ -22,7 +22,7 @@ export const GET = withAuth(async (req: NextRequest, { params }: { params: Promi
   }
 })
 
-export const PUT = withAuth(async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+export const PUT = withRoute(async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
   try {
     const body = await req.json()
@@ -51,7 +51,7 @@ export const PUT = withAuth(async (req: NextRequest, { params }: { params: Promi
   }
 })
 
-export const DELETE = withAuth(async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+export const DELETE = withRoute(async (req: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
   try {
     await prisma.conversation.delete({ where: { id } })

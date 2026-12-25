@@ -3,7 +3,12 @@
 > Generado por `npm run db:index-code`. **No editar a mano**: se vuelve a
 > escribir solo si cambia algo. Es un índice de orientación del repo (rutas
 > y símbolos) pensado para personas y para futuras herramientas: hoy NINGÚN
-> código de la app lo lee — la app consulta `search_code`.
+> código de la app lo lee - la app consulta `search_code`.
+>
+> Nota (2026-12-21 / 2026-12-22): se quitaron a mano las entradas del
+> login/OAuth retirado y se añadieron las de `basic-auth.ts` y
+> `worker-entry.mjs`; la próxima ejecución de `npm run db:index-code`
+> regenerará este mapa completo.
 
 - Ficheros indexados: 215
 - De ellos, con símbolos: 155
@@ -13,7 +18,8 @@
 ## (raíz)
 - `next.config.js` → nextConfig
 - `tailwind.config.ts` → config
-- `vitest.config.ts` → wasmModuleConvention
+- `vitest.config.mts` → wasmModuleConvention
+- `worker-entry.mjs` → fetch (Basic Auth + OpenNext)
 
 ## app/
 - `app/error.tsx` → clearAndReload, Error
@@ -21,9 +27,6 @@
 - `app/layout.tsx` → metadata, BOOT_WATCHDOG, viewport, RootLayout
 - `app/manifest.ts` → manifest
 - `app/page.tsx` → Home, MemoryInspector, formatRemaining
-
-## app/api/auth/
-- `app/api/auth/route.ts` → GET
 
 ## app/api/brain/search/
 - `app/api/brain/search/route.ts` → POST
@@ -73,9 +76,6 @@
 ## app/api/vault/index/
 - `app/api/vault/index/route.ts` → GET
 
-## app/api/whatsapp/webhook/
-- `app/api/whatsapp/webhook/route.ts` → dynamic, GET, POST, handleMessages, getOrCreateWhatsAppConversation, WHATSAPP_TOOLS
-
 ## app/components/
 - `app/components/AriaMark.tsx` → Props
 - `app/components/ChatContainer.tsx` → ChatContainer, Props
@@ -83,7 +83,6 @@
 - `app/components/CodeHighlighter.tsx` → Props, CodeHighlighter
 - `app/components/GithubRepos.tsx` → GithubRepos, Repo
 - `app/components/InstallButton.tsx` → InstallButton, BeforeInstallPromptEvent, readCaptured, detectPlatform
-- `app/components/LoginScreen.tsx` → LoginScreen, Props
 - `app/components/MemoryInspector.tsx` → MemoryInspector, StatChip, TYPE_LABELS
 - `app/components/MessageBubble.tsx` → MessageBubble, CodeHighlighter, CopyButton, CodeBlock, SpeakButton
 - `app/components/ModelSelector.tsx` → ModelSelector, Props
@@ -116,16 +115,15 @@
 - `app/hooks/useVoiceInput.ts` → useVoiceInput, pickAudioMime, SpeechRecognitionLike, Options, VoiceState
 
 ## app/lib/
-- `app/lib/api.ts` → readJson, jsonError, withAuth, RouteContext
-- `app/lib/aria-core.ts` → AriaContext, buildAriaContext, MEMORY_MAX_LINES, trimMemoryLine, composeMemoryBlock, rememberTurn, MIN_COMPACT_MESSAGES, CompactionPlan, planCompaction, compactConversation, buildContextMessages, MemoryLine, GROQ_API, SYSTEM_PROMPT, GroqModelConfig, MODEL_CONFIG, LOOKS_LIKE_ORDER, WANTS_CURRENT, wantsWebSearch, TOOL_GROUPS, RX_CODE_REVIEW, RX_CODE_SEARCH, RX_GITHUB_WRITE, RX_MATH, RX_WRITE_VERB, RX_NOTE_MENTION, selectTools, generateSummary
+- `app/lib/api.ts` → readJson, jsonError, jsonInvalid, withRoute, RouteContext
+- `app/lib/aria-core.ts` → AriaContext, buildAriaContext, MEMORY_MAX_LINES, trimMemoryLine, composeMemoryBlock, rememberTurn, MIN_COMPACT_MESSAGES, CompactionPlan, planCompaction, compactConversation, buildContextMessages, MemoryLine, GROQ_API, SYSTEM_PROMPT, GroqModelConfig, MODEL_CONFIG, LOOKS_LIKE_ORDER, WANTS_CURRENT, wantsWebSearch, TOOL_GROUPS, RX_CODE_REVIEW, RX_CODE_SEARCH, RX_GITHUB_WRITE, RX_MATH, RX_WRITE_VERB, RX_NOTE_MENTION, RX_MEMORY_SAVE, RX_MEMORY_FORGET, selectTools, generateSummary
 - `app/lib/aria-reply.ts` → TextReplyOptions, drainToText, generateTextReply
-- `app/lib/auth-client.ts` → apiFetch, TOKEN_KEY, getToken, setToken, authHeaders, fetchWithTimeout, fetchAuthRequired, verifyToken
-- `app/lib/auth.ts` → getAccessToken, isAuthorized, extractToken, safeEqual, requireAuth
 - `app/lib/background.ts` → registerBackground
 - `app/lib/base64.ts` → decodeBase64, encodeBase64
+- `app/lib/basic-auth.ts` → BASIC_AUTH_USER, BASIC_AUTH_PASSWORD_ENV, parseBasicAuthorization, verifyBasicAuth, basicAuthChallengeResponse, basicAuthUnconfiguredResponse, basicAuthGuard
 - `app/lib/brain.ts` → vaultCandidate, safeQuery, MemoryRow, Candidate, rankBoost, RANK_BOOST_MAX, BrainSearchOptions, BrainHit, BrainKind, mirrorNoteToMemory, jaccard, contentTokens, DEDUPE_JACCARD, labelHit, normalizeLexical, lexicalSim, orFuse, dedupeHits, removeMirroredNote, NOTE_TAG_PREFIX, searchBrain, memoryHit
 - `app/lib/changelog.ts` → ChangeEntity, ChangeRecord, toRecord, jsonParam, countRecentChanges, recordChange, getChange, latestChange, markReverted
-- `app/lib/chat-client.ts` → isRetryable, streamChat, MODEL_FALLBACK_ORDER, UnauthorizedError, StreamChatOptions, StreamChatResult
+- `app/lib/chat-client.ts` → isRetryable, streamChat, MODEL_FALLBACK_ORDER, StreamChatOptions, StreamChatResult
 - `app/lib/chat-draft.ts` → saveDraft, DRAFT_PREFIX, draftKey, defaultStorage, loadDraft
 - `app/lib/chat-events.ts` → sourcesEvent, contextEvent, modelSwitchEvent, ModelSwitchReason
 - `app/lib/code-index.ts` → CODE_SKIP_DIRS, codeChunkText, chunkCode, CODE_INDEX_EXTENSIONS, fuseCodeScores, CodeChunkKind, CodeChunkInput, CodeSearchOptions, LANG_BY_EXT, langFromPath, isIndexedFile, hashContent, regexEnd, startsRegex, braceDelta, splitLong, searchCode, safeCodeQuery, Row, declInfo, formatCodeLocation
@@ -140,10 +138,11 @@
 - `app/lib/git.ts` → GitChange, gitMergePullRequest, gitDeleteFiles, gitGetCheckRuns, gitApplyPatch, gitCreatePullRequest, gitListIssues, gitReadFile, gitListFiles, gitRepoOverview, gitVerifyRepo, resolve, notImplemented, invalid
 - `app/lib/github.ts` → deleteFiles, GithubMergeInput, mergePullRequest, GithubCheckRunsInput, GhCheckRun, clip, getCheckRuns, repoOverview, listFiles, readFile, readFileByLines, listIssues, GithubRepoSummary, normalizeGithubUser, mapRepoSummaries, githubAutoMergeEnabled, listMyRepos, GITHUB_LIMITS, GITHUB_API, MAX_FIX_ATTEMPTS, parseRepo, getRepos, saveRepos, addRepo, removeRepo, verifyRepo, fixAttemptsKey, getFixAttempts, recordFixAttempt, ghFetch, describeError, createPullRequest, GithubPatchOp, GithubApplyPatchInput, applyPatch, GithubDeleteInput
 - `app/lib/gitlab.ts` → getCheckRuns, LIMITS, gitlabWriteEnabled, glFetch, glMessage, describeError, defaultBranch, verifyRepo, repoOverview, listFiles, readFile, readByLines, listIssues, fileBlobId, resolveTargetBranch, commit, createPullRequest, applyPatch, deleteFiles, pipelineState, mergePullRequest
+- `app/lib/http.ts` → apiFetch
 - `app/lib/llm-embed.ts` → embeddingCacheGet, hashEmbedText, MODEL, embed, localEmbed, viaRest, viaBinding, embeddingCacheSet
 - `app/lib/local-agent.ts` → headers, checkLocalAgent, openAppLocally, LocalAgentResult, agentToken, saveLocalToken
 - `app/lib/memory-extract.ts` → sanitizeJson, SYSTEM_PROMPT, GROQ_API, heuristicExtract, extractMemories, sanitizeExtracted
-- `app/lib/memory.ts` → MemoryUpdate, setContext, createMemory, findMemoryById, getMemoryById, toStored, StoredMemory, maybeConsolidate, searchMemories, reinforceMemories, MEMORY_TYPES, ConsolidateOptions, consolidateMemories, recordEpisode, getMemoryStats, updateWorkingMemory, getContext, MemoryFilters, searchSemanticMemories, updateMemory
+- `app/lib/memory.ts` → MemoryUpdate, setContext, createMemory, findMemoryById, getMemoryById, toStored, StoredMemory, maybeConsolidate, searchMemories, reinforceMemories, MEMORY_TYPES, MEMORY_CATEGORIES, ConsolidateOptions, consolidateMemories, recordEpisode, getMemoryStats, updateWorkingMemory, getContext, MemoryFilters, searchSemanticMemories, updateMemory
 - `app/lib/notes.ts` → deleteNote, NoteRecord, parseTags, toRecord, tagsJson, listNotes, getNote, findNote, saveNote, updateNote
 - `app/lib/num.ts` → clamp01, round01, round3
 - `app/lib/persist-messages.ts` → persistMessages, hydrateMessages, MessageInput
@@ -157,13 +156,11 @@
 - `app/lib/sse.ts` → readSseLines, openAiDelta
 - `app/lib/store.ts` → deleteConversation, getConversations, createConversation, updateConversation
 - `app/lib/tokens.ts` → estimateToolDefinitionsTokens, CHARS_PER_TOKEN, DEFAULT_CONTEXT_BUDGET, GROQ_FREE_TPM, estimateTokens, estimateMessagesTokens, trimMessagesToBudget, OutputBudgetOptions, fitOutputTokens
-- `app/lib/tools.ts` → sendEmailTool, TOOL_DEFINITIONS, groqFetch, revertChangeTool, getWeather, searchCodeTool, semanticSearchVault, recallMemory, MATH_CONSTANTS, MATH_FUNCTIONS, MathParser, calculate, getTime, webSearch, searchVault, readNote, saveNote, TOOL_INPUT_BUDGET, callGroqWithTools, listCloudNotes, readCloudNote, memorySnapshot, updateMemoryTool, updateCloudNoteTool, githubCreatePullRequest, githubListIssues, githubReadFile, executeToolCall, githubListFiles, githubRepoOverview, openApp, saveCloudNote, NOTE_READ_MAX, githubMergePullRequest, githubDeleteFile, githubGetCheckRuns, githubApplyPatch, GROQ_API, bodyModel
+- `app/lib/tools.ts` → sendEmailTool, TOOL_DEFINITIONS, groqFetch, revertChangeTool, getWeather, searchCodeTool, semanticSearchVault, recallMemory, MATH_CONSTANTS, MATH_FUNCTIONS, MathParser, calculate, getTime, webSearch, searchVault, readNote, saveNote, TOOL_INPUT_BUDGET, callGroqWithTools, listCloudNotes, readCloudNote, memorySnapshot, saveMemoryTool, forgetMemoryTool, updateMemoryTool, updateCloudNoteTool, githubCreatePullRequest, githubListIssues, githubReadFile, executeToolCall, githubListFiles, githubRepoOverview, openApp, saveCloudNote, NOTE_READ_MAX, githubMergePullRequest, githubDeleteFile, githubGetCheckRuns, githubApplyPatch, GROQ_API, bodyModel
 - `app/lib/truncate.ts` → normalizeOffset, TextWindow, sliceWindow, stubToolResult
 - `app/lib/vault-docs.ts` → DocSource, PROJECT_DOCS, firstHeading, vaultRelPath, renderDoc
 - `app/lib/vault-index.ts` → INDEX_FILE, isIndexFresh, buildIndex, semanticSearch, getVaultIndex, searchVaultIndex
 - `app/lib/web-search.ts` → searchWeb, USER_AGENT, WebSearchOutcome, decodeEntities, cache, getCachedJson, getJson, STOPWORDS, entityCandidates, DISAMBIGUATION, wikiSearch, subjectOf, splitQualifier, searchWikipedia, StackExchange, stackOverflowThrottled, searchStackOverflow, HnAlgolia, searchHackerNews, MdnSearch, searchMdn, EolCatalog, EolDetail, VERSION_INTENT, OFFICIAL_VERSION_SOURCES, officialVersion, searchVersions, RELEASE_SOURCES, releaseNotes, RELEASE_NOISE, topSections, searchReleases, FIRECRAWL_ENDPOINT, NEWS_INTENT, looksSpanish, FirecrawlResponse, searchFirecrawl, CODE_SIGNALS, WEB_SIGNALS, recentSearches, RELEASE_INTENT, SOURCES, filterRelevant
-- `app/lib/whatsapp-dedupe.ts` → TTL_MS
-- `app/lib/whatsapp.ts` → parseIncoming, markdownToWhatsApp, markWhatsAppRead, sendWhatsAppText, chunkText, safeEqualHex, verifyTokenMatches, verifyMetaSignature, allowedNumbers, GRAPH_VERSION
 - `app/lib/workers-ai.ts` → AiBinding, workersAiChatStream, ThinkFilter, LT, normalizeToOpenAiSse
 - `app/lib/zip.ts` → createZip, safeFileName, encoder, crc32, getCrcTable
 
@@ -194,17 +191,17 @@
 
 ## tests/integration/
 - `tests/integration/brain.test.ts` → marker, RUN
-- `tests/integration/conversations-persist.test.ts` → auth, RUN
+- `tests/integration/conversations-persist.test.ts` → RUN
 - `tests/integration/embedding-cache.test.ts` → vec, RUN
 - `tests/integration/memory.test.ts` → marker, RUN
 - `tests/integration/quota-api.test.ts` → RUN
 - `tests/integration/working-memory.test.ts` → marker, RUN
 
 ## tests/unit/
+- `tests/unit/api.test.ts` → withRoute
 - `tests/unit/aria-core.test.ts` → user
-- `tests/unit/auth.test.ts` → saved, req
 - `tests/unit/brain.test.ts` → hitAt, makeHit
-- `tests/unit/build-scripts.test.ts` → here, deployWorkflow
+- `tests/unit/build-scripts.test.ts` → here, deployWorkflow, ciWorkflow
 - `tests/unit/chat-draft.test.ts` → fakeStorage
 - `tests/unit/code-index.test.ts` → fn
 - `tests/unit/context-info.test.ts` → base
@@ -213,6 +210,7 @@
 - `tests/unit/github-limits.test.ts` → stubGithub, b64
 - `tests/unit/github-patch.test.ts` → json, b64
 - `tests/unit/github-write.test.ts` → enableWrite, json, restoreEnv
+- `tests/unit/http.test.ts` → fetchMock
 - `tests/unit/local-agent-policy.test.ts` → existsOnly
 - `tests/unit/lora-dataset.test.ts` → a, conv
 - `tests/unit/quota-info.test.ts` → quota
@@ -220,9 +218,6 @@
 - `tests/unit/sources.test.ts` → vaultHit, messageHit, noteHit, memHit
 - `tests/unit/sse.test.ts` → streamOf, collect
 - `tests/unit/tools-rounds.test.ts` → finalText, ReqMessage, toolCallTurn
-- `tests/unit/whatsapp-dedupe.test.ts` → create, SEVEN_DAYS_MS
-- `tests/unit/whatsapp-webhook.test.ts` → validPost, getRequest, postRequest, sign, replyMock, prismaMock, payload
-- `tests/unit/whatsapp.test.ts` → sign
 
 ## training/
 - `training/upload-lora.mjs` → listar, cf, leerEnv, args, DESDE_UNSLOTH, BASES, id, existente, modelo, base, baseOriginal, mb, creado

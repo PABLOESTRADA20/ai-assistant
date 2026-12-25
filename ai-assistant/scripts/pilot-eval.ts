@@ -1,16 +1,18 @@
 /**
  * Evalúa las trazas del piloto y guarda los veredictos en data/traces/eval.jsonl.
  *
- *   npm run pilot:eval            # solo trazas del modo LLM
+ *   npm run pilot:eval            # trazas del modo LLM y del batch
  *   npm run pilot:eval -- --all   # incluye el demo determinista
+ *   npm run pilot:eval -- --traces=... --evals=...   # rutas alternativas
  *
- * Los tests propuestos se ejecutan en un worktree temporal creado desde HEAD.
- * No hay red, no se consulta la BD, no se despliega y nunca se escribe sobre el
+ * Cada traza se ejecuta en un worktree del commit base (`meta.baseCommit`), no
+ * siempre en HEAD. Las trazas viejas sin `baseCommit` conservan el
+ * comportamiento anterior. Varias propuestas del mismo commit reutilizan el
+ * mismo worktree. No hay red, no se consulta la BD y nunca se escribe sobre el
  * árbol de trabajo real. Los códigos peligrosos se descartan antes de ejecutar.
  */
 
-import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import {
@@ -19,26 +21,34 @@ import {
   cleanLog,
   evaluatePrSummary,
   evaluateTestProposal,
+  planEvalWorktrees,
   serializeEvalRecord,
+  worktreeSlug,
   type ProposalEval,
-  type VitestResult,
 } from '../app/lib/pilot-eval'
 import { parsePrSummary, parseTestProposal } from '../app/lib/pilot-tasks'
-import type { PilotEvalVerdict, PilotTrace } from '../app/lib/pilot-traces'
+import type { PilotEvalRecord, PilotTrace } from '../app/lib/pilot-traces'
+import { runVitest } from './lib/vitest'
+import { addWorktree, projectPrefix, projectRoot, removeWorktree } from './lib/worktree'
 
-const TRACES = resolve('data/traces/pilot.jsonl')
-const EVALS = resolve('data/traces/eval.jsonl')
-const WORKTREE = resolve('.tmp/pilot-eval')
+function option(name: string, fallback: string): string {
+  const flag = `--${name}`
+  const argv = process.argv.slice(2)
+  const index = argv.indexOf(flag)
+  if (index >= 0) {
+    const next = argv[index + 1]
+    if (next && !next.startsWith('--')) return next
+  }
+  const prefixed = argv.find((item) => item.startsWith(`${flag}=`))
+  return prefixed ? prefixed.slice(flag.length + 1) : fallback
+}
+
+const TRACES = resolve(option('traces', 'data/traces/pilot.jsonl'))
+const EVALS = resolve(option('evals', 'data/traces/eval.jsonl'))
+const WORKTREES = resolve('.tmp/pilot-eval')
 
 /** El repo tiene el proyecto en un subdirectorio (`ai-assistant/`). */
-const PREFIX = execFileSync('git', ['rev-parse', '--show-prefix'], { encoding: 'utf8' })
-  .trim()
-  .replace(/\\/g, '/')
-const PROJECT = PREFIX ? join(WORKTREE, PREFIX) : WORKTREE
-
-function git(args: string[]): void {
-  execFileSync('git', args, { stdio: 'ignore' })
-}
+const PREFIX = projectPrefix()
 
 function readTraces(includeAll: boolean): PilotTrace[] {
   if (!existsSync(TRACES)) return []
@@ -52,23 +62,10 @@ function readTraces(includeAll: boolean): PilotTrace[] {
         return []
       }
     })
-    .filter((trace) => includeAll || trace.meta?.mode === 'llm')
-}
-
-function runVitest(file: string, cwd: string): VitestResult {
-  const cli = resolve('node_modules/vitest/vitest.mjs')
-  if (!existsSync(cli)) throw new Error(`No se encontró vitest en ${cli}.`)
-
-  const result = spawnSync(process.execPath, [cli, 'run', file], {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 8 * 1024 * 1024,
-  })
-  return {
-    exitCode: result.status ?? 1,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? (result.error ? String(result.error) : ''),
-  }
+    .filter(
+      (trace) =>
+        includeAll || trace.meta?.mode === 'llm' || trace.meta?.mode === 'batch',
+    )
 }
 
 function changedFilesOf(trace: PilotTrace): string[] {
@@ -80,123 +77,131 @@ function recordEval(
   trace: PilotTrace,
   evaluation: ProposalEval,
   details?: string,
-): void {
+): PilotEvalRecord {
+  const record = buildEvalRecord({ trace, evaluation, details })
   mkdirSync(dirname(EVALS), { recursive: true })
-  appendFileSync(
-    EVALS,
-    serializeEvalRecord(buildEvalRecord({ trace, evaluation, details })),
-    'utf8',
-  )
+  appendFileSync(EVALS, serializeEvalRecord(record), 'utf8')
+  return record
 }
 
-function evaluateTrace(trace: PilotTrace): void {
+function evaluateTrace(trace: PilotTrace, project: string): PilotEvalRecord {
   const changedFiles = changedFilesOf(trace)
-
 
   if (trace.task === 'test-generation') {
     const proposal = parseTestProposal(trace.output)
     if (!proposal) {
-      recordEval(
+      return recordEval(
         trace,
         { score: 0, reasons: ['formato inválido'], safeToRun: false, verdict: 'ci-failed' },
         trace.output.slice(0, 1_200),
       )
-      return
     }
 
     const base = evaluateTestProposal({
       proposal,
       changedFiles,
-      pathExists: (path) => existsSync(join(PROJECT, path)),
+      pathExists: (path) => existsSync(join(project, path)),
     })
 
-    if (!base.safeToRun) {
-      recordEval(trace, base, proposal.path)
-      return
-    }
+    if (!base.safeToRun) return recordEval(trace, base, proposal.path)
 
-    const file = join(PROJECT, proposal.path)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, proposal.code, 'utf8')
-    const result = runVitest(proposal.path, PROJECT)
-    recordEval(
-      trace,
-      applyVitestResult(base, result),
-      cleanLog(`${result.stdout}\n${result.stderr}`),
-    )
-    return
+    const file = join(project, proposal.path)
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, proposal.code, 'utf8')
+      const result = runVitest(proposal.path, project)
+      return recordEval(
+        trace,
+        applyVitestResult(base, result),
+        cleanLog(`${result.stdout}\n${result.stderr}`),
+      )
+    } finally {
+      // El worktree se reutiliza para varias trazas del mismo commit: no dejar
+      // propuestas anteriores que hagan fallar `pathExists` o se mezclen.
+      rmSync(file, { force: true })
+    }
   }
 
   const proposal = parsePrSummary(trace.output)
   if (!proposal) {
-    recordEval(
+    return recordEval(
       trace,
       { score: 0, reasons: ['formato inválido'], safeToRun: false, verdict: 'ci-failed' },
       trace.output.slice(0, 1_200),
     )
-    return
   }
-  recordEval(trace, evaluatePrSummary(proposal, changedFiles), trace.output.slice(0, 1_200))
+  return recordEval(trace, evaluatePrSummary(proposal, changedFiles), trace.output.slice(0, 1_200))
 }
 
-async function main(): Promise<void> {
+function main(): void {
   const traces = readTraces(process.argv.includes('--all'))
   if (!traces.length) {
     console.log('No hay trazas para evaluar (usa --all para incluir el demo).')
     return
   }
 
-  try {
-    git(['worktree', 'remove', '--force', WORKTREE])
-  } catch {
-    // Un worktree huérfano de una corrida anterior; se limpia abajo.
-  }
-  rmSync(WORKTREE, { recursive: true, force: true })
-  mkdirSync(dirname(WORKTREE), { recursive: true })
-  git(['worktree', 'add', '--detach', WORKTREE, 'HEAD'])
+  const plans = planEvalWorktrees(traces)
+  const evaluated: PilotEvalRecord[] = []
 
-  try {
-    for (const trace of traces) {
-      try {
-        evaluateTrace(trace)
-      } catch (err: unknown) {
-        recordEval(
-          trace,
-          {
-            score: 0,
-            reasons: ['error al evaluar'],
-            safeToRun: false,
-            verdict: 'ci-failed',
-          },
-          err instanceof Error ? err.message : String(err),
+  for (const plan of plans) {
+    const path = join(WORKTREES, worktreeSlug(plan.base))
+    let project: string
+
+    try {
+      addWorktree(path, plan.base ?? 'HEAD')
+      project = projectRoot(path, PREFIX)
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err)
+      for (const trace of plan.traces) {
+        evaluated.push(
+          recordEval(
+            trace,
+            {
+              score: 0,
+              reasons: ['commit base no disponible'],
+              safeToRun: false,
+              verdict: 'ci-failed',
+            },
+            detail,
+          ),
         )
       }
+      continue
     }
-  } finally {
+
     try {
-      git(['worktree', 'remove', '--force', WORKTREE])
-    } catch {
-      // Se fuerza el borrado del directorio de todas formas.
+      for (const trace of plan.traces) {
+        try {
+          evaluated.push(evaluateTrace(trace, project))
+        } catch (err: unknown) {
+          evaluated.push(
+            recordEval(
+              trace,
+              {
+                score: 0,
+                reasons: ['error al evaluar'],
+                safeToRun: false,
+                verdict: 'ci-failed',
+              },
+              err instanceof Error ? err.message : String(err),
+            ),
+          )
+        }
+      }
+    } finally {
+      removeWorktree(path)
     }
-    rmSync(WORKTREE, { recursive: true, force: true })
   }
 
-  const records = readFileSync(EVALS, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as { verdict: PilotEvalVerdict })
-  const latest = records.slice(-traces.length)
-  const passed = latest.filter((item) => item.verdict === 'ci-passed').length
-  const failed = latest.filter((item) => item.verdict === 'ci-failed').length
-  const review = latest.filter((item) => item.verdict === 'needs-review').length
+  const passed = evaluated.filter((item) => item.verdict === 'ci-passed').length
+  const failed = evaluated.filter((item) => item.verdict === 'ci-failed').length
+  const review = evaluated.filter((item) => item.verdict === 'needs-review').length
 
   console.log(
-    `Evaluadas ${latest.length} trazas: ${passed} ci-passed, ${failed} ci-failed, ` +
-      `${review} needs-review. Veredictos en ${EVALS}.`,
+    `Evaluadas ${evaluated.length} trazas en ${plans.length} commit(s) base: ` +
+      `${passed} ci-passed, ${failed} ci-failed, ${review} needs-review. ` +
+      `Veredictos en ${EVALS}.`,
   )
 }
 
-main().catch((err: unknown) => {
-  console.error('La evaluación falló:', err instanceof Error ? err.message : String(err))
-  process.exitCode = 1
-})
+main()

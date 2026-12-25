@@ -4,7 +4,7 @@
  * Hasta ahora toda la construcción del prompt (system prompt, memoria del
  * usuario, memoria de trabajo, resumen de la conversación) vivía dentro de
  * `app/api/chat/route.ts`, atada al streaming HTTP. Al abrir ARIA a otros
- * canales (WhatsApp, correo) que necesitan la misma inteligencia pero SIN SSE,
+ * canales (correo) que necesitan la misma inteligencia pero SIN SSE,
  * esa lógica se extrae aquí para no duplicarla ni bifurcar el comportamiento.
  *
  * Lo que queda en `chat/route.ts` es solo la capa HTTP: parsear la petición,
@@ -45,10 +45,10 @@ You can read repos, files and issues; ground every suggestion in what you read, 
 ## Code index
 search_code searches an index of the user's own project and returns path, lines and code: use it to locate where something lives before opening files. If it returns nothing, the local index may be missing or stale.
 
-## Cloud notes
-The ARIA cloud folder is the user's persistent notes store, exportable to Obsidian. Save a note when the user asks you to save, note down or remember something; ordinary preferences and facts are handled by memory. Write clean Markdown with a short title and list notes before assuming what is stored.
+## Notes and memory
+The cloud folder stores long Markdown documents (exportable to Obsidian); list notes first. save_memory stores short durable facts when the user asks to remember; recall_memory finds ids for update_memory/forget_memory (forget archives, revert_change undoes).
 
-When a tool is offered and it would improve your answer, use it. Cite your sources when you use web_search. Always aim to be the best engineer and teacher you can be.`
+When a tool is offered and it would improve your answer, use it. Always aim to be the best engineer and teacher you can be.`
 
 export interface GroqModelConfig {
   max_tokens: number
@@ -173,6 +173,10 @@ export const TOOL_GROUPS = {
     'github_merge_pull_request',
   ],
   memory: ['recall_memory'],
+  /** Guardado explícito: "recordá que...", "guardá en memoria...". */
+  memorySave: ['save_memory'],
+  /** Olvido reversible: archiva en vez de borrar. */
+  memoryForget: ['forget_memory'],
   /** Escritura sobre memorias (FASE 4); aparte de `memory` por el mismo motivo. */
   memoryWrite: ['update_memory'],
   /** Deshacer un cambio auditado (FASE 4). */
@@ -212,7 +216,16 @@ const RX_VAULT = /\b(vault|obsidian|\bnotas?\b|\bapuntes?\b|biblioteca)\b/i
 const RX_CLOUD_NOTES =
   /\b(nube|cloud|notas? de (?:aria|la nube)|guard[aá](?:me)? (?:una )?nota|mis notas)\b/i
 const RX_MEMORY =
-  /\b(recuerd[ao]s?|record[aá]s|recordar|te acord[aá]s|acordate|qu[eé] sab[eé]s de m[ií]|mis? preferencias?|preferencia sobre)/i
+  /\b(recuerd[ao]s?|record[aá]s?|recordar|te acord[aá]s|acordate|qu[eé] sab[eé]s de m[ií]|mis? preferencias?|preferencia sobre)/i
+/**
+ * Pedido explícito de guardar. Ojo con `\b` tras vocal acentuada: en JS `á`
+ * no es `\w`, así que "recordá" necesita `(?!\w)` y no `\b`.
+ */
+const RX_MEMORY_SAVE =
+  /\b(?:record[aá](?!s|\w)|recuerda(?!s|\w)|acordate|memoriz[aá](?!\w)|no (?:te )?olvid(?:es|és)|ten[eé] en cuenta)(?!\w)|\b(?:guard[aá](?:me)?|anot[aá](?:me)?)\s+(?:esto|eso|que|en (?:la )?memoria)\b/i
+/** Olvido: con "memoria/recuerdo" o con "olvidá que / borrá lo que". */
+const RX_MEMORY_FORGET =
+  /\b(?:olvid[aá](?:te)?|borr[aá]|elimin[aá])(?!\w)[^.!?]{0,40}\b(?:memorias?|recuerdos?)\b|\b(?:olvid[aá](?:te)?|borr[aá]|elimin[aá])(?!\w)\s+(?:que|lo que)\b/i
 const RX_TIME =
   /\b(qu[eé] hora|hora es|la hora|fecha de hoy|qu[eé] d[ií]a|d[ií]a es hoy|zona horaria|horario)\b/i
 const RX_MATH =
@@ -285,7 +298,13 @@ export function selectTools(
   // "nota(s)". Escribir: además, verbo de cambio sobre algo que está en la nube.
   if (notasEnLaNube || escribeNota) add(TOOL_GROUPS.cloudNotes)
   if (escribeNota || (notasEnLaNube && verboDeCambio)) add(TOOL_GROUPS.cloudNotesWrite)
-  if (RX_MEMORY.test(text) || RX_MEMORY_WRITE.test(text)) add(TOOL_GROUPS.memory)
+  const guardaMemoria = RX_MEMORY_SAVE.test(text)
+  const olvidaMemoria = RX_MEMORY_FORGET.test(text)
+  if (RX_MEMORY.test(text) || RX_MEMORY_WRITE.test(text) || guardaMemoria || olvidaMemoria) {
+    add(TOOL_GROUPS.memory)
+  }
+  if (guardaMemoria) add(TOOL_GROUPS.memorySave)
+  if (olvidaMemoria) add(TOOL_GROUPS.memoryForget)
   if (RX_MEMORY_WRITE.test(text)) add(TOOL_GROUPS.memoryWrite)
   if (RX_REVERT.test(text)) add(TOOL_GROUPS.revert)
   if (RX_TIME.test(text)) add(TOOL_GROUPS.time)
@@ -531,7 +550,7 @@ export interface AriaContext {
 /**
  * Construye el contexto completo de un turno: resumen + memoria a largo plazo
  * + memoria de trabajo + historial reciente. Es la parte del cerebro que
- * comparten el chat web, WhatsApp y el correo.
+ * comparten el chat web y el correo.
  */
 export async function buildAriaContext(
   messages: ChatMessage[],

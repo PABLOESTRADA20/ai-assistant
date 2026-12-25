@@ -27,12 +27,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: ARIA_ACCESS_TOKEN es obligatorio (fail-closed)
+      - name: Basic Auth debe estar configurado (fail-closed)
         env:
-          ARIA_ACCESS_TOKEN: ${{ secrets.ARIA_ACCESS_TOKEN }}
+          ARIA_BASIC_AUTH_PASSWORD: ${{ secrets.ARIA_BASIC_AUTH_PASSWORD }}
         run: |
-          if [ -z "$ARIA_ACCESS_TOKEN" ]; then
-            echo "::error::Falta el secret ARIA_ACCESS_TOKEN. En produccion la app debe estar cerrada, asi que el deploy aborta. Agregalo en Settings > Secrets and variables > Actions."
+          if [ -z "$ARIA_BASIC_AUTH_PASSWORD" ]; then
+            echo "::error::La app exige Basic Auth en el Worker. Define el secret ARIA_BASIC_AUTH_PASSWORD en GitHub > Settings > Secrets and variables > Actions > Secrets antes de desplegar."
+            exit 1
+          fi
+          if [ ${#ARIA_BASIC_AUTH_PASSWORD} -lt 12 ]; then
+            echo "::error::ARIA_BASIC_AUTH_PASSWORD debe tener al menos 12 caracteres."
             exit 1
           fi
 
@@ -93,7 +97,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SECRET_DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SECRET_GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SECRET_ARIA_ACCESS_TOKEN: ${{ secrets.ARIA_ACCESS_TOKEN }}
+          SECRET_ARIA_BASIC_AUTH_PASSWORD: ${{ secrets.ARIA_BASIC_AUTH_PASSWORD }}
           SECRET_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SECRET_MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           SECRET_OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -121,7 +125,7 @@ jobs:
 
           put DATABASE_URL "$SECRET_DATABASE_URL"
           put GROQ_API_KEY "$SECRET_GROQ_API_KEY"
-          put ARIA_ACCESS_TOKEN "$SECRET_ARIA_ACCESS_TOKEN"
+          put ARIA_BASIC_AUTH_PASSWORD "$SECRET_ARIA_BASIC_AUTH_PASSWORD"
 
           # Proveedores gratis adicionales. Todos opcionales: si el secret no
           # existe, sus modelos simplemente no aparecen en la app.

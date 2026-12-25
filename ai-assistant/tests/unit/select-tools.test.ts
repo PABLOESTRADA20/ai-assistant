@@ -96,6 +96,41 @@ describe('selectTools', () => {
     expect(names('¿qué sabes de mí?').has('recall_memory')).toBe(true)
   })
 
+  it('ofrece save_memory solo cuando se pide recordar/guardar', () => {
+    for (const phrase of [
+      'recordá que mi editor es VS Code',
+      'recuerda que vivo en Madrid',
+      'guardá en memoria que prefiero el té',
+      'anotá que mi cumpleaños es en junio',
+      'no olvides que trabajo con Docker',
+      'memorizá mi stack',
+    ]) {
+      const tools = names(phrase)
+      expect(tools.has('save_memory'), phrase).toBe(true)
+      expect(tools.has('recall_memory'), phrase).toBe(true)
+      // Guardar no debe confundirse con editar una memoria existente.
+      expect(tools.has('update_memory'), phrase).toBe(false)
+    }
+    expect(names('¿qué sabes de mí?').has('save_memory')).toBe(false)
+    expect(names('hola, ¿cómo estás?').has('save_memory')).toBe(false)
+  })
+
+  it('ofrece forget_memory al pedir olvidar o borrar un recuerdo', () => {
+    for (const phrase of [
+      'olvidá la memoria de que me gusta el café',
+      'olvidate de ese recuerdo',
+      'borrá lo que sabés de mi trabajo',
+      'eliminá esa memoria',
+    ]) {
+      const tools = names(phrase)
+      expect(tools.has('forget_memory'), phrase).toBe(true)
+      expect(tools.has('recall_memory'), phrase).toBe(true)
+      expect(tools.has('save_memory'), phrase).toBe(false)
+    }
+    // "olvidé" (pasado) no es una orden de olvido.
+    expect(names('me olvidé la contraseña').has('forget_memory')).toBe(false)
+  })
+
   it('activa github_apply_patch con frases de edición en español', () => {
     for (const phrase of [
       'parcheá el archivo de mi repo',

@@ -1,32 +1,30 @@
 /**
  * Ayudantes comunes para los handlers de `/api/*`.
  *
- * Antes cada ruta repetía el mismo preámbulo (`const denied = await requireAuth(req);
- * if (denied) return denied`), el mismo `catch` con `{ error: String(err) }` y
- * la misma validación de cuerpo `'JSON inválido'`. Acá quedan centralizados.
+ * La app no tiene login propio ni pantalla de acceso. El Worker valida
+ * **HTTP Basic Auth** en `worker-entry.mjs` antes de que la petición llegue a
+ * Next/OpenNext; por eso estas rutas no comprueban credenciales.
+ *
+ * `withRoute` se conserva como envoltorio fino para no repetir la firma en las
+ * rutas dinámicas y para tener un único punto donde añadir comprobaciones
+ * comunes en el futuro.
  */
 import { NextResponse } from 'next/server'
-import { requireAuth } from '@/app/lib/auth'
 
 /** Contexto que Next.js pasa a las rutas dinámicas (`params` de `[id]`). */
 type RouteContext = { params: Promise<Record<string, string>> }
 
 /**
- * Envuelve un handler de ruta aplicándole `requireAuth` al inicio:
+ * Envuelve un handler de ruta sin alterar la petición:
  *
- *   export const GET = withAuth(async (req) => { ... })
+ *   export const GET = withRoute(async (req) => { ... })
  *
- * La petición no autorizada responde 401 antes de ejecutar el cuerpo. El
- * contexto de ruta (`{ params }`) se pasa intacto al handler.
+ * El contexto de ruta (`{ params }`) se pasa intacto al handler.
  */
-export function withAuth<Ctx = RouteContext, Req extends Request = Request>(
+export function withRoute<Ctx = RouteContext, Req extends Request = Request>(
   handler: (req: Req, ctx: Ctx) => Promise<Response> | Response,
 ): (req: Req, ctx: Ctx) => Promise<Response> {
-  return async (req, ctx) => {
-    const denied = await requireAuth(req)
-    if (denied) return denied
-    return handler(req, ctx)
-  }
+  return async (req, ctx) => handler(req, ctx)
 }
 
 /** Respuesta JSON de error `{ error }` con el status indicado (500 por defecto). */

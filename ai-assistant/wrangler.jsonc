@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ai-assistant",
-  "main": ".open-next/worker.js",
+  "main": "worker-entry.mjs",
   "compatibility_date": "2025-12-30",
   "compatibility_flags": [
     "nodejs_compat",
@@ -10,7 +10,14 @@
   ],
   "assets": {
     "directory": ".open-next/assets",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // Basic Auth vive en worker-entry.mjs: todos los assets (incluido el ZIP
+    // de escritorio) deben pasar por el Worker antes de servirse. OpenNext
+    // exige estos valores de html_handling/not_found_handling cuando
+    // run_worker_first esta activo (ver ensure-assets-config.js).
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
   },
   "services": [
     {
@@ -21,9 +28,9 @@
   "ai": {
     "binding": "AI"
   },
-  // Limites por ruta (binding nativo de Workers, GA desde 2025). Son una red de
-  // seguridad por si la clave de acceso se filtra: sin esto, cualquiera con el
-  // token podria vaciar la cuota diaria de Groq en minutos.
+  // Limites por ruta (binding nativo de Workers, GA desde 2025). Basic Auth
+  // protege el Worker; estos limites son una red de seguridad adicional para
+  // no vaciar la cuota diaria de Groq por rafagas.
   "ratelimits": [
     {
       "name": "CHAT_RATE_LIMITER",

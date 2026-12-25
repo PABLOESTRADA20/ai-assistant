@@ -15,7 +15,7 @@ import {
   Lock,
   Search,
 } from 'lucide-react'
-import { apiFetch } from '@/app/lib/auth-client'
+import { apiFetch } from '@/app/lib/http'
 import SidePanel, { inputStyle } from '@/app/components/SidePanel'
 
 interface Repo {

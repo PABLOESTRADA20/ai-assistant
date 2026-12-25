@@ -1,8 +1,8 @@
 /**
- * Respuesta de ARIA sin streaming, para canales de texto (WhatsApp, correo).
+ * Respuesta de ARIA sin streaming, para canales de texto (correo).
  *
- * El chat web necesita SSE porque el usuario ve la respuesta escribirse. WhatsApp
- * y el correo, en cambio, necesitan un único bloque de texto final. En vez de
+ * El chat web necesita SSE porque el usuario ve la respuesta escribirse. El
+ * correo, en cambio, necesita un único bloque de texto final. En vez de
  * duplicar la lógica del cerebro, esta función reutiliza `buildAriaContext` (el
  * mismo prompt + memoria que el chat) y `callGroqWithTools` (el mismo bucle de
  * herramientas), y se limita a drenar el stream a un string.
@@ -61,7 +61,7 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
   const { apiKey, messages, model = DEFAULT_MODEL, conversationId, allowedTools } = opts
 
   // --- Modo reserva (el mismo del chat web, pero sin chain del cliente) -----
-  // WhatsApp no tiene el auto-cambio de modelo de la web, así que acá se
+  // Este canal no tiene el auto-cambio de modelo de la web, así que acá se
   // resuelve la cuota una sola vez: si el modelo pedido está agotado se pasa a
   // otro de Groq con cuota; si no queda ninguno, a Workers AI (DeepSeek, sin
   // herramientas) en este mismo turno.
@@ -97,12 +97,15 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
     conversationId,
   )
 
-  // Memoria del turno y refuerzo, igual que en el chat web. Solo si el modelo
-  // auxiliar de Groq (gpt-oss-20b) tiene cuota: en reserva recibiría 429s.
+  // Memoria del turno y refuerzo, igual que en el chat web. Sin cuota de Groq
+  // se pasa clave vacía: `rememberTurn` usa la heurística local en vez de
+  // gastar un 429, y la memoria de trabajo sigue funcionando.
   const { registerBackground } = await import('@/app/lib/background')
   const groqQuotaLeft = Boolean(apiKey) && !(await modelQuotaUntil(CHEAP_MODEL))
-  if (groqQuotaLeft && lastUserMsg?.content) {
-    await registerBackground(rememberTurn(apiKey, lastUserMsg.content, conversationId))
+  if (lastUserMsg?.content) {
+    await registerBackground(
+      rememberTurn(groqQuotaLeft ? apiKey : '', lastUserMsg.content, conversationId),
+    )
   }
   if (injectedMemoryIds.length > 0) {
     const { reinforceMemories } = await import('@/app/lib/memory')

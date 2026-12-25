@@ -392,7 +392,6 @@
     /* =========================================================
        2. Backend real (/api/chat) con respaldo simulado
        ========================================================= */
-    const TOKEN_KEY = 'aria_access_token';
 
     const GENERIC_FALLBACKS = [
       '<p><strong class="text-white font-medium">Recibido.</strong> Procesando comando con <span class="text-red-400 font-mono">GPT-OSS 120B</span>. La telemetría del vehículo se mantiene estable.</p>',
@@ -409,14 +408,7 @@
 
     let pendingJob = null;
 
-    function getToken() {
-      try { return window.localStorage.getItem(TOKEN_KEY); } catch (e) { return null; }
-    }
-
     async function requestReply(text, onChunk) {
-      const token = getToken();
-      if (!token) return { err: 'demo' };
-
       /* Solo puede haber una petición en vuelo: la anterior se aborta en silencio */
       if (pendingJob) { pendingJob.silent = true; pendingJob.ctrl.abort(); }
       const job = { ctrl: new AbortController(), silent: false, timedOut: false };
@@ -427,11 +419,10 @@
       try {
         const res = await fetch('/api/chat', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ messages: history.slice(-16).concat([{ role: 'user', content: text }]) }),
           signal: job.ctrl.signal
         });
-        if (res.status === 401) return { err: 'unauthorized' };
         if (!res.ok) {
           const p = await res.json().catch(() => ({}));
           return { err: typeof p.error === 'string' ? p.error : ('HTTP ' + res.status) };
@@ -479,18 +470,12 @@
 
     /**
      * Flujo único de mensajes: escribe el usuario, intenta ARIA real y,
-     * si no hay sesión o falla la API, contesta con el respaldo simulado.
+     * si falla la API, contesta con el respaldo simulado.
      * El chat SIEMPRE responde.
      */
     async function sendText(text, fallbackHtml, historyText) {
       if (!text) return;
       addUser(text);
-
-      if (!getToken()) {
-        notice('demo', 'MODO DEMO · SIN SESIÓN ARIA · RESPUESTAS SIMULADAS');
-        addAria(fallbackHtml);
-        return;
-      }
 
       const m = ariaShell();
       m.meta.textContent = now() + ' · ARIA ESCRIBE…';
@@ -510,9 +495,7 @@
       }
 
       m.root.remove();
-      if (res.err === 'demo') notice('demo', 'MODO DEMO · SIN SESIÓN ARIA · RESPUESTAS SIMULADAS');
-      else if (res.err === 'unauthorized') notice('unauthorized', 'SESIÓN NO VÁLIDA · INICIA SESIÓN EN LA APP ARIA · MODO DEMO');
-      else if (res.err !== 'cancelado') notice('error', 'ARIA NO RESPONDIÓ · ' + String(res.err).slice(0, 70) + ' · MODO DEMO');
+      if (res.err !== 'cancelado') notice('error', 'ARIA NO RESPONDIÓ · ' + String(res.err).slice(0, 70) + ' · RESPUESTA SIMULADA');
       else return;
       addAria(fallbackHtml);
     }

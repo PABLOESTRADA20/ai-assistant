@@ -125,4 +125,55 @@ describe('createTraceLogger', () => {
     expect(trace.id).toContain('2026-11-19T10:20:30.000Z')
     expect(trace.id).toContain('pr-summary')
   })
+
+  it('conserva los SHA de commit en los metadatos sin pasarlos por el anonimizador', () => {
+    const full = 'a'.repeat(40)
+    const short = 'ABCDEF1'
+    const out = sink()
+    const trace = createTraceLogger(out).record({
+      task: 'test-generation',
+      prompt: 'prompt',
+      output: 'salida',
+      meta: {
+        mode: 'batch',
+        ref: short,
+        commit: full,
+        baseCommit: full,
+        parent: full,
+        headCommit: short,
+        note: 'SECRETO',
+      },
+    })
+
+    expect(trace.meta).toEqual({
+      mode: 'batch',
+      note: '<clave>',
+      ref: short,
+      commit: full,
+      baseCommit: full,
+      parent: full,
+      headCommit: short,
+    })
+    expect(trace.redactions).toBe(1)
+    for (const [value] of scrub.mock.calls) {
+      expect(value).not.toContain(full)
+    }
+    expect(out.lines[0]).toContain(full)
+  })
+
+  it('si un campo de commit no tiene forma de SHA se anonimiza igual', () => {
+    const trace = createTraceLogger(sink()).record({
+      task: 'test-generation',
+      prompt: 'prompt',
+      output: 'salida',
+      meta: { ref: 'SECRETO', commit: 'no-es-un-sha', baseCommit: 12345 },
+    })
+
+    expect(trace.meta).toEqual({
+      ref: '<clave>',
+      commit: 'no-es-un-sha',
+      baseCommit: 12345,
+    })
+    expect(trace.redactions).toBe(1)
+  })
 })

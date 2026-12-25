@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { executeToolCall } from '@/app/lib/tools'
 
 /**
- * Herramientas de modificación de datos (FASE 4): `update_memory`,
- * `update_cloud_note` y `revert_change`.
+ * Herramientas de modificación de datos (FASE 4): `save_memory`,
+ * `forget_memory`, `update_memory`, `update_cloud_note` y `revert_change`.
  *
  * Se mockean los tres módulos que tocan datos (memory, notes, changelog) para
  * no depender de red ni de Postgres. Lo que se comprueba aquí es la lógica:
@@ -12,6 +12,7 @@ import { executeToolCall } from '@/app/lib/tools'
  * `changelog.ts`) se valida con `npm run db:smoke-changelog` contra la base.
  */
 const memoryMod = vi.hoisted(() => ({
+  createMemory: vi.fn(),
   findMemoryById: vi.fn(),
   updateMemory: vi.fn(),
   // quota.ts importa estas dos desde el mismo módulo; deben existir en el mock.
@@ -29,6 +30,21 @@ const changeMod = vi.hoisted(() => ({
 }))
 
 vi.mock('@/app/lib/memory', () => ({
+  MEMORY_TYPES: {
+    longTerm: 'long_term',
+    episodic: 'episodic',
+    factual: 'factual',
+    procedural: 'procedural',
+    semantic: 'semantic',
+  },
+  MEMORY_CATEGORIES: {
+    preference: 'preference',
+    knowledge: 'knowledge',
+    event: 'event',
+    skill: 'skill',
+    fact: 'fact',
+  },
+  createMemory: memoryMod.createMemory,
   findMemoryById: memoryMod.findMemoryById,
   updateMemory: memoryMod.updateMemory,
   getContext: memoryMod.getContext,
@@ -102,6 +118,175 @@ beforeEach(() => {
   vi.clearAllMocks()
   changeMod.countRecentChanges.mockResolvedValue(0)
   changeMod.recordChange.mockResolvedValue({ id: CHANGE_ID })
+})
+
+describe('save_memory', () => {
+  it('rechaza contenido vacío y no toca la base', async () => {
+    const res = JSON.parse(await call('save_memory', { content: '   ' }))
+    expect(res.error).toMatch(/contenido/)
+    expect(memoryMod.createMemory).not.toHaveBeenCalled()
+  })
+
+  it('acota el contenido a 2000 caracteres', async () => {
+    const res = JSON.parse(await call('save_memory', { content: 'x'.repeat(2001) }))
+    expect(res.error).toMatch(/2000/)
+    expect(memoryMod.createMemory).not.toHaveBeenCalled()
+  })
+
+  it('valida tipo, categoría e importance contra la lista blanca', async () => {
+    expect(JSON.parse(await call('save_memory', { content: 'x', type: 'otro' })).error).toMatch(
+      /Tipo de memoria/,
+    )
+    expect(
+      JSON.parse(await call('save_memory', { content: 'x', category: 'otra' })).error,
+    ).toMatch(/Categoría/)
+    expect(JSON.parse(await call('save_memory', { content: 'x', importance: 2 })).error).toMatch(
+      /importance/,
+    )
+    expect(memoryMod.createMemory).not.toHaveBeenCalled()
+  })
+
+  it('guarda con valores por defecto y devuelve el id', async () => {
+    memoryMod.createMemory.mockResolvedValue(
+      memoryRow({
+        id: MEM_ID,
+        type: 'long_term',
+        category: 'fact',
+        content: 'al usuario le gusta el café',
+        importance: 0.7,
+        tags: [],
+      }),
+    )
+
+    const res = JSON.parse(
+      await call('save_memory', { content: 'al usuario le gusta el café' }),
+    )
+
+    expect(res.success).toBe(true)
+    expect(res.id).toBe(MEM_ID)
+    expect(memoryMod.createMemory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'long_term',
+        category: 'fact',
+        content: 'al usuario le gusta el café',
+        importance: 0.7,
+        confidence: 0.9,
+        source: 'assistant',
+      }),
+    )
+  })
+
+  it('recorta etiquetas y avisa si se guardó sin embedding', async () => {
+    memoryMod.createMemory.mockResolvedValue(
+      memoryRow({
+        embeddingPending: true,
+        tags: ['stack', 'editor'],
+      }),
+    )
+
+    const res = JSON.parse(
+      await call('save_memory', {
+        content: 'al usuario le gusta VS Code',
+        type: 'long_term',
+        category: 'preference',
+        importance: 0.9,
+        tags: [' stack ', 42, 'editor'],
+      }),
+    )
+
+    expect(res.success).toBe(true)
+    expect(res.warning).toMatch(/sin embedding/)
+    expect(memoryMod.createMemory).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ['stack', 'editor'], importance: 0.9 }),
+    )
+  })
+
+  it('informa cuando la memoria se fusionó con una casi idéntica', async () => {
+    memoryMod.createMemory.mockResolvedValue(memoryRow({ merged: true }))
+
+    const res = JSON.parse(await call('save_memory', { content: 'al usuario le gusta el café' }))
+
+    expect(res.success).toBe(true)
+    expect(res.merged).toBe(true)
+    expect(res.message).toMatch(/reforzada/)
+  })
+
+  it('devuelve conflictos y combina los avisos sin borrar nada', async () => {
+    memoryMod.createMemory.mockResolvedValue(
+      memoryRow({
+        embeddingPending: true,
+        conflicts: [
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            type: 'long_term',
+            category: 'preference',
+            content: 'al usuario no le gusta el café',
+            similarity: 0.88,
+            reason: 'negation',
+          },
+        ],
+      }),
+    )
+
+    const res = JSON.parse(await call('save_memory', { content: 'al usuario le gusta el café' }))
+
+    expect(res.conflicts).toHaveLength(1)
+    expect(res.warning).toMatch(/contradecirla/)
+    expect(res.warning).toMatch(/sin embedding/)
+    // El conflicto solo se informa: la herramienta no archiva ni borra.
+    expect(memoryMod.updateMemory).not.toHaveBeenCalled()
+  })
+})
+
+describe('forget_memory', () => {
+  it('rechaza un id que no es uuid y no toca nada', async () => {
+    const res = JSON.parse(await call('forget_memory', { id: 'nope' }))
+    expect(res.error).toMatch(/id de memoria válido/)
+    expect(memoryMod.updateMemory).not.toHaveBeenCalled()
+    expect(changeMod.recordChange).not.toHaveBeenCalled()
+  })
+
+  it('archiva en vez de borrar y audita el cambio', async () => {
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow())
+    memoryMod.updateMemory.mockResolvedValue(memoryRow({ isCompressed: true }))
+
+    const res = JSON.parse(await call('forget_memory', { id: MEM_ID }))
+
+    expect(res.success).toBe(true)
+    expect(res.changeId).toBe(CHANGE_ID)
+    expect(res.memory.isCompressed).toBe(true)
+    expect(memoryMod.updateMemory).toHaveBeenCalledWith(MEM_ID, { isCompressed: true })
+    expect(changeMod.recordChange).toHaveBeenCalledWith({
+      entity: 'memory',
+      entityId: MEM_ID,
+      before: expect.objectContaining({ isCompressed: false }),
+      after: expect.objectContaining({ isCompressed: true }),
+    })
+  })
+
+  it('no falla si ya estaba archivada', async () => {
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow({ isCompressed: true }))
+    const res = JSON.parse(await call('forget_memory', { id: MEM_ID }))
+    expect(res.success).toBe(true)
+    expect(res.alreadyArchived).toBe(true)
+    expect(memoryMod.updateMemory).not.toHaveBeenCalled()
+  })
+
+  it('informa si la memoria no existe', async () => {
+    memoryMod.findMemoryById.mockResolvedValue(null)
+    const res = JSON.parse(await call('forget_memory', { id: MEM_ID }))
+    expect(res.error).toMatch(/No encontré/)
+  })
+
+  it('respeta el límite anti edición masiva', async () => {
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow())
+    changeMod.countRecentChanges.mockResolvedValue(12)
+
+    const res = JSON.parse(await call('forget_memory', { id: MEM_ID }))
+
+    expect(res.error).toMatch(/Demasiados cambios/)
+    expect(memoryMod.updateMemory).not.toHaveBeenCalled()
+  })
 })
 
 describe('update_memory', () => {
@@ -243,6 +428,42 @@ describe('revert_change', () => {
       expect.objectContaining({ content: 'Usa Next.js', importance: 0.5 }),
     )
     expect(changeMod.markReverted).toHaveBeenCalledWith(CHANGE_ID)
+  })
+
+  it('restaura el archivado al revertir un forget_memory', async () => {
+    changeMod.getChange.mockResolvedValue(
+      changeRow({
+        before: {
+          type: 'fact',
+          category: 'perfil',
+          content: 'Usa Next.js',
+          importance: 0.5,
+          confidence: 0.5,
+          tags: ['stack'],
+          isCompressed: false,
+        },
+        after: {
+          type: 'fact',
+          category: 'perfil',
+          content: 'Usa Next.js',
+          importance: 0.5,
+          confidence: 0.5,
+          tags: ['stack'],
+          isCompressed: true,
+        },
+      }),
+    )
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow({ isCompressed: true }))
+    memoryMod.updateMemory.mockResolvedValue(memoryRow())
+    changeMod.markReverted.mockResolvedValue(true)
+
+    const res = JSON.parse(await call('revert_change', { changeId: CHANGE_ID }))
+
+    expect(res.success).toBe(true)
+    expect(memoryMod.updateMemory).toHaveBeenCalledWith(
+      MEM_ID,
+      expect.objectContaining({ isCompressed: false }),
+    )
   })
 
   it('revierte el último cambio de una nota por entity + entityId', async () => {

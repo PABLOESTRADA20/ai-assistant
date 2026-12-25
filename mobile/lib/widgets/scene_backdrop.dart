@@ -24,15 +24,16 @@ class SceneHandle {
 }
 
 class SceneBackdrop extends StatelessWidget {
-  const SceneBackdrop({super.key, required this.handle});
+  const SceneBackdrop({super.key, required this.handle, this.password = ''});
 
   final SceneHandle handle;
+  final String password;
 
   @override
   Widget build(BuildContext context) {
     if (kIsWeb) {
       // En web carga el HTML directamente.
-      return _SceneWebView(handle: handle);
+      return _SceneWebView(handle: handle, password: password);
     }
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
       // En escritorio NO usamos WebView. Devolvemos un gradiente oscuro y
@@ -48,14 +49,15 @@ class SceneBackdrop extends StatelessWidget {
         ),
       );
     }
-    return _SceneWebView(handle: handle);
+    return _SceneWebView(handle: handle, password: password);
   }
 }
 
 class _SceneWebView extends StatefulWidget {
-  const _SceneWebView({required this.handle});
+  const _SceneWebView({required this.handle, required this.password});
 
   final SceneHandle handle;
+  final String password;
 
   @override
   State<_SceneWebView> createState() => _SceneWebViewState();
@@ -69,11 +71,27 @@ class _SceneWebViewState extends State<_SceneWebView> {
   @override
   void initState() {
     super.initState();
+    final auth = AriaApi(password: widget.password).authorizationHeader;
+    final headers = auth.isEmpty
+        ? const <String, String>{}
+        : <String, String>{'Authorization': auth};
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0x00000000))
       ..setNavigationDelegate(
         NavigationDelegate(
+          onHttpAuthRequest: (request) {
+            if (widget.password.isEmpty) {
+              request.onCancel();
+              return;
+            }
+            request.onProceed(
+              WebViewCredential(
+                user: kBasicAuthUser,
+                password: widget.password,
+              ),
+            );
+          },
           onPageFinished: (_) {
             if (mounted) setState(() => _cargando = false);
           },
@@ -87,7 +105,10 @@ class _SceneWebViewState extends State<_SceneWebView> {
           },
         ),
       )
-      ..loadRequest(Uri.parse('$kBaseUrl/cyberpunk-bg?bg=0'));
+      ..loadRequest(
+        Uri.parse('$kBaseUrl/cyberpunk-bg?bg=0'),
+        headers: headers,
+      );
 
     widget.handle._run = (js) => _controller.runJavaScript(js);
   }

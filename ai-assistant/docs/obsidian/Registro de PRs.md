@@ -42,7 +42,7 @@ Todos los PRs locales se fusionaron con **merge commit** y las ramas **no se eli
 
 ## Revisados sin fusionar
 
-PRs de Dependabot **#9, #11, #12** (CI roja o versiones acordadas: React 18, `@types/node` 24.19.1 y Tailwind 3.4.x; #8 estaba cerrado). No se cierran sin una decisión explícita. Ver [[Pendientes]].
+PRs de Dependabot **#9, #11, #12** (CI roja o versiones acordadas: React 18, `@types/node` 24.x y Tailwind 3.4.x; #8 estaba cerrado). No se cierran sin una decisión explícita. Ver [[Pendientes]].
 
 ## Enlaces
 
