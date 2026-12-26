@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Infraestructura
 tags: [aria, infra, build, ci]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Infraestructura
@@ -22,7 +22,7 @@ Tres checks: `Lint, typecheck, unit tests and build`, `Integration tests (Postgr
 
 ## Variables de entorno (solo nombres, nunca valores)
 
-`DATABASE_URL`, `GROQ_API_KEY`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, `BITBUCKET_TOKEN`, `GITHUB_AUTO_MERGE`, `GITHUB_WRITE_ENABLED`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `EMBEDDING_PROVIDER`, `ARIA_ALLOW_ANY`, `ARIA_BASIC_AUTH_PASSWORD`. Secret obligatorio del deploy en GitHub: `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres; se publica con `wrangler secret put`). Ya no se usan `ARIA_ACCESS_TOKEN`, `CLOUDFLARE_ACCESS_ENABLED`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE` ni `GITHUB_OAUTH_*`/`GOOGLE_OAUTH_*`; el 2026-12-25 se borraron del Worker los secrets obsoletos del login retirado y se quitaron las variables OAuth viejas de `.env.local` (`.dev.vars` no se tocó).
+`DATABASE_URL`, `GROQ_API_KEY`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, `BITBUCKET_TOKEN`, `GITHUB_AUTO_MERGE`, `GITHUB_WRITE_ENABLED`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `EMBEDDING_PROVIDER`, `ARIA_ALLOW_ANY`, `ARIA_BASIC_AUTH_PASSWORD`. Secret obligatorio del deploy en GitHub: `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres; se publica con `wrangler secret put`). Ya no se usan `ARIA_ACCESS_TOKEN`, `CLOUDFLARE_ACCESS_ENABLED`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE` ni `GITHUB_OAUTH_*`/`GOOGLE_OAUTH_*`; el 2026-12-25 se borraron del Worker los secrets obsoletos del login retirado y se quitaron las variables OAuth viejas de `.env.local`; el 2026-12-26 se limpió también `.dev.vars`.
 
 > [!danger] Secretos
 > `.env`, `.env.local` y `.dev.vars` contienen secretos reales. No imprimirlos, no commitearlos, no pegarlos en trazas ni en este vault.

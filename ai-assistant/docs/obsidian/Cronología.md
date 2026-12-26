@@ -1,7 +1,7 @@
 ---
 title: ARIA — Cronología
 tags: [aria, historia, linea-de-tiempo]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Cronología
@@ -201,6 +201,10 @@ updated: 2026-12-25
 - Autorizada por el usuario ("es mejor sacar cosas obsoletas del proyecto"). Se borraron del Worker los 6 secrets obsoletos del login retirado: `ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `GITHUB_OAUTH_CLIENT_ID` y `GITHUB_OAUTH_CLIENT_SECRET` (`wrangler secret delete`, sin imprimir valores). Quedan los activos: `ARIA_BASIC_AUTH_PASSWORD`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `GITHUB_TOKEN`, `GITHUB_WRITE_ENABLED` y `GROQ_API_KEY`.
 - Se quitaron de `.env.local` las 5 variables OAuth viejas (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`); quedaron las activas (`GROQ_API_KEY`, `DATABASE_URL`, `TAVILY_API_KEY`, `VAULT_PATH`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_UNPOOLED`, `TEST_DATABASE_URL`). `.dev.vars` no se tocó.
 - Verificación: producción sigue devolviendo **401** con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store` sin credenciales o con clave incorrecta en `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip`.
+
+## 2026-12-26 - limpieza de `.dev.vars`
+
+- Se quitaron de `.dev.vars` las 6 variables OAuth obsoletas del login retirado (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE` y `ARIA_ACCESS_TOKEN`); quedaron las activas (`DATABASE_URL`, `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y `DATABASE_URL_UNPOOLED`). `.dev.vars` no está versionado y no se imprimieron valores.
 
 ## Regla para futuras sesiones
 

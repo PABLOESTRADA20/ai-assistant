@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Pendientes
 tags: [aria, pendientes, bloqueos]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Pendientes
@@ -14,7 +14,7 @@ updated: 2026-12-25
 1. ~~**Basic Auth pendiente de configurar el secret**~~ **Resuelto (2026-12-25)**: el usuario creó `ARIA_BASIC_AUTH_PASSWORD` en GitHub (≥12 caracteres; hubo que corregir un nombre truncado la primera vez), se fusionó el PR #40 (`e7423bf`) y el workflow `Deploy` terminó en verde; luego se fusionó el PR #44 de Dependabot (`b111058`) y el redeploy (run `51867857839`) también quedó en verde. En producción `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip` responden **401** sin credenciales o con clave incorrecta, con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`; la respuesta 401 (y no 503) confirma que el secret está cargado en el Worker. Limpieza hecha el 2026-12-25: se borraron del Worker los secrets obsoletos del login retirado (`ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`); ningún código los leía.
 2. Token de **GitLab** y prueba en vivo de lectura/escritura, MR, pipelines y auto-fusión.
 3. Prueba real en GitHub de `github_delete_file` y `github_merge_pull_request` con CI verde (`GITHUB_AUTO_MERGE=false` salvo durante la prueba).
-4. Credenciales y entorno: faltan `GITHUB_TOKEN`, `GITLAB_TOKEN` y `kaggle.json` (este último ya no bloquea la Fase 3, que se entrenó en local). Las variables OAuth (`GITHUB_OAUTH_*`, `GOOGLE_OAUTH_*`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `ARIA_ACCESS_TOKEN`) y `CLOUDFLARE_ACCESS_ENABLED` ya no se usan; el login propio de GitHub verificado el 2026-12-16 quedó como historial en [[Fases/Fase 7]]. Las variables OAuth viejas de `.env.local` se quitaron el 2026-12-25 (`.dev.vars` no se tocó).
+4. Credenciales y entorno: faltan `GITHUB_TOKEN`, `GITLAB_TOKEN` y `kaggle.json` (este último ya no bloquea la Fase 3, que se entrenó en local). Las variables OAuth (`GITHUB_OAUTH_*`, `GOOGLE_OAUTH_*`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `ARIA_ACCESS_TOKEN`) y `CLOUDFLARE_ACCESS_ENABLED` ya no se usan; el login propio de GitHub verificado el 2026-12-16 quedó como historial en [[Fases/Fase 7]]. Las variables OAuth viejas de `.env.local` se quitaron el 2026-12-25; `.dev.vars` se limpió el 2026-12-26.
 
 ## Deuda técnica
 

@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA — Decisiones
 tags: [aria, decisiones, adr]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Decisiones
@@ -75,6 +75,7 @@ updated: 2026-12-25
 | 2026-12-25 | Fusionar el PR #40 y desplegar Basic Auth tras cargar el usuario el secret `ARIA_BASIC_AUTH_PASSWORD` en GitHub | CI 4/4 en verde sobre `9f7f3a7`, merge commit `e7423bf` y workflow `Deploy` en verde (migraciones, `build:worker`, `wrangler deploy`, secrets). En producción sin credenciales o con clave incorrecta responde 401 con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`; la prueba con clave válida la hace el usuario |
 | 2026-12-25 | Fusionar el PR #44 de Dependabot y mantener #39 fuera de la serie 24.x | Next 16.5.3 incluye los parches de seguridad de diciembre, junto con OpenNext 1.21.2, Wrangler 4.177.0, `three`/`@types/three` 0.188.0 y `eslint-config-next` 16.5.3; CI 4/4 en verde sobre `40aad86`, merge commit `b111058` y `Deploy` (run `51867857839`) en verde. Auditoría: 8 avisos (4 altas: `effect` → `@prisma/config` → `prisma` y `mysql2` transitiva de Prisma; 4 moderadas de terser/OpenNext; 0 críticas). #39 (`@types/node` 26.6.12) no se fusiona por romper la serie acordada 24.x |
 | 2026-12-25 | Limpiar los secrets obsoletos del Worker y las variables OAuth viejas de `.env.local` | Ningún código lee ya `ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE` ni `GITHUB_OAUTH_*`; se borraron del Worker y de `.env.local`, se conservó `ARIA_BASIC_AUTH_PASSWORD` y producción siguió respondiendo 401 en las mismas rutas. `.dev.vars` no se tocó |
+| 2026-12-26 | Limpiar también `.dev.vars` de variables OAuth obsoletas | Se quitaron `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE` y `ARIA_ACCESS_TOKEN`; quedaron las claves activas (`DATABASE_URL`, `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_UNPOOLED`). Ningún código lee las retiradas |
 
 ## Enlaces
 

@@ -1,7 +1,7 @@
 ---
 title: ARIA — Estado actual
 tags: [aria, estado, versiones]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Estado actual
@@ -69,7 +69,7 @@ updated: 2026-12-25
 
 ## Bloqueos
 
-- **Acceso: Basic Auth desplegado y verificado (2026-12-25).** Se retiró el login propio/OAuth y `ARIA_ACCESS_TOKEN`; Cloudflare Access se descartó porque Zero Trust pide datos de pago aunque el plan sea Free. El Worker (`worker-entry.mjs`) exige **HTTP Basic Auth** (usuario `aria` + `ARIA_BASIC_AUTH_PASSWORD`) antes de OpenNext y `run_worker_first: true` cubre también los assets. El usuario creó el secret `ARIA_BASIC_AUTH_PASSWORD` (≥12 caracteres), la CI del PR #40 quedó 4/4 en verde, el deploy (`e7423bf`) terminó en verde y el redeploy tras el PR #44 (`b111058`) también; sin el secret el deploy aborta y sin clave en el Worker responde 503. Producción devuelve 401 sin credenciales o con clave incorrecta; la prueba con la clave válida queda del lado del usuario. El 2026-12-25 se borraron del Worker los secrets obsoletos del login retirado (`ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `GITHUB_OAUTH_*`) y se quitaron las variables OAuth viejas de `.env.local` (`.dev.vars` no se tocó); tras la limpieza, producción sigue devolviendo 401 en las mismas rutas. Historial: el login propio de GitHub se verificó el 2026-12-16 y quedó retirado el 2026-12-21 (ver [[Fases/Fase 7]]).
+- **Acceso: Basic Auth desplegado y verificado (2026-12-25).** Se retiró el login propio/OAuth y `ARIA_ACCESS_TOKEN`; Cloudflare Access se descartó porque Zero Trust pide datos de pago aunque el plan sea Free. El Worker (`worker-entry.mjs`) exige **HTTP Basic Auth** (usuario `aria` + `ARIA_BASIC_AUTH_PASSWORD`) antes de OpenNext y `run_worker_first: true` cubre también los assets. El usuario creó el secret `ARIA_BASIC_AUTH_PASSWORD` (≥12 caracteres), la CI del PR #40 quedó 4/4 en verde, el deploy (`e7423bf`) terminó en verde y el redeploy tras el PR #44 (`b111058`) también; sin el secret el deploy aborta y sin clave en el Worker responde 503. Producción devuelve 401 sin credenciales o con clave incorrecta; la prueba con la clave válida queda del lado del usuario. El 2026-12-25 se borraron del Worker los secrets obsoletos del login retirado (`ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `GITHUB_OAUTH_*`) y se quitaron las variables OAuth viejas de `.env.local`; el 2026-12-26 se limpió también `.dev.vars`; tras la limpieza, producción sigue devolviendo 401 en las mismas rutas. Historial: el login propio de GitHub se verificó el 2026-12-16 y quedó retirado el 2026-12-21 (ver [[Fases/Fase 7]]).
 - Fase 7 en vivo: faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`. Pendientes: `github_delete_file`, `github_merge_pull_request` con CI verde y GitLab lectura/escritura/MR/pipelines/auto-fusión. Google OAuth ya no aplica.
 - Deploy en Cloudflare verificado.
 - 4 vulnerabilidades altas quedan en la cadena de Prisma (`effect` → `@prisma/config` → `prisma` y `mysql2` transitiva); solo se resolverían con Prisma 8 RC, que no está autorizado. Las 4 moderadas restantes son de la cadena de `terser` de OpenNext y no tienen parche compatible.

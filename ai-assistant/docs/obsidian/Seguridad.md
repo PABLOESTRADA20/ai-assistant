@@ -1,7 +1,7 @@
 ﻿---
 title: ARIA - Seguridad
 tags: [aria, seguridad, auth, basic-auth]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Seguridad
@@ -13,7 +13,7 @@ updated: 2026-12-25
 - `wrangler.jsonc` apunta `main` a `worker-entry.mjs` y activa `assets.run_worker_first: true` con `html_handling: "none"` y `not_found_handling: "none"`: así pasan por el guard también los archivos de `public/` (incluido el ZIP de escritorio) y `/cyberpunk-bg`, no solo la web y `/api/*` + SSE.
 - El deploy es **fail-closed**: `.github/workflows/deploy.yml` exige el secret de GitHub `ARIA_BASIC_AUTH_PASSWORD` (mínimo 12 caracteres) y aborta si falta; cuando existe lo publica en el Worker con `wrangler secret put`.
 - **Desplegado y verificado (2026-12-25)**: el usuario creó `ARIA_BASIC_AUTH_PASSWORD`, se fusionó el PR #40 (`e7423bf`) y el workflow `Deploy` (run `51862830446`) terminó en verde; después se fusionó el PR #44 de Dependabot (`b111058`, Next 16.5.3/OpenNext 1.21.2) y el redeploy (run `51867857839`) también quedó en verde. En producción, `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip` responden **401** sin credenciales o con clave incorrecta, con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`. La 401 (y no 503) confirma que el secret está cargado en el Worker; la prueba con la clave válida queda del lado del usuario en el navegador y la app móvil.
-- El 2026-12-25 se borraron del Worker los secrets obsoletos del login retirado (`ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`): ningún código los leía. También se quitaron las variables OAuth viejas de `.env.local` (`.dev.vars` no se tocó). Tras la limpieza, producción sigue respondiendo 401 en las mismas rutas y `ARIA_BASIC_AUTH_PASSWORD` quedó intacto.
+- El 2026-12-25 se borraron del Worker los secrets obsoletos del login retirado (`ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `GITHUB_OAUTH_ALLOWED_LOGIN`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`): ningún código los leía. También se quitaron las variables OAuth viejas de `.env.local` (2026-12-25) y de `.dev.vars` (2026-12-26). Tras la limpieza, producción sigue respondiendo 401 en las mismas rutas y `ARIA_BASIC_AUTH_PASSWORD` quedó intacto.
 - En `next dev` / `next start` local no hay Basic Auth: la protección vive solo en el Worker. La app móvil (`mobile/`) guarda la clave y la manda como `Authorization: Basic`; el WebView de la escena 3D reenvía la cabecera y responde al desafío HTTP.
 - **Historial**: hasta el 2026-12-21 la app exigió `ARIA_ACCESS_TOKEN` u OAuth propio (Fase 7); ese día se retiraron `app/lib/auth.ts`, `auth-client.ts`, `oauth.ts`, `app/api/auth/*`, `LoginScreen` y las variables asociadas. El 2026-12-22 se descartó **Cloudflare Access** (Zero Trust pide datos de pago aunque el plan sea Free) y se implementó el Basic Auth propio. Ver [[Fases/Fase 7]] y [[Pendientes]].
 
