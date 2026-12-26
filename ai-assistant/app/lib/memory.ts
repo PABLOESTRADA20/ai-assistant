@@ -3,7 +3,18 @@ import { Prisma } from '../generated/prisma/client'
 import { prisma } from './prisma'
 import { embed } from './llm-embed'
 import { clamp01, round01 } from './num'
-import { MEMORY_CATEGORIES, MEMORY_TYPES } from './memory-meta'
+import {
+  isMemoryCategory,
+  isMemoryType,
+  isUnitScore,
+  MEMORY_CATEGORIES,
+  MEMORY_CATEGORY_ERROR,
+  MEMORY_CONTENT_MAX,
+  MEMORY_TYPE_ERROR,
+  MEMORY_TYPES,
+  normalizeMemoryTags,
+  type MemoryPatch,
+} from './memory-meta'
 import { normalizeLexical, orFuse } from './search-fusion'
 import type { MemoryConflict, MemoryConflictReason, MemoryMatch } from '@/app/types'
 
@@ -165,9 +176,15 @@ export async function findMemoryById(id: string): Promise<StoredMemory | null> {
 export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
   const content = input.content.trim()
   if (!content) throw new Error('Contenido vacío')
+  if (content.length > MEMORY_CONTENT_MAX) {
+    throw new Error(`El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres`)
+  }
+  if (!isMemoryType(input.type)) throw new Error(MEMORY_TYPE_ERROR)
+  if (!isMemoryCategory(input.category)) throw new Error(MEMORY_CATEGORY_ERROR)
 
   const importance = clamp01(input.importance ?? 0.5)
   const confidence = clamp01(input.confidence ?? 0.5)
+  const tags = normalizeMemoryTags(input.tags)
 
   // El embedding es deseable pero no imprescindible: si Workers AI agotó la
   // cuota, la memoria se guarda igual con `embedding = NULL`. El listado y los
@@ -197,7 +214,7 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
     if (best && best.similarity >= DEDUPE_THRESHOLD) {
       // Ya existe una memoria casi identica: se refuerza en vez de duplicarla.
       // Las etiquetas se unen para no perder contexto al fusionar.
-      const mergedTags = [...new Set([...toTags(best.tags), ...(input.tags ?? [])])].slice(0, 8)
+      const mergedTags = normalizeMemoryTags([...toTags(best.tags), ...tags])
       await prisma.$executeRaw`
         UPDATE "Memory"
         SET "importance" = ${Math.max(best.importance, importance)},
@@ -237,7 +254,7 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
       ("id", "type", "category", "content", "importance", "confidence", "tags", "source", "embedding", "createdAt", "updatedAt")
     VALUES
       (${id}, ${input.type}, ${input.category}, ${content}, ${importance}, ${confidence},
-       ${JSON.stringify(input.tags ?? [])}::jsonb, ${input.source ?? 'conversation'}, ${vec}::vector, NOW(), NOW())
+       ${JSON.stringify(tags)}::jsonb, ${input.source ?? 'conversation'}, ${vec}::vector, NOW(), NOW())
   `
   const stored = await getMemoryById(id)
   return {
@@ -253,20 +270,25 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
  * crudo). Editar a mano tambien desarchiva: si el usuario la toca, es que la
  * quiere viva.
  */
-export interface MemoryUpdate {
-  type?: string
-  category?: string
-  content?: string
-  importance?: number
-  confidence?: number
-  tags?: string[]
-  /** Archivar (true) o restaurar (false) una memoria sin borrarla. */
-  isCompressed?: boolean
-}
+export type MemoryUpdate = MemoryPatch
 
 export async function updateMemory(id: string, patch: MemoryUpdate): Promise<StoredMemory> {
   const content = patch.content?.trim()
   if (patch.content !== undefined && !content) throw new Error('Contenido vacío')
+  if (content !== undefined && content.length > MEMORY_CONTENT_MAX) {
+    throw new Error(`El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres`)
+  }
+  if (patch.type !== undefined && !isMemoryType(patch.type)) throw new Error(MEMORY_TYPE_ERROR)
+  if (patch.category !== undefined && !isMemoryCategory(patch.category)) {
+    throw new Error(MEMORY_CATEGORY_ERROR)
+  }
+  if (patch.importance !== undefined && !isUnitScore(patch.importance)) {
+    throw new Error('importance debe ser un número entre 0 y 1')
+  }
+  if (patch.confidence !== undefined && !isUnitScore(patch.confidence)) {
+    throw new Error('confidence debe ser un número entre 0 y 1')
+  }
+  const tags = patch.tags !== undefined ? normalizeMemoryTags(patch.tags) : undefined
 
   const revive = patch.content !== undefined || patch.importance !== undefined
 
@@ -278,7 +300,7 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
       ...(content !== undefined ? { content } : {}),
       ...(patch.importance !== undefined ? { importance: clamp01(patch.importance) } : {}),
       ...(patch.confidence !== undefined ? { confidence: clamp01(patch.confidence) } : {}),
-      ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+      ...(tags !== undefined ? { tags } : {}),
       ...(patch.isCompressed !== undefined
         ? { isCompressed: patch.isCompressed }
         : revive

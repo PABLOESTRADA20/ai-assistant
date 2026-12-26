@@ -9,7 +9,16 @@ import {
   trimMessagesToBudget,
 } from '@/app/lib/tokens'
 import { sliceWindow, stubToolResult } from '@/app/lib/truncate'
-import { MEMORY_CONTENT_MAX } from '@/app/lib/memory-meta'
+import {
+  isMemoryCategory,
+  isMemoryType,
+  MEMORY_CATEGORY_ERROR,
+  MEMORY_CONTENT_MAX,
+  MEMORY_TYPE_ERROR,
+  memorySnapshot,
+  normalizeMemoryTags,
+  parseMemoryPatch,
+} from '@/app/lib/memory-meta'
 
 const GROQ_API = GROQ.apiUrl!
 
@@ -1087,28 +1096,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const NOTE_TITLE_MAX = 200
 const NOTE_CONTENT_MAX = 50000
 
-/** Copia solo los campos que se pueden modificar; es lo que se audita. */
-function memorySnapshot(m: {
-  type: string
-  category: string
-  content: string
-  importance: number
-  confidence: number
-  tags: string[]
-  isCompressed: boolean
-}) {
-  return {
-    type: m.type,
-    category: m.category,
-    content: m.content,
-    importance: m.importance,
-    confidence: m.confidence,
-    tags: m.tags,
-    // Se audita para que revert_change pueda restaurar también el archivado.
-    isCompressed: m.isCompressed,
-  }
-}
-
 function noteSnapshot(n: { title: string; content: string; tags: string[]; pinned: boolean }) {
   return { title: n.title, content: n.content, tags: n.tags, pinned: n.pinned }
 }
@@ -1126,16 +1113,14 @@ async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
   }
 
   const memory = await import('@/app/lib/memory')
-  const types = new Set<string>(Object.values(memory.MEMORY_TYPES))
-  const categories = new Set<string>(Object.values(memory.MEMORY_CATEGORIES))
 
   const type = typeof args.type === 'string' && args.type.trim() ? args.type.trim() : 'long_term'
-  if (!types.has(type)) {
-    return JSON.stringify({ error: `Tipo de memoria no válido. Usa: ${[...types].join(', ')}` })
+  if (!isMemoryType(type)) {
+    return JSON.stringify({ error: MEMORY_TYPE_ERROR })
   }
   const category = typeof args.category === 'string' && args.category.trim() ? args.category.trim() : 'fact'
-  if (!categories.has(category)) {
-    return JSON.stringify({ error: `Categoría no válida. Usa: ${[...categories].join(', ')}` })
+  if (!isMemoryCategory(category)) {
+    return JSON.stringify({ error: MEMORY_CATEGORY_ERROR })
   }
 
   let importance = 0.7
@@ -1147,13 +1132,7 @@ async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
     importance = n
   }
 
-  const tags = Array.isArray(args.tags)
-    ? args.tags
-        .filter((t): t is string => typeof t === 'string')
-        .map((t) => t.trim())
-        .filter(Boolean)
-        .slice(0, 8)
-    : []
+  const tags = normalizeMemoryTags(args.tags)
 
   const saved = await memory.createMemory({
     type,
@@ -1258,31 +1237,9 @@ async function updateMemoryTool(args: Record<string, unknown>): Promise<string> 
     return JSON.stringify({ error: 'Falta un id de memoria válido (uuid). Obtenlo con recall_memory.' })
   }
 
-  const patch: MemoryUpdate = {}
-  if (args.content !== undefined) {
-    if (typeof args.content !== 'string' || !args.content.trim()) {
-      return JSON.stringify({ error: 'El contenido de la memoria no puede quedar vacío' })
-    }
-    if (args.content.length > MEMORY_CONTENT_MAX) {
-      return JSON.stringify({ error: `El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres` })
-    }
-    patch.content = args.content
-  }
-  if (args.importance !== undefined) {
-    const n = Number(args.importance)
-    if (!Number.isFinite(n) || n < 0 || n > 1) {
-      return JSON.stringify({ error: 'importance debe ser un número entre 0 y 1' })
-    }
-    patch.importance = n
-  }
-  if (typeof args.category === 'string' && args.category.trim()) patch.category = args.category.trim()
-  if (typeof args.type === 'string' && args.type.trim()) patch.type = args.type.trim()
-  if (Array.isArray(args.tags)) {
-    patch.tags = args.tags.filter((t): t is string => typeof t === 'string')
-  }
-  if (Object.keys(patch).length === 0) {
-    return JSON.stringify({ error: 'No indicaste ningún campo para cambiar' })
-  }
+  const parsed = parseMemoryPatch(args)
+  if (parsed.error) return JSON.stringify({ error: parsed.error })
+  const patch: MemoryUpdate = parsed.patch
 
   const [memory, changelog] = await Promise.all([
     import('@/app/lib/memory'),

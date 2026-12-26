@@ -312,6 +312,35 @@ describe('update_memory', () => {
     expect(res.error).toMatch(/importance/)
   })
 
+  it('valida tipo y categoría contra la lista blanca y normaliza etiquetas', async () => {
+    expect(
+      JSON.parse(await call('update_memory', { id: MEM_ID, type: 'inventado' })).error,
+    ).toMatch(/Tipo de memoria/)
+    expect(
+      JSON.parse(await call('update_memory', { id: MEM_ID, category: 'inventada' })).error,
+    ).toMatch(/Categoría/)
+    expect(memoryMod.updateMemory).not.toHaveBeenCalled()
+
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow())
+    memoryMod.updateMemory.mockResolvedValue(memoryRow({ tags: ['x', 'y'] }))
+
+    const ok = JSON.parse(
+      await call('update_memory', {
+        id: MEM_ID,
+        category: 'knowledge',
+        type: 'factual',
+        tags: [' x ', '', 42, 'x', 'y'],
+      }),
+    )
+
+    expect(ok.success).toBe(true)
+    expect(memoryMod.updateMemory).toHaveBeenCalledWith(MEM_ID, {
+      category: 'knowledge',
+      type: 'factual',
+      tags: ['x', 'y'],
+    })
+  })
+
   it('actualiza y audita el valor anterior y el nuevo', async () => {
     memoryMod.findMemoryById.mockResolvedValue(memoryRow())
     memoryMod.updateMemory.mockResolvedValue(memoryRow({ content: 'Usa Deno', importance: 0.9 }))
