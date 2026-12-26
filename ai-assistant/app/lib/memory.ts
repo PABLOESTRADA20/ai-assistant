@@ -290,7 +290,16 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
   }
   const tags = patch.tags !== undefined ? normalizeMemoryTags(patch.tags) : undefined
 
-  const revive = patch.content !== undefined || patch.importance !== undefined
+  // Cualquier edición de campos desarchiva (si no se pidió archivar a mano):
+  // tocar tipo, categoría, etiquetas o confianza también es quererla viva.
+  const revive = [
+    patch.type,
+    patch.category,
+    patch.content,
+    patch.importance,
+    patch.confidence,
+    patch.tags,
+  ].some((value) => value !== undefined)
 
   await prisma.memory.update({
     where: { id },

@@ -168,4 +168,27 @@ describe('updateMemory validación', () => {
       }),
     })
   })
+
+  it('desarchiva al editar cualquier campo (también solo etiquetas o tipo)', async () => {
+    db.prisma.memory.findUnique.mockResolvedValue(storedRow({ isCompressed: false }))
+
+    await updateMemory(MEM_ID, { tags: ['nueva'] })
+    expect(db.prisma.memory.update).toHaveBeenLastCalledWith({
+      where: { id: MEM_ID },
+      data: expect.objectContaining({ tags: ['nueva'], isCompressed: false }),
+    })
+
+    await updateMemory(MEM_ID, { type: 'semantic' })
+    expect(db.prisma.memory.update).toHaveBeenLastCalledWith({
+      where: { id: MEM_ID },
+      data: expect.objectContaining({ type: 'semantic', isCompressed: false }),
+    })
+
+    // Si se pide archivar explícitamente, manda el booleano.
+    await updateMemory(MEM_ID, { isCompressed: true, importance: 0.4 })
+    expect(db.prisma.memory.update).toHaveBeenLastCalledWith({
+      where: { id: MEM_ID },
+      data: expect.objectContaining({ importance: 0.4, isCompressed: true }),
+    })
+  })
 })
