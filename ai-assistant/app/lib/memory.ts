@@ -512,7 +512,8 @@ export async function searchMemories(filters: MemoryFilters = {}): Promise<Store
 }
 
 export async function deleteMemory(id: string): Promise<void> {
-  await prisma.memory.delete({ where: { id } })
+  const { count } = await prisma.memory.deleteMany({ where: { id } })
+  if (count === 0) throw new Error('Memoria no encontrada')
 }
 
 /**

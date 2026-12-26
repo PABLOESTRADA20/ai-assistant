@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { withRoute, jsonError } from '@/app/lib/api'
-import { MEMORY_CONTENT_MAX } from '@/app/lib/memory-meta'
+import { withRoute, jsonError, jsonInvalid, readJson } from '@/app/lib/api'
+import { memorySnapshot, parseMemoryPatch } from '@/app/lib/memory-meta'
 
 export const PATCH = withRoute(async (
   req: Request,
@@ -8,28 +8,63 @@ export const PATCH = withRoute(async (
 ) => {
   const { id } = await params
   try {
-    const body = await req.json()
-    if (typeof body.content === 'string' && body.content.trim().length > MEMORY_CONTENT_MAX) {
+    const raw = await readJson<unknown>(req)
+    if (raw === null) return jsonInvalid()
+
+    const parsed = parseMemoryPatch(raw)
+    if (parsed.error) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 })
+    }
+
+    const [memory, changelog] = await Promise.all([
+      import('@/app/lib/memory'),
+      import('@/app/lib/changelog'),
+    ])
+
+    const before = await memory.findMemoryById(id)
+    if (!before) {
+      return NextResponse.json({ error: 'Memoria no encontrada' }, { status: 404 })
+    }
+
+    const recent = await changelog.countRecentChanges('memory', id)
+    if (recent >= changelog.MAX_CHANGES_PER_MINUTE) {
       return NextResponse.json(
-        { error: `El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres` },
-        { status: 400 },
+        {
+          error: `Demasiados cambios seguidos en esta memoria (límite ${changelog.MAX_CHANGES_PER_MINUTE}/min). Esperá un momento.`,
+        },
+        { status: 429 },
       )
     }
-    const { updateMemory } = await import('@/app/lib/memory')
-    const memory = await updateMemory(id, {
-      ...(typeof body.type === 'string' ? { type: body.type } : {}),
-      ...(typeof body.category === 'string' ? { category: body.category } : {}),
-      ...(typeof body.content === 'string' ? { content: body.content } : {}),
-      ...(typeof body.importance === 'number' ? { importance: body.importance } : {}),
-      ...(typeof body.confidence === 'number' ? { confidence: body.confidence } : {}),
-      ...(Array.isArray(body.tags)
-        ? { tags: body.tags.filter((t: unknown): t is string => typeof t === 'string') }
-        : {}),
-      ...(typeof body.isCompressed === 'boolean' ? { isCompressed: body.isCompressed } : {}),
+
+    let updated: Awaited<ReturnType<typeof memory.updateMemory>>
+    try {
+      updated = await memory.updateMemory(id, parsed.patch)
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Memoria no encontrada') {
+        return jsonError(err, 404)
+      }
+      return jsonError(err)
+    }
+
+    const change = await changelog.recordChange({
+      entity: 'memory',
+      entityId: id,
+      before: memorySnapshot(before),
+      after: memorySnapshot(updated),
     })
-    return NextResponse.json({ memory })
+
+    return NextResponse.json({
+      memory: updated,
+      changeId: change.id,
+      ...(updated.embeddingPending
+        ? {
+            warning:
+              'La memoria se actualizó, pero no se pudo recalcular su embedding (búsqueda semántica pendiente hasta reindexar).',
+          }
+        : {}),
+    })
   } catch (err) {
-    return jsonError(err, 400)
+    return jsonError(err)
   }
 })
 
@@ -43,6 +78,9 @@ export const DELETE = withRoute(async (
     await deleteMemory(id)
     return NextResponse.json({ ok: true })
   } catch (err) {
-    return jsonError(err, 404)
+    if (err instanceof Error && err.message === 'Memoria no encontrada') {
+      return NextResponse.json({ error: 'Memoria no encontrada' }, { status: 404 })
+    }
+    return jsonError(err)
   }
 })
