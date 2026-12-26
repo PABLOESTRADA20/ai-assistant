@@ -1,10 +1,10 @@
 # ARIA — Advanced AI Assistant
 
-Asistente de IA conversacional con Next.js 16.4.6 (webpack), React 18, TypeScript, Tailwind CSS, PostgreSQL y Prisma 7.
+Asistente de IA conversacional con Next.js 16.5.3 (webpack), React 18, TypeScript, Tailwind CSS, PostgreSQL y Prisma 7.
 
 ## Stack
 
-- **Frontend**: Next.js 16.4.6 (`next dev --webpack` / `next build --webpack`), React 18, Tailwind CSS 3, TypeScript
+- **Frontend**: Next.js 16.5.3 (`next dev --webpack` / `next build --webpack`), React 18, Tailwind CSS 3, TypeScript
 - **Backend**: Next.js API Routes, Prisma 7.10 ORM
 - **Base de datos**: Neon (PostgreSQL serverless) + pgvector (búsqueda semántica por embeddings)
 - **IA**: Groq (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`) + **DeepSeek R1 32B gratis** vía Cloudflare Workers AI
@@ -334,7 +334,7 @@ La BD vive en Neon (serverless); la app se despliega como Worker con `@opennextj
 
 El pipeline: `prisma migrate deploy` (Neon) → `npm run build:worker` → `wrangler deploy` → `wrangler secret put` de los secrets configurados.
 
-`build:worker` ya no necesita `--dangerouslyUseUnsupportedNextVersion`: OpenNext 1.21.0 admite Next 16.4.6. Next 16 usa webpack de forma explícita (`next build --webpack` / `next dev --webpack`): `next.config.js` externaliza el WASM **solo** en `build:worker` y usa un loader en Node; `npm run lint` invoca directamente la CLI de ESLint 9 con `eslint.config.mjs`. React sigue en 18 (Next 16 lo admite con aviso de deprecación para Next 17).
+`build:worker` ya no necesita `--dangerouslyUseUnsupportedNextVersion`: OpenNext 1.21.2 admite Next 16.5.3. Next 16 usa webpack de forma explícita (`next build --webpack` / `next dev --webpack`): `next.config.js` externaliza el WASM **solo** en `build:worker` y usa un loader en Node; `npm run lint` invoca directamente la CLI de ESLint 9 con `eslint.config.mjs`. React sigue en 18 (Next 16 lo admite con aviso de deprecación para Next 17).
 
 Pruebas locales del mismo entorno: `npm run preview` (Worker en workerd).
 

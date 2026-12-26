@@ -185,7 +185,16 @@ updated: 2026-12-25
 - Workflow `Deploy` (run `51862830446`) en verde sobre `e7423bf`: 4/4 CI, migraciones con Neon, `build:worker`, `wrangler deploy` y `wrangler secret put` del secret de Basic Auth. `Build PC` (que actualizó el ZIP de escritorio en `b3c9a9a`) y `Build APK` también terminaron en verde.
 - Verificación en producción (`https://ai-assistant.pablo-maximiliano-cocio-estrada.workers.dev`): sin credenciales o con clave incorrecta, `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip` responden **401 Unauthorized** con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`. La 401 (y no 503) confirma que el secret está cargado en el Worker; la prueba con la clave válida queda del lado del usuario en el navegador/app. No se imprimió ningún secreto.
 - Dependabot revisado: #44 (minor-and-patch, CI 4/4 verde) y #39 (`@types/node` 26.6.12, CI 4/4 verde) quedan abiertos esperando decisión; #38 (Tailwind 4.3.5), #37 (React) y #9 (react-dom) tienen CI roja o versión excluida. #11 y #12 fueron cerrados. No se fusionó ni cerró ningún Dependabot.
-- Bóveda actualizada (Estado actual, Pendientes, Seguridad, Infraestructura, Inicio, Decisiones, Registro de PRs, Fase 7 y ROADMAP) en la rama `docs/post-merge-40` (PR #45), sin cambios de código.
+- Bóveda actualizada (Estado actual, Pendientes, Seguridad, Infraestructura, Inicio, Decisiones, Registro de PRs, Fase 7, Cronología y ROADMAP) en la rama `docs/post-merge-40` (PR #45), sin cambios de código.
+
+## 2026-12-25 - merge del PR #44 (Dependabot), redeploy y actualización del PR #45
+
+- El usuario autorizó fusionar #44 y actualizar el PR #45. Revisión previa en worktree limpio: `npm ci` y `build:worker` (16 imports WASM) OK; auditoría 8 avisos (4 altas, 4 moderadas).
+- CI del PR #44 **4/4 en verde** sobre `40aad86` (lint/typecheck/unit/build, integración con Postgres, smoke y auditoría). Se fusionó con merge commit `b111058` (2026-12-26T00:00:51Z) usando `--match-head-commit`.
+- #44 actualiza Next 16.5.3 (parches de seguridad de diciembre), `@opennextjs/cloudflare` 1.21.2, `wrangler` 4.177.0, `three`/`@types/three` 0.188.0 y `eslint-config-next` 16.5.3.
+- Workflow `Deploy` (run `51867857839`) en verde sobre `b111058`: CI 4/4, migraciones con Neon, `build:worker`, `wrangler deploy` y secrets. Verificación en producción: `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip` siguen devolviendo **401** sin credenciales o con clave incorrecta con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`.
+- Dependabot: #44 cerrado por merge; siguen abiertos #39 (CI verde, fuera de la serie 24.x), #38, #37 y #9. No se fusionó ni cerró ninguno más.
+- Validación local post-merge: `lint`, `typecheck`, `test:unit` (61 archivos / 600 tests), `build`, `build:worker` (16 imports WASM) y `npm audit` (8 avisos). PR #45 rebasado sobre `b111058` y actualizado con versiones, deploy, auditoría y estado de Dependabot; queda esperando autorización para fusionar.
 
 ## Regla para futuras sesiones
 

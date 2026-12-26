@@ -34,7 +34,7 @@ Repo: `PABLOESTRADA20/ai-assistant`. Usuario único (no multiusuario), confirmad
 
 ## Runtime
 
-- Next 16.4.6 + React 18.3.x + Tailwind 3.4.x, empaquetado con OpenNext 1.21.0 para **workerd** (Cloudflare Workers).
+- Next 16.5.3 + React 18.3.x + Tailwind 3.4.x, empaquetado con OpenNext 1.21.2 para **workerd** (Cloudflare Workers).
 - Prisma 7.10.1 (cliente regenerado limpio; `client.ts` + `query_compiler_fast_bg.wasm`).
 - Vitest 5.1.2 con `maxWorkers: 4`; ESLint 9.39.5 con `eslint.config.mjs`.
 - El build se centralizó en `npm run build:worker` con parche WASM, sin bandera de versión. Detalles en [[Infraestructura]].

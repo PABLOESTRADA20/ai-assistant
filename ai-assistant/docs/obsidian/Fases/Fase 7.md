@@ -63,12 +63,12 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 - **Resuelto el 2026-12-16 (historial):** el login real de GitHub llegó a funcionar con OAuth propio; el 2026-12-21 el usuario decidió retirar todo el login propio porque solo él usa la app. El 2026-12-22 se descartó Cloudflare Access (pide tarjeta) y se pasó a **HTTP Basic Auth propio** en el Worker.
 - **Pendiente:** prueba en vivo de `github_delete_file` y `github_merge_pull_request` con CI verde. `GITHUB_AUTO_MERGE` debe quedar en `false` salvo durante esa prueba.
 - **Pendiente:** probar GitLab con token real (lectura, escritura, MR, pipelines y auto-fusión). Google OAuth ya no aplica.
-- **Acceso resuelto (2026-12-25):** el usuario creó el secret `ARIA_BASIC_AUTH_PASSWORD` (≥12 caracteres) en GitHub → Settings → Secrets and variables → Actions → Secrets; la CI del PR #40 quedó 4/4 en verde sobre `9f7f3a7`, se fusionó en `e7423bf` y el workflow `Deploy` (run `51862830446`) terminó en verde. En producción `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip` responden **401** sin credenciales o con clave incorrecta, con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`. Queda del lado del usuario confirmar el 200 con su clave en navegador/app. Opcional: borrar del Worker los secrets obsoletos del login retirado (`ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `GITHUB_OAUTH_*`).
+- **Acceso resuelto (2026-12-25):** el usuario creó el secret `ARIA_BASIC_AUTH_PASSWORD` (≥12 caracteres) en GitHub → Settings → Secrets and variables → Actions → Secrets; la CI del PR #40 quedó 4/4 en verde sobre `9f7f3a7`, se fusionó en `e7423bf` y el workflow `Deploy` (run `51862830446`) terminó en verde. Después se fusionó el PR #44 de Dependabot en `b111058` (Next 16.5.3/OpenNext 1.21.2) y el redeploy (run `51867857839`) quedó en verde. En producción `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip` responden **401** sin credenciales o con clave incorrecta, con `WWW-Authenticate: Basic realm="ARIA", charset="UTF-8"` y `Cache-Control: no-store`. Queda del lado del usuario confirmar el 200 con su clave en navegador/app. Opcional: borrar del Worker los secrets obsoletos del login retirado (`ARIA_ACCESS_TOKEN`, `ARIA_SESSION_SECRET`, `ARIA_OAUTH_REDIRECT_BASE`, `GITHUB_OAUTH_*`).
 
 ### Checklist de prueba en vivo
 
 > [!warning] Antes de empezar
-> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker desplegado desde el 2026-12-25 (`e7423bf`, run `51862830446`) ya usa **HTTP Basic Auth** propio; los tokens de escritura de GitHub/GitLab siguen pendientes.
+> Los tokens se cargan en `.dev.vars` (ignorado por git) o con `wrangler secret put` **solo con autorización de deploy**. No se pegan en el chat, en issues, en notas ni en capturas. El Worker desplegado desde el 2026-12-25 (`b111058` tras el PR #44; antes `e7423bf` tras el #40) ya usa **HTTP Basic Auth** propio; los tokens de escritura de GitHub/GitLab siguen pendientes.
 
 **1. Basic Auth y acceso (acción del usuario)**
 
@@ -111,7 +111,7 @@ Si el repo **no tiene checks**, se permite fusionar **avisando**: exigir `succes
 
 ## Cierre
 
-**Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales. El login propio/OAuth fue retirado el 2026-12-21, Cloudflare Access se descartó y el 2026-12-22 quedó implementado el Basic Auth propio, desplegado y verificado en producción el 2026-12-25 (`e7423bf`; ver [[Pendientes]]).
+**Fase 7 no se cierra** hasta probar la escritura en GitHub y GitLab con tokens reales. El login propio/OAuth fue retirado el 2026-12-21, Cloudflare Access se descartó y el 2026-12-22 quedó implementado el Basic Auth propio, desplegado y verificado en producción el 2026-12-25 (`e7423bf`, redeploy en `b111058` tras el PR #44; ver [[Pendientes]]).
 
 ## Enlaces
 
