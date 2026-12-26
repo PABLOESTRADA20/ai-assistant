@@ -38,7 +38,7 @@ Todos los PRs locales se fusionaron con **merge commit** y las ramas **no se eli
 | #35 | `docs/registro-prs-32-34` | `3314c7c` | Registro de #32–#34 y actualización de la bóveda |
 | #40 | `fix/dev-prisma-wasm` | `e7423bf` | Fases 8/9, limpieza de WhatsApp, memoria explícita, M2/M3, retiro del login propio/OAuth y **HTTP Basic Auth propio** en el Worker; CI 4/4 y workflow `Deploy` en verde (2026-12-25) |
 | #44 | `dependabot/npm_and_yarn/ai-assistant/minor-and-patch-ce2f4988d6` | `b111058` | Next 16.5.3 (parches de seguridad), OpenNext 1.21.2, Wrangler 4.177.0, `three`/`@types/three` 0.188.0 y `eslint-config-next` 16.5.3; CI 4/4 y `Deploy` en verde (2026-12-25) |
-| #45 | `docs/post-merge-40` | — | Documentación del cierre del PR #40, merge del PR #44, deploy de Basic Auth y estado al 2026-12-25 (sin cambios de código) |
+| #45 | `docs/post-merge-40` | — | Documentación del cierre del PR #40, merge del PR #44, deploy de Basic Auth, limpieza de secrets obsoletos y estado al 2026-12-25 (sin cambios de código) |
 
 ## Ramas remotas vivas
 
