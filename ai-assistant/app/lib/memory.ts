@@ -400,10 +400,10 @@ export async function searchMemoriesHybrid(
       prisma.$queryRaw<MemoryLexicalRow[]>`
         SELECT "id", "type", "category", "content", "importance", "confidence",
                "tags", "source", "isCompressed", "createdAt",
-               ts_rank_cd(to_tsvector('spanish', "content" || ' ' || "source"), ${queryTs}) AS rank
+               ts_rank_cd(to_tsvector('spanish', "content"), ${queryTs}) AS rank
         FROM "Memory"
         WHERE "isCompressed" = false
-          AND to_tsvector('spanish', "content" || ' ' || "source") @@ ${queryTs}
+          AND to_tsvector('spanish', "content") @@ ${queryTs}
         ORDER BY rank DESC
         LIMIT ${take * 3}
       `,
