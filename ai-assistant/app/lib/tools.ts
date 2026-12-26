@@ -1259,31 +1259,11 @@ async function updateMemoryTool(args: Record<string, unknown>): Promise<string> 
   let updated: Awaited<ReturnType<typeof memory.updateMemory>>
   try {
     updated = await memory.updateMemory(id, patch)
-  } catch {
-    // `updateMemory` aplica los campos y DESPUÉS recalcula el embedding; si eso
-    // falla (p. ej. cuota diaria de Workers AI agotada, `embed` lanza) la fila
-    // ya cambió. Releemos para no perder el cambio ni dejar la auditoría a medias.
-    const after = await memory.findMemoryById(id).catch(() => null)
-    if (!after) return JSON.stringify({ error: 'No se pudo actualizar la memoria' })
-    const change = await changelog.recordChange({
-      entity: 'memory',
-      entityId: id,
-      before: memorySnapshot(before),
-      after: memorySnapshot(after),
-    })
-    return JSON.stringify({
-      success: true,
-      warning:
-        'La memoria se actualizó, pero no se pudo recalcular su embedding (se corregirá al reindexar).',
-      id,
-      changeId: change.id,
-      memory: {
-        content: after.content,
-        importance: after.importance,
-        category: after.category,
-        tags: after.tags,
-      },
-    })
+  } catch (err) {
+    if (err instanceof Error && err.message === 'Memoria no encontrada') {
+      return JSON.stringify({ error: `No encontré una memoria con id ${id}` })
+    }
+    return JSON.stringify({ error: 'No se pudo actualizar la memoria' })
   }
 
   const change = await changelog.recordChange({
@@ -1296,6 +1276,13 @@ async function updateMemoryTool(args: Record<string, unknown>): Promise<string> 
   return JSON.stringify({
     success: true,
     message: 'Memoria actualizada.',
+    ...(updated.embeddingPending
+      ? {
+          warning:
+            'La memoria se actualizó, pero no se pudo recalcular su embedding ' +
+            '(búsqueda semántica pendiente hasta reindexar).',
+        }
+      : {}),
     id,
     changeId: change.id,
     memory: {
@@ -1403,17 +1390,24 @@ async function revertChangeTool(args: Record<string, unknown>): Promise<string> 
     return JSON.stringify({ error: 'El cambio no guarda un valor anterior: no se puede revertir' })
   }
 
+  let revertWarning: string | undefined
+
   if (change.entity === 'memory') {
     const memory = await import('@/app/lib/memory')
     const current = await memory.findMemoryById(change.entityId)
     if (!current) return JSON.stringify({ error: 'La memoria ya no existe' })
     try {
-      await memory.updateMemory(change.entityId, before as MemoryUpdate)
-    } catch {
-      // Mismo caso que en `update_memory`: los campos se reaplican antes de
-      // recalcular el embedding; si eso falla, el valor anterior ya volvió.
-      const after = await memory.findMemoryById(change.entityId).catch(() => null)
-      if (!after) return JSON.stringify({ error: 'No se pudo revertir la memoria' })
+      const reverted = await memory.updateMemory(change.entityId, before as MemoryUpdate)
+      if (reverted.embeddingPending) {
+        revertWarning =
+          'Se restauró el valor anterior, pero no se pudo recalcular su embedding ' +
+          '(búsqueda semántica pendiente hasta reindexar).'
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Memoria no encontrada') {
+        return JSON.stringify({ error: 'La memoria ya no existe' })
+      }
+      return JSON.stringify({ error: 'No se pudo revertir la memoria' })
     }
   } else if (change.entity === 'note') {
     const notes = await import('@/app/lib/notes')
@@ -1430,6 +1424,7 @@ async function revertChangeTool(args: Record<string, unknown>): Promise<string> 
   return JSON.stringify({
     success: true,
     message: 'Cambio revertido.',
+    ...(revertWarning ? { warning: revertWarning } : {}),
     changeId: change.id,
     entity: change.entity,
     entityId: change.entityId,

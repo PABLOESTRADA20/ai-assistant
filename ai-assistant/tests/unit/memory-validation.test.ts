@@ -150,45 +150,69 @@ describe('updateMemory validación', () => {
     await expect(updateMemory(MEM_ID, { content: 'x'.repeat(2001) })).rejects.toThrow(/2000/)
     await expect(updateMemory(MEM_ID, { importance: -0.1 })).rejects.toThrow(/importance/)
     await expect(updateMemory(MEM_ID, { confidence: 1.2 })).rejects.toThrow(/confidence/)
-    expect(db.prisma.memory.update).not.toHaveBeenCalled()
+    expect(db.prisma.$executeRaw).not.toHaveBeenCalled()
     expect(embedMod.embed).not.toHaveBeenCalled()
   })
 
-  it('guarda etiquetas normalizadas y contenido recortado', async () => {
+  it('guarda etiquetas normalizadas, contenido recortado y vector en un solo UPDATE', async () => {
     await updateMemory(MEM_ID, {
       content: '  al usuario usa Neovim  ',
       tags: [' editor ', '', 'editor', 'vim'],
     })
 
-    expect(db.prisma.memory.update).toHaveBeenCalledWith({
-      where: { id: MEM_ID },
-      data: expect.objectContaining({
-        content: 'al usuario usa Neovim',
-        tags: ['editor', 'vim'],
-      }),
-    })
+    const arg = lastSql()
+    expect(arg.sql).toContain('UPDATE "Memory"')
+    expect(arg.sql).toContain('"embedding" =')
+    expect(arg.values).toEqual(
+      expect.arrayContaining([
+        'al usuario usa Neovim',
+        JSON.stringify(['editor', 'vim']),
+        '[0.1,0.2]',
+        MEM_ID,
+      ]),
+    )
   })
 
   it('desarchiva al editar cualquier campo (también solo etiquetas o tipo)', async () => {
     db.prisma.memory.findUnique.mockResolvedValue(storedRow({ isCompressed: false }))
 
     await updateMemory(MEM_ID, { tags: ['nueva'] })
-    expect(db.prisma.memory.update).toHaveBeenLastCalledWith({
-      where: { id: MEM_ID },
-      data: expect.objectContaining({ tags: ['nueva'], isCompressed: false }),
-    })
+    let arg = lastSql()
+    expect(arg.sql).toContain('"isCompressed" = false')
+    expect(arg.values).toContain(JSON.stringify(['nueva']))
 
     await updateMemory(MEM_ID, { type: 'semantic' })
-    expect(db.prisma.memory.update).toHaveBeenLastCalledWith({
-      where: { id: MEM_ID },
-      data: expect.objectContaining({ type: 'semantic', isCompressed: false }),
-    })
+    arg = lastSql()
+    expect(arg.sql).toContain('"isCompressed" = false')
+    expect(arg.values).toContain('semantic')
 
     // Si se pide archivar explícitamente, manda el booleano.
     await updateMemory(MEM_ID, { isCompressed: true, importance: 0.4 })
-    expect(db.prisma.memory.update).toHaveBeenLastCalledWith({
-      where: { id: MEM_ID },
-      data: expect.objectContaining({ importance: 0.4, isCompressed: true }),
-    })
+    arg = lastSql()
+    expect(arg.sql).not.toContain('"isCompressed" = false')
+    expect(arg.values).toEqual(expect.arrayContaining([true, 0.4]))
+  })
+
+  it('si el embedding falla guarda el contenido nuevo con vector nulo y avisa pending', async () => {
+    db.prisma.memory.findUnique.mockResolvedValue(storedRow({ content: 'contenido nuevo' }))
+    embedMod.embed.mockRejectedValue(new Error('cuota agotada'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const updated = await updateMemory(MEM_ID, { content: 'contenido nuevo' })
+
+    expect(updated.embeddingPending).toBe(true)
+    const arg = lastSql()
+    expect(arg.sql).toContain('"embedding" = NULL')
+    expect(arg.values).toContain('contenido nuevo')
+    expect(arg.values).not.toContain('[0.1,0.2]')
+  })
+
+  it('lanza Memoria no encontrada si el UPDATE no afectó filas', async () => {
+    db.prisma.$executeRaw.mockResolvedValue(0)
+    await expect(updateMemory(MEM_ID, { importance: 0.4 })).rejects.toThrow('Memoria no encontrada')
   })
 })
+
+function lastSql(): { sql: string; values: unknown[] } {
+  return db.prisma.$executeRaw.mock.calls.at(-1)?.[0] as { sql: string; values: unknown[] }
+}

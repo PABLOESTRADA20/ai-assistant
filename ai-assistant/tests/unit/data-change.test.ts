@@ -378,16 +378,16 @@ describe('update_memory', () => {
   })
 
   it('audita igual si el embedding no se pudo recalcular', async () => {
-    // 1ª lectura: el valor anterior. 2ª: la relectura tras el fallo.
-    memoryMod.findMemoryById
-      .mockResolvedValueOnce(memoryRow())
-      .mockResolvedValueOnce(memoryRow({ content: 'Usa Deno' }))
-    memoryMod.updateMemory.mockRejectedValue(new Error('[embed] reserva de Workers AI agotada'))
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow())
+    memoryMod.updateMemory.mockResolvedValue(
+      memoryRow({ content: 'Usa Deno', embeddingPending: true }),
+    )
 
     const res = JSON.parse(await call('update_memory', { id: MEM_ID, content: 'Usa Deno' }))
 
     expect(res.success).toBe(true)
     expect(res.warning).toMatch(/embedding/)
+    expect(res.warning).toMatch(/reindexar/)
     expect(changeMod.recordChange).toHaveBeenCalledTimes(1)
     expect(changeMod.recordChange).toHaveBeenCalledWith(
       expect.objectContaining({ after: expect.objectContaining({ content: 'Usa Deno' }) }),
@@ -537,5 +537,20 @@ describe('revert_change', () => {
     const res = JSON.parse(await call('revert_change', { changeId: CHANGE_ID }))
     expect(res.error).toMatch(/ya no existe/)
     expect(changeMod.markReverted).not.toHaveBeenCalled()
+  })
+
+  it('avisa si al revertir no se pudo recalcular el embedding', async () => {
+    changeMod.getChange.mockResolvedValue(changeRow())
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow({ content: 'Usa Deno' }))
+    memoryMod.updateMemory.mockResolvedValue(
+      memoryRow({ content: 'Usa Next.js', embeddingPending: true }),
+    )
+    changeMod.markReverted.mockResolvedValue(true)
+
+    const res = JSON.parse(await call('revert_change', { changeId: CHANGE_ID }))
+
+    expect(res.success).toBe(true)
+    expect(res.warning).toMatch(/embedding/)
+    expect(res.warning).toMatch(/reindexar/)
   })
 })

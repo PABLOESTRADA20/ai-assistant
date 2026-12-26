@@ -301,31 +301,104 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
     patch.tags,
   ].some((value) => value !== undefined)
 
-  await prisma.memory.update({
-    where: { id },
-    data: {
-      ...(patch.type !== undefined ? { type: patch.type } : {}),
-      ...(patch.category !== undefined ? { category: patch.category } : {}),
-      ...(content !== undefined ? { content } : {}),
-      ...(patch.importance !== undefined ? { importance: clamp01(patch.importance) } : {}),
-      ...(patch.confidence !== undefined ? { confidence: clamp01(patch.confidence) } : {}),
-      ...(tags !== undefined ? { tags } : {}),
-      ...(patch.isCompressed !== undefined
-        ? { isCompressed: patch.isCompressed }
-        : revive
-          ? { isCompressed: false }
-          : {}),
-    },
-  })
-
+  // El embedding se calcula ANTES de escribir. Si Workers AI falla, la fila
+  // se actualiza igual pero con `embedding = NULL` (nunca con el vector viejo
+  // del contenido anterior): así no devuelve falsos positivos semánticos y
+  // `reindexMemoryEmbeddings` lo completa después. Todo va en un solo UPDATE
+  // para que campos y vector no queden desincronizados.
+  let nextEmbedding: string | null | undefined
+  let embeddingPending = false
   if (content !== undefined) {
-    const vec = await embed(`passage: ${content}`)
-    await prisma.$executeRaw`
-      UPDATE "Memory" SET "embedding" = ${vec}::vector WHERE "id" = ${id}
-    `
+    try {
+      nextEmbedding = await embed(`passage: ${content}`)
+    } catch (err) {
+      console.warn('Memory embedding no disponible; se actualiza sin vector:', err)
+      nextEmbedding = null
+      embeddingPending = true
+    }
   }
 
-  return getMemoryById(id)
+  const sets: Prisma.Sql[] = []
+  if (patch.type !== undefined) sets.push(Prisma.sql`"type" = ${patch.type}`)
+  if (patch.category !== undefined) sets.push(Prisma.sql`"category" = ${patch.category}`)
+  if (content !== undefined) sets.push(Prisma.sql`"content" = ${content}`)
+  if (patch.importance !== undefined) {
+    sets.push(Prisma.sql`"importance" = ${clamp01(patch.importance)}`)
+  }
+  if (patch.confidence !== undefined) {
+    sets.push(Prisma.sql`"confidence" = ${clamp01(patch.confidence)}`)
+  }
+  if (tags !== undefined) sets.push(Prisma.sql`"tags" = ${JSON.stringify(tags)}::jsonb`)
+  if (patch.isCompressed !== undefined) {
+    sets.push(Prisma.sql`"isCompressed" = ${patch.isCompressed}`)
+  } else if (revive) {
+    sets.push(Prisma.sql`"isCompressed" = false`)
+  }
+  if (nextEmbedding === null) {
+    sets.push(Prisma.sql`"embedding" = NULL`)
+  } else if (typeof nextEmbedding === 'string') {
+    sets.push(Prisma.sql`"embedding" = ${nextEmbedding}::vector`)
+  }
+  sets.push(Prisma.sql`"updatedAt" = NOW()`)
+
+  const count = await prisma.$executeRaw(
+    Prisma.sql`UPDATE "Memory" SET ${Prisma.join(sets, ', ')} WHERE "id" = ${id}`,
+  )
+  if (count === 0) throw new Error('Memoria no encontrada')
+
+  const stored = await getMemoryById(id)
+  return embeddingPending ? { ...stored, embeddingPending: true } : stored
+}
+
+/**
+ * Completa los vectores pendientes (`embedding IS NULL`) de `Memory`, p. ej.
+ * los creados o editados cuando Workers AI agotó la cuota. Procesa como máximo
+ * `limit` memorias por pasada y corta ante el primer fallo de embedding para
+ * no insistir contra una cuota agotada. `pending` informa cuántas quedan.
+ */
+export interface MemoryReindexResult {
+  pending: number
+  reindexed: number
+  failed: number
+}
+
+export async function reindexMemoryEmbeddings(
+  options: { limit?: number } = {},
+): Promise<MemoryReindexResult> {
+  const limit =
+    Number.isFinite(options.limit) && (options.limit as number) > 0
+      ? Math.floor(options.limit as number)
+      : 100
+
+  const rows = await prisma.$queryRaw<{ id: string; content: string }[]>`
+    SELECT "id", "content" FROM "Memory"
+    WHERE "embedding" IS NULL
+    ORDER BY "createdAt" ASC
+    LIMIT ${limit}
+  `
+
+  let reindexed = 0
+  let failed = 0
+  for (const row of rows) {
+    try {
+      const vec = await embed(`passage: ${row.content}`)
+      const count = await prisma.$executeRaw`
+        UPDATE "Memory"
+        SET "embedding" = ${vec}::vector
+        WHERE "id" = ${row.id} AND "embedding" IS NULL
+      `
+      if (count > 0) reindexed++
+    } catch (err) {
+      failed++
+      console.warn('[memory] no se pudo reindexar una memoria:', err)
+      break
+    }
+  }
+
+  const pendingRows = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT COUNT(*)::int AS "count" FROM "Memory" WHERE "embedding" IS NULL
+  `
+  return { pending: pendingRows[0]?.count ?? 0, reindexed, failed }
 }
 
 /**
