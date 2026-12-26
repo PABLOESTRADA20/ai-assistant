@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { extractMemories, heuristicExtract } from '@/app/lib/memory-extract'
 
 /**
@@ -86,10 +86,112 @@ describe('heuristicExtract', () => {
   })
 })
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function mockGroq(content: string, ok = true) {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok,
+    json: async () => ({ choices: [{ message: { content } }] }),
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
 describe('extractMemories', () => {
   it('devuelve [] sin clave o sin texto (sin tocar la red)', async () => {
     expect(await extractMemories('', 'hola')).toEqual([])
     expect(await extractMemories('gsk_develop', '   ')).toEqual([])
     expect(await extractMemories('gsk_develop', '')).toEqual([])
+  })
+
+  it('pide JSON objeto con facts y sanitiza tipo, categoría, puntuaciones y etiquetas', async () => {
+    const fetchMock = mockGroq(
+      JSON.stringify({
+        facts: [
+          {
+            type: 'factual',
+            category: 'preference',
+            content: '  al usuario le gusta el café  ',
+            importance: 0.9,
+            confidence: 0.8,
+            tags: [' café ', '', 'café', 'bebida', 3],
+          },
+          {
+            type: 'inventado',
+            category: 'inventada',
+            content: 'al usuario usa Neovim',
+            importance: 7,
+            confidence: -2,
+            tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
+          },
+          { content: '   ' },
+          42,
+        ],
+      }),
+    )
+
+    const facts = await extractMemories('gsk_test', 'Me gusta el café y uso Neovim')
+
+    expect(facts).toEqual([
+      {
+        type: 'factual',
+        category: 'preference',
+        content: 'al usuario le gusta el café',
+        importance: 0.9,
+        confidence: 0.8,
+        tags: ['café', 'bebida'],
+      },
+      {
+        type: 'long_term',
+        category: 'fact',
+        content: 'al usuario usa Neovim',
+        importance: 1,
+        confidence: 0,
+        tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+      },
+    ])
+
+    const [, init] = fetchMock.mock.calls[0]
+    const body = JSON.parse(init.body)
+    expect(body.response_format).toEqual({ type: 'json_object' })
+    const system = body.messages[0].content
+    expect(system).toContain('{"facts": [...]}')
+    expect(system).toContain('{"facts": []}')
+    expect(system).toContain('long_term')
+    expect(system).toContain('preference')
+  })
+
+  it('acepta un array legado con cerca markdown y trunca al tope de contenido', async () => {
+    mockGroq(
+      '```json\n' +
+        JSON.stringify([
+          {
+            type: 'semantic',
+            category: 'skill',
+            content: 'x'.repeat(2500),
+          },
+        ]) +
+        '\n```',
+    )
+
+    const facts = await extractMemories('gsk_test', 'texto')
+
+    expect(facts).toHaveLength(1)
+    expect(facts[0].content).toHaveLength(2000)
+    expect(facts[0].type).toBe('semantic')
+    expect(facts[0].category).toBe('skill')
+  })
+
+  it('devuelve [] si falla la petición o la respuesta no es JSON válido', async () => {
+    mockGroq('no es json', false)
+    expect(await extractMemories('gsk_test', 'texto')).toEqual([])
+
+    mockGroq('{roto')
+    expect(await extractMemories('gsk_test', 'texto')).toEqual([])
+
+    mockGroq('{"facts":[]}')
+    expect(await extractMemories('gsk_test', 'texto')).toEqual([])
   })
 })
