@@ -148,7 +148,7 @@ describe.skipIf(!RUN)('memoria a largo plazo (integración)', () => {
 
   it('updateMemory rechaza contenido vacío', async () => {
     const mem = await createMemory({
-      type: 'fact',
+      type: 'factual',
       category: 'fact',
       content: `${marker} temporal para validar ediciones vacias`,
       source: SOURCE,
