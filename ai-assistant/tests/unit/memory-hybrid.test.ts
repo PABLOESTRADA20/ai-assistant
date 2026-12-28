@@ -76,6 +76,21 @@ describe('searchMemoriesHybrid', () => {
     expect(hits[0].match).toBe('text')
   })
 
+  it('la vía léxica indexa solo el contenido, no el metadato source', async () => {
+    db.queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([row({ similarity: undefined, rank: 0.4 })])
+
+    await searchMemoriesHybrid('conversation')
+
+    // La segunda llamada es la consulta léxica (la primera es la vectorial).
+    const sql = (db.queryRaw.mock.calls[1][0] as TemplateStringsArray).join(' ? ')
+    expect(sql).toContain(`to_tsvector('spanish', "content")`)
+    expect(sql).not.toContain(`"content" || ' ' || "source"`)
+    // Selecciona source para devolverlo en el resultado, pero no lo indexa.
+    expect(sql).toContain('"source"')
+  })
+
   it('respeta minSimilarity sobre el puntaje fundido', async () => {
     db.queryRaw
       .mockResolvedValueOnce([row({ similarity: 0.3 })])

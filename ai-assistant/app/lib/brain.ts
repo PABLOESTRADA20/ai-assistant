@@ -28,6 +28,7 @@ import { Prisma } from '../generated/prisma/client'
 import { prisma } from './prisma'
 import { embed } from './llm-embed'
 import { createMemory } from './memory'
+import { MEMORY_CONTENT_MAX, normalizeMemoryTags } from './memory-meta'
 import { round01 } from './num'
 import { LEXICAL_SMOOTHING, lexicalSim, normalizeLexical, orFuse } from './search-fusion'
 
@@ -168,7 +169,7 @@ const RECENCY_HALF_LIFE_DAYS = 120
 /**
  * Multiplicador acotado `[1, 1 + RANK_BOOST_MAX]` para el score fusionado.
  *
- * - `importance` (1–10, opcional) aporta hasta `IMPORTANCE_WEIGHT`;
+ * - `importance` (0–1, opcional) aporta hasta `IMPORTANCE_WEIGHT`;
  * - la recencia (`createdAt`) decae con media vida de `RECENCY_HALF_LIFE_DAYS`
  *   y aporta hasta `RECENCY_WEIGHT`.
  *
@@ -179,7 +180,7 @@ const RECENCY_HALF_LIFE_DAYS = 120
 export function rankBoost(hit: BrainHit, now: number = Date.now()): number {
   const imp = hit.importance
   const importance =
-    typeof imp === 'number' && Number.isFinite(imp) ? round01((imp - 1) / 9) : 0
+    typeof imp === 'number' && Number.isFinite(imp) ? round01(imp) : 0
   const ts = Date.parse(hit.createdAt)
   const recency = Number.isFinite(ts)
     ? Math.pow(0.5, Math.max(0, now - ts) / 86_400_000 / RECENCY_HALF_LIFE_DAYS)
@@ -371,6 +372,7 @@ export async function searchBrain(
         FROM "Memory"
         WHERE "isCompressed" = false
           AND to_tsvector('spanish', "content") @@ ${queryTs}
+        ORDER BY sim DESC
         LIMIT 15
       `,
     ),
@@ -395,7 +397,7 @@ export async function searchBrain(
                ts_rank_cd(to_tsvector('spanish', COALESCE("title", '') || ' ' || "content"), ${queryTs}) AS rank
         FROM "VaultNote"
         WHERE to_tsvector('spanish', COALESCE("title", '') || ' ' || "content") @@ ${queryTs}
-        ORDER BY "updatedAt" DESC
+        ORDER BY rank DESC, "updatedAt" DESC
         LIMIT 10
       `,
     ),
@@ -405,7 +407,7 @@ export async function searchBrain(
                ts_rank_cd(to_tsvector('spanish', "title" || ' ' || "content"), ${queryTs}) AS rank
         FROM "Note"
         WHERE to_tsvector('spanish', "title" || ' ' || "content") @@ ${queryTs}
-        ORDER BY "updatedAt" DESC
+        ORDER BY rank DESC, "updatedAt" DESC
         LIMIT 15
       `,
     ),
@@ -417,7 +419,7 @@ export async function searchBrain(
             FROM "Message"
             WHERE "conversationId" = ${conversationId}
               AND to_tsvector('spanish', "content") @@ ${queryTs}
-            ORDER BY "createdAt" DESC
+            ORDER BY rank DESC, "createdAt" DESC
             LIMIT 15
           `,
         )
@@ -497,6 +499,23 @@ function noteTag(noteId: string): string {
   return `${NOTE_TAG_PREFIX}${noteId}`
 }
 
+/** Borra los espejos de una nota; si `keepId` viene, conserva esa fila. */
+async function deleteMirroredNote(noteId: string, keepId?: string): Promise<number> {
+  const tagJson = JSON.stringify([noteTag(noteId)])
+  if (keepId) {
+    return prisma.$executeRaw`
+      DELETE FROM "Memory"
+      WHERE "source" = 'note'
+        AND "tags" @> ${tagJson}::jsonb
+        AND "id" <> ${keepId}
+    `
+  }
+  return prisma.$executeRaw`
+    DELETE FROM "Memory"
+    WHERE "source" = 'note' AND "tags" @> ${tagJson}::jsonb
+  `
+}
+
 /**
  * Retira el espejo de una nota de la carpeta de ARIA (por el tag que dejó la
  * última indexación). Best-effort: si la base no responde, false.
@@ -504,11 +523,7 @@ function noteTag(noteId: string): string {
 export async function removeMirroredNote(noteId: string): Promise<boolean> {
   if (!noteId) return false
   try {
-    const count = await prisma.$executeRaw`
-      DELETE FROM "Memory"
-      WHERE "source" = 'note' AND "tags" @> ${JSON.stringify([noteTag(noteId)])}::jsonb
-    `
-    return count > 0
+    return (await deleteMirroredNote(noteId)) > 0
   } catch {
     return false
   }
@@ -526,24 +541,33 @@ export async function mirrorNoteToMemory(note: {
   tags?: unknown
 }): Promise<boolean> {
   try {
-    await removeMirroredNote(note.id)
-    const content = `Nota "${(note.title ?? '').trim()}":\n${(note.content ?? '').trim()}`
+    const content = `Nota "${(note.title ?? '').trim()}":\n${(note.content ?? '').trim()}`.slice(
+      0,
+      MEMORY_CONTENT_MAX,
+    )
     if (!content.trim()) return false
 
-    await createMemory({
+    const noteTags = Array.isArray(note.tags)
+      ? note.tags.filter((t): t is string => typeof t === 'string')
+      : []
+    // El tag del espejo va primero para que `normalizeMemoryTags` (tope de 8)
+    // nunca lo recorte: es lo que permite encontrar/actualizar el espejo después.
+    const tags = normalizeMemoryTags([noteTag(note.id), ...noteTags])
+
+    // Se crea el espejo nuevo ANTES de borrar los viejos (y se conserva el
+    // recién creado): si `createMemory` falla, el espejo anterior sigue vivo.
+    // `skipDedupe` evita que se fusione con el espejo viejo de la misma nota.
+    const created = await createMemory({
       type: 'factual',
       category: 'knowledge',
-      content: content.slice(0, 4000),
+      content,
       importance: 0.6,
       confidence: 0.8,
-      tags: [
-        ...(Array.isArray(note.tags)
-          ? note.tags.filter((t): t is string => typeof t === 'string')
-          : []),
-        noteTag(note.id),
-      ],
+      tags,
       source: 'note',
+      skipDedupe: true,
     })
+    await deleteMirroredNote(note.id, created.id).catch(() => {})
     return true
   } catch (err) {
     console.warn('[brain] el espejo de la nota no quedó listo:', err)

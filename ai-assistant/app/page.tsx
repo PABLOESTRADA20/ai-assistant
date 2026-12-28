@@ -327,7 +327,9 @@ export default function Home() {
             setModelNotice(
               reason === 'no_tools'
                 ? `🔄 ${fromName} no ejecuta herramientas. Pasé a ${toName} para poder hacerlo.`
-                : `🔄 ${fromName} se quedó sin cuota. Pasé a ${toName}.`,
+                : reason === 'quota'
+                  ? `🔄 ${fromName} se quedó sin cuota. Pasé a ${toName}.`
+                  : `🔄 ${fromName} no pudo responder. Pasé a ${toName}.`,
             )
           },
           onQuota: (until) => setQuotaUntil(until),
@@ -336,6 +338,12 @@ export default function Home() {
         if (result.switchedFrom) setModel(result.model)
         // La cuota del día bajó: refrescar el badge del header.
         void refreshQuota()
+
+        // Nunca guardar/mostrar un assistant vacío: si el modelo no devolvió
+        // texto, es un turno fallido y debe quedar como error reintentable.
+        if (!result.content.trim()) {
+          throw new Error('El modelo no devolvió una respuesta. Reintenta o cambia de modelo.')
+        }
 
         const assistantMessage: Message = {
           id: uuidv4(),
@@ -906,7 +914,7 @@ export default function Home() {
               {Date.parse(quotaUntil) > Date.now() ? (
                 <>
                   ⏳ La cuota diaria de Groq está agotada. Sigo respondiendo con
-                  DeepSeek (reserva gratis). Se recupera en{' '}
+                  el modelo de reserva gratuito (Workers AI). Se recupera en{' '}
                   {formatRemaining(Date.parse(quotaUntil) - Date.now())}.
                 </>
               ) : (

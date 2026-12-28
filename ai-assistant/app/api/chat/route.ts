@@ -68,8 +68,8 @@ async function groqErrorResponse(
   provider: Provider = GROQ,
   requestId?: string,
 ): Promise<Response> {
-  // Workers AI (DeepSeek gratis) no comparte los códigos de Groq: el fallo más
-  // común es quedarse sin las 10.000 neuronas/día del plan Free.
+  // Workers AI (gratis) no comparte los códigos de Groq: el fallo más común es
+  // quedarse sin las 10.000 neuronas/día del plan Free.
   if (provider.id === 'workers-ai') {
     const neurons = /neuron/i.test(errText)
     logError('chat.upstream', {
@@ -82,7 +82,7 @@ async function groqErrorResponse(
       {
         error: neurons
           ? 'Se agotó la cuota diaria gratuita de Workers AI (10.000 neuronas/día). Se recupera a medianoche UTC; mientras tanto prueba con un modelo de Groq.'
-          : 'DeepSeek (Workers AI) no pudo responder ahora mismo. Prueba de nuevo o cambia a un modelo de Groq.',
+          : 'Workers AI no pudo responder ahora mismo. Prueba de nuevo o cambia a un modelo de Groq.',
         code: neurons ? 'quota_daily' : 'upstream_error',
         ...(neurons ? { until: nextMidnightUtc().toISOString() } : {}),
       },
@@ -203,8 +203,8 @@ export const POST = withRoute(async (req: NextRequest) => {
     // locales (app/lib/aria-core.ts). En charla normal la lista es vacía: no se
     // manda ningún schema y no se gasta ese contexto del free tier. Se decide por
     // el mensaje del usuario, no por lo que crea el modelo, y aplica a TODOS los
-    // modelos (no solo al barato). Sirve además para que un modelo sin function
-    // calling (DeepSeek/Workers AI) se cambie a Groq cuando el pedido las pide.
+    // modelos (no solo al barato). Sirve además para que un modelo sin
+    // herramientas (Workers AI) se cambie a Groq cuando el pedido las pide.
     const selectedTools = selectTools(rawLastUser, hasRepos)
     const requestNeedsTools = selectedTools.length > 0
 
@@ -213,8 +213,8 @@ export const POST = withRoute(async (req: NextRequest) => {
     // Se resuelve ANTES de tocar Groq. En vez de gastar un request para recibir
     // el mismo 429 (y encadenar 4 intentos como antes), la ruta responde de una
     // vez con el primer modelo de Groq que sí tenga cuota, o —si no queda
-    // ninguno— con Workers AI (DeepSeek, gratis) en ESTE mismo request. El
-    // cliente se entera por el evento `model_switch` con `reason: 'quota'`,
+    // ninguno— con Workers AI (gratis, sin herramientas) en ESTE mismo request.
+    // El cliente se entera por el evento `model_switch` con `reason: 'quota'`,
     // que además trae `until` para el banner con cuenta regresiva.
     let switchedForQuota = false
     let reserveMode = false
@@ -364,7 +364,7 @@ export const POST = withRoute(async (req: NextRequest) => {
 
     // Tool calling solo si el turno trae alguna herramienta seleccionada, para
     // TODOS los modelos: la charla normal ya no paga el contexto de ~18 schemas.
-    // Workers AI (DeepSeek) es de razonamiento y no soporta tools: va por simple mode.
+    // Workers AI no tiene tools en ARIA: va por simple mode.
     const useTools = provider.supportsTools && requestNeedsTools
 
     if (useTools) {
@@ -398,8 +398,8 @@ export const POST = withRoute(async (req: NextRequest) => {
             let finishReason: string | null = null
 
             // Aviso de auto-cambio: cuota agotada (modo reserva) u herramientas
-            // (DeepSeek -> Groq). `until` permite al cliente mostrar la cuenta
-            // regresiva de la cuota.
+            // (modelo sin tools -> Groq). `until` permite al cliente mostrar la
+            // cuenta regresiva de la cuota.
             if (switchedForTools || switchedForQuota) {
               const switchEvent = modelSwitchEvent({
                 from: requestedModel,
@@ -435,6 +435,11 @@ export const POST = withRoute(async (req: NextRequest) => {
               emitted++
               controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content })}\n\n`))
             }
+            const emitError = (error: string) => {
+              controller.enqueue(
+                encoder.encode(`data: ${JSON.stringify({ type: 'error', error })}\n\n`),
+              )
+            }
 
             try {
               // Emit tool-call events first so the UI can render them
@@ -449,6 +454,7 @@ export const POST = withRoute(async (req: NextRequest) => {
               await readSseLines(stream as ReadableStream<Uint8Array>, (line) => {
                 const delta = openAiDelta(line)
                 if (!delta) return
+                if (delta.error) throw new Error(delta.error)
                 if (delta.reasoning) reasoningChars += delta.reasoning.length
                 if (delta.finishReason) finishReason = delta.finishReason
                 if (delta.content) emit(delta.content)
@@ -480,31 +486,58 @@ export const POST = withRoute(async (req: NextRequest) => {
                   'AVISO: las herramientas ya se usaron y no hay mas resultados. ' +
                   'Responde ahora al usuario en texto plano, sin pedir herramientas.\n\n' +
                   `Resultados obtenidos:\n${digest}`
-                const retry = await groqFetch(apiKey, {
-                  model,
-                  messages: [...allMessages, { role: 'user', content: NO_MORE_TOOLS }],
-                  stream: true,
-                  max_tokens: config.max_tokens,
-                  temperature: config.temperature,
-                })
-
-                if (retry.ok) {
-                  await readSseLines(retry.body!, (line) => {
-                    const delta = openAiDelta(line)
-                    if (delta?.content) emit(delta.content)
+                try {
+                  const retry = await groqFetch(apiKey, {
+                    model,
+                    messages: [...allMessages, { role: 'user', content: NO_MORE_TOOLS }],
+                    stream: true,
+                    max_tokens: config.max_tokens,
+                    temperature: config.temperature,
                   })
-                } else {
-                  await retry.text().catch(() => '')
-                  emit('\n\n_No pude generar una respuesta en este intento. Reintenta._')
+
+                  if (retry.ok && retry.body) {
+                    await readSseLines(retry.body, (line) => {
+                      const delta = openAiDelta(line)
+                      if (!delta) return
+                      if (delta.error) throw new Error(delta.error)
+                      if (delta.reasoning) reasoningChars += delta.reasoning.length
+                      if (delta.finishReason) finishReason = delta.finishReason
+                      if (delta.content) emit(delta.content)
+                    })
+                  } else {
+                    await retry.text().catch(() => '')
+                  }
+                } catch (err) {
+                  logError('chat.retry', {
+                    requestId,
+                    model,
+                    reason: 'empty_tools',
+                    error: err instanceof Error ? err.message : String(err),
+                  })
+                }
+
+                // Tampoco el reintento produjo texto: se avisa como evento de
+                // error en vez de cerrar el stream como si fuera un éxito vacío.
+                if (emitted === 0) {
+                  emitError('No pude generar una respuesta en este intento. Reintenta.')
                 }
               }
             } catch (err) {
+              const detail = err instanceof Error ? err.message : String(err)
               logError('chat.stream', {
                 requestId,
                 model,
                 mode: 'tools',
-                error: err instanceof Error ? err.message : String(err),
+                error: detail,
               })
+              // Un stream cortado o un chunk de error del proveedor no puede
+              // terminar como éxito silencioso: el cliente debe poder reintentar
+              // o caer al siguiente modelo.
+              emitError(
+                emitted === 0
+                  ? 'No pude generar una respuesta en este intento. Reintenta.'
+                  : 'La respuesta se interrumpió antes de terminar. Reintenta o cambia de modelo.',
+              )
             } finally {
               logInfo('chat.done', {
                 requestId,
@@ -579,8 +612,8 @@ export const POST = withRoute(async (req: NextRequest) => {
     // el razonamiento y devuelve content vacio -> el usuario ve un stream sin
     // texto. Por eso, si no llega nada de contenido, se reintentaIndicandole que
     // las herramientas no estan disponibles y que responda con lo que sepa.
-    // Aviso para modelos sin herramientas (DeepSeek/Workers AI): el SYSTEM_PROMPT
-    // lista tools que en este modo no existen, así que se lo decimos explícitamente.
+    // Aviso para modelos sin herramientas (Workers AI): el SYSTEM_PROMPT lista
+    // tools que en este modo no existen, así que se lo decimos explícitamente.
     const NO_TOOLS_NOTICE =
       'AVISO: en esta respuesta no tenes herramientas disponibles. ' +
       'No intentes usarlas ni las menciones. Responde directamente con lo que ' +
@@ -588,8 +621,8 @@ export const POST = withRoute(async (req: NextRequest) => {
       'dilo con claridad en vez de quedarte en silencio.'
 
     const streamSimple = async (messages: typeof allMessages): Promise<Response> => {
-      // DeepSeek gratis (Workers AI) va por el binding, no por fetch. El stream
-      // ya viene normalizado a SSE estilo OpenAI, así el drenado de abajo no cambia.
+      // Workers AI (gratis) va por el binding, no por fetch. El stream ya viene
+      // normalizado a SSE estilo OpenAI, así el drenado de abajo no cambia.
       if (isWorkersAiModel(model)) {
         // Tope de seguridad del modo reserva: si ya se gastaron las neuronas
         // del día, no se llama ni al binding (evita facturar en cuentas Paid
@@ -686,10 +719,18 @@ export const POST = withRoute(async (req: NextRequest) => {
           controller.enqueue(encoder.encode(sources))
         }
 
+        const emitError = (error: string) => {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify({ type: 'error', error })}\n\n`),
+          )
+        }
+
         const drain = async (res: Response): Promise<number> => {
-          await readSseLines(res.body!, (line) => {
+          if (!res.body) return emitted
+          await readSseLines(res.body, (line) => {
             const delta = openAiDelta(line)
             if (!delta) return
+            if (delta.error) throw new Error(delta.error)
             if (delta.reasoning) reasoningChars += delta.reasoning.length
             if (delta.content) {
               emitted++
@@ -726,23 +767,27 @@ export const POST = withRoute(async (req: NextRequest) => {
                 status: retry.status,
                 reason: 'empty_simple',
               })
-              controller.enqueue(
-                encoder.encode(
-                  `data: ${JSON.stringify({
-                    content:
-                      '\n\n_No pude generar una respuesta en este intento. Reintenta._',
-                  })}\n\n`
-                )
-              )
+            }
+
+            // Si el reintento tampoco trajo texto (o falló), se emite un error
+            // visible: nunca cerrar el SSE como éxito vacío.
+            if (emitted === 0) {
+              emitError('No pude generar una respuesta en este intento. Reintenta.')
             }
           }
         } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err)
           logError('chat.stream', {
             requestId,
             model,
             mode: 'simple',
-            error: err instanceof Error ? err.message : String(err),
+            error: detail,
           })
+          emitError(
+            emitted === 0
+              ? 'No pude generar una respuesta en este intento. Reintenta.'
+              : 'La respuesta se interrumpió antes de terminar. Reintenta o cambia de modelo.',
+          )
         } finally {
           logInfo('chat.done', {
             requestId,

@@ -52,7 +52,9 @@ async function drainToText(stream: ReadableStream): Promise<string> {
   let text = ''
   await readSseLines(stream as ReadableStream<Uint8Array>, (line) => {
     const delta = openAiDelta(line)
-    if (delta?.content) text += delta.content
+    if (!delta) return
+    if (delta.error) throw new Error(delta.error)
+    if (delta.content) text += delta.content
   })
   return text.trim()
 }
@@ -63,7 +65,7 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
   // --- Modo reserva (el mismo del chat web, pero sin chain del cliente) -----
   // Este canal no tiene el auto-cambio de modelo de la web, así que acá se
   // resuelve la cuota una sola vez: si el modelo pedido está agotado se pasa a
-  // otro de Groq con cuota; si no queda ninguno, a Workers AI (DeepSeek, sin
+  // otro de Groq con cuota; si no queda ninguno, a Workers AI (sin
   // herramientas) en este mismo turno.
   let current = model
   let provider: Provider = providerForModel(current)
@@ -112,7 +114,7 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
     await registerBackground(reinforceMemories(injectedMemoryIds))
   }
 
-  // Reserva: DeepSeek (Workers AI) va por stream directo y sin herramientas.
+  // Reserva: Workers AI va por stream directo y sin herramientas.
   if (reserveMode) {
     const NO_TOOLS_NOTICE =
       'AVISO: en esta respuesta no tenes herramientas disponibles y estás en ' +
@@ -131,6 +133,13 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
       const text = await drainToText(stream)
       // Contabilizar el turno en el presupuesto de la reserva.
       await chargeFallback(JSON.stringify(allMessages).length, text.length)
+      if (!text) {
+        return {
+          text: '',
+          toolCalls: [],
+          error: 'No pude generar una respuesta en este intento. Reintenta.',
+        }
+      }
       return { text, toolCalls: [] }
     } catch (err) {
       return { text: '', toolCalls: [], error: String(err) }
@@ -174,6 +183,13 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
       if (retry.ok && retry.body) text = await drainToText(retry.body)
     }
 
+    if (!text) {
+      return {
+        text: '',
+        toolCalls,
+        error: 'No pude generar una respuesta en este intento. Reintenta.',
+      }
+    }
     return { text, toolCalls }
   } catch (err) {
     const detail = String(err instanceof Error ? err.message : err)
@@ -194,7 +210,15 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
       if (!res.ok || !res.body) {
         return { text: '', toolCalls: [], error: `Groq ${res.status}` }
       }
-      return { text: await drainToText(res.body), toolCalls: [] }
+      const fallbackText = await drainToText(res.body)
+      if (!fallbackText) {
+        return {
+          text: '',
+          toolCalls: [],
+          error: 'No pude generar una respuesta en este intento. Reintenta.',
+        }
+      }
+      return { text: fallbackText, toolCalls: [] }
     } catch (err2) {
       return { text: '', toolCalls: [], error: String(err2) }
     }

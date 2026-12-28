@@ -7,7 +7,7 @@ Asistente de IA conversacional con Next.js 16.5.3 (webpack), React 18, TypeScrip
 - **Frontend**: Next.js 16.5.3 (`next dev --webpack` / `next build --webpack`), React 18, Tailwind CSS 3, TypeScript
 - **Backend**: Next.js API Routes, Prisma 7.10 ORM
 - **Base de datos**: Neon (PostgreSQL serverless) + pgvector (búsqueda semántica por embeddings)
-- **IA**: Groq (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`) + **DeepSeek R1 32B gratis** vía Cloudflare Workers AI
+- **IA**: Groq (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`) + **Mistral Small 24B gratis** vía Cloudflare Workers AI (reserva sin herramientas)
 - **Embeddings**: Cloudflare Workers AI `@cf/baai/bge-m3` (1024 dims), mismo modelo en local y en producción
 - **Deploy**: Cloudflare Workers vía `@opennextjs/cloudflare`
 - **Markdown**: react-markdown + react-syntax-highlighter
@@ -66,7 +66,7 @@ Ojo: el vault físico (`.md`) se queda local; sus embeddings se suben a Neon con
 
 Además, `npm run docs:vault` copia `README.md`, `ROADMAP.md` y `REPO_MAP.md` a `ARIA/Repositorio ai-assistant/` dentro del vault y los indexa en `VaultNote` (el Worker no ve el disco, por eso hay que indexarlos): así el cerebro dispone de la documentación del propio proyecto. Si la cuota de embeddings está agotada, quedan sin vector; vuelve a ejecutarlo cuando se reponga para añadírselo.
 
-El reindexado de vectores es **incremental**: `npm run db:reindex` omite las notas cuyo contenido no cambió (y las que ya tienen vector), así no gasta cuota de más; `npm run db:reindex -- --force` rehace todo a propósito.
+El reindexado de vectores es **incremental**: `npm run db:reindex` omite las notas cuyo contenido no cambió (y las que ya tienen vector), así no gasta cuota de más; además completa las memorias que quedaron con `embedding` nulo (por cuota agotada al guardar o editar). `npm run db:reindex -- --force` rehace todo el vault a propósito.
 
 Para **entrenar un adaptador LoRA** sin usar tu PC, en `training/` están los cuadernos `aria-testgen-kaggle.ipynb` (Fase 3 de IA propia: generador de tests, Llama 3.2 3B + LoRA `r=8`, dataset v2) y `aria-lora-kaggle.ipynb` (chat general, Fase 6 cerrada), con su `README.md`. El pipeline de tests superó Gate B y la Fase 3 se entrenó en local el 2026-12-18 (RTX 3050, 5 épocas, `eval_loss` 0.5582): el adaptador y el resumen quedaron en `data/lora/testgen-v2/local-run/` (ignorado por git), mientras `npm run pilot:package` y el cuaderno siguen listos para repetir en Kaggle. El set `test` (38 ejemplos) no se toca; la Fase 4 ciega se completó el 2026-12-19 con resultado negativo (base 0/38, LoRA 3/38 = 7,9 %, Groq 12/38 = 31,6 %), así que el adaptador **no se integra ni se sube**. Fase 6 (chat general) sigue cerrada; ver `training/README.md`.
 
@@ -235,7 +235,7 @@ Puntos críticos:
 - Streaming en tiempo real (SSE)
 - Conversaciones persistentes en PostgreSQL
 - Búsqueda en sidebar
-- 5 modelos de IA seleccionables (incl. DeepSeek R1 gratis)
+- Modelos de IA seleccionables (Groq, Workers AI gratis, Gemini, Mistral, OpenRouter y Z AI)
 - Markdown + syntax highlighting
 - Tema oscuro/claro
 - **Voz de salida (TTS)** — botón "Escuchar" en cada mensaje y modo **Voz** en el header: ARIA lee sus respuestas en voz alta (voz en español; en iOS se desbloquea con el primer gesto)
@@ -250,18 +250,18 @@ Puntos críticos:
 - **Búsqueda semántica real (pgvector)** — embeddings `bge-m3` vía Workers AI (1024 dims), indexados en las tablas `VaultNote` y `Memory`; el mismo modelo en local y en producción
 - **Memoria de ARIA** — long-term/factual (tabla `Memory` con `vector(1024)`), dedupe por coseno (fusiona etiquetas y refuerza la existente), extracción automática de preferencias/hechos por turno y retrieval inyectado en el prompt. La búsqueda es **híbrida**: vectorial + léxica en español, fundidas por OR probabilístico; si Workers AI falla, sigue funcionando solo con texto. Incluye herramientas explícitas **`save_memory`** (guardar un hecho o preferencia durable) y **`forget_memory`** (archivar de forma reversible), además del olvido automático. Si Workers AI no puede calcular el embedding, la memoria se guarda igual con vector nulo y se avisa; se reindexa después con `npm run db:reindex`.
 - **Memoria viva** — memoria de trabajo aislada por conversación e inyectada en el prompt (hilo de temas), refuerzo de los recuerdos que se usan (sube importancia/confianza), y consolidación/olvido automático: los recuerdos viejos y poco importantes se archivan y dejan de recuperarse; los ya olvidados se purgan y los contextos de sesión caducados se limpian
-- **Inspector de memoria** — panel lateral para ver, buscar (semántica o filtro literal sobre contenido/fuente), editar, añadir, exportar a JSON, archivar/olvidar recuerdos y lanzar la consolidación a mano; muestra estadísticas (total, preferencias, hechos, importancia media). Las memorias archivadas se ven con el filtro **Archivados** y se pueden restaurar. Desde el chat, el botón **Memoria** de cada respuesta abre un editor para guardarla con categoría e importancia. Al guardar se avisa de posibles contradicciones (similitud ≥ 0,82 + negación o marca de cambio) y se puede **archivar la anterior** sin borrarla.
+- **Inspector de memoria** — panel lateral para ver, buscar (semántica o filtro literal sobre contenido/fuente), editar, añadir, exportar a JSON, archivar/olvidar recuerdos y lanzar la consolidación a mano; muestra estadísticas (total, preferencias, hechos, importancia media). Las memorias archivadas se ven con el filtro **Archivados** y se pueden restaurar. Desde el chat, el botón **Memoria** de cada respuesta abre un editor para guardarla con categoría e importancia. Al guardar o editar se avisa de posibles contradicciones (similitud ≥ 0,82 + negación, marca de cambio o valor distinto para el mismo dato) y se puede **archivar la anterior** sin borrarla.
 - **Herramientas ampliadas** — web_search, vault (buscar/leer/guardar), calculate, get_time, get_weather (Open-Meteo), semantic_search, recall_memory, **save_memory / forget_memory**, **GitHub (lectura y PRs seguros opcionales)**, **carpeta ARIA** (guardar/listar/leer/editar notas en la nube) y **edición auditada de datos** (`update_memory` / `update_cloud_note` por id; cada cambio guarda el valor anterior en `ChangeLog` y se puede **deshacer** con `revert_change`)
 - **Rate limiting nativo** - límite por ruta con el binding `ratelimits` de Workers (chat 20/min, dictado 15/min) como red de seguridad adicional frente a ráfagas
 - **Correo saliente (Resend)** — la herramienta `send_email` permite a ARIA enviar correos. Funciona sin dominio propio usando el remitente de pruebas de Resend; con dominio verificado solo cambia `EMAIL_FROM`.
 - **Abrir aplicaciones en tu PC** — la herramienta `open_app` delega en un agente local que corre en tu máquina (`local-agent/`). Desde el chat puedes pedir "abre Spotify", "abre VS Code", "abre la carpeta Descargas", etc. El agente escucha solo en `127.0.0.1` y exige token. Un indicador en el header muestra si está conectado.
 - **GitHub seguro** — el panel agrega repos y ARIA los analiza con herramientas de lectura. Opcionalmente, `github_create_pull_request` (crear/reescribir), `github_apply_patch` (editar) y `github_delete_file` (borrar) preparan cambios en una rama nueva y abren un PR. Las ramas admiten **nombre libre** (no solo `aria/*`), pero nunca se escribe en la rama principal. Con `GITHUB_WRITE_ENABLED=true`; y si además activas `GITHUB_AUTO_MERGE=true`, ARIA puede **fusionar** el PR sola **solo si el CI pasó**. Bloquea `.github/workflows`.
 - **Almacenamiento acotado** — la caché gratuita de embeddings vence por último uso a los 30 días y conserva como máximo 5.000 vectores. Índices GIN aceleran la búsqueda del cerebro al crecer mensajes, notas y memorias.
-- **Auto-cambio de modelo** — si el modelo elegido agota su cuota (Groq: tokens/día; Workers AI: neuronas/día), ARIA reintenta la misma pregunta con el siguiente modelo disponible y te avisa con un banner. Así una respuesta no se queda sin salir porque un modelo se quedó sin cupo. Además, si el modelo elegido **no ejecuta herramientas** (DeepSeek) y le pedís algo que sí las necesita (leer un repo de GitHub, buscar en la web, abrir una app), ARIA responde con un modelo de Groq que sí las tiene y te avisa del cambio.
+- **Auto-cambio de modelo** — si el modelo elegido agota su cuota (Groq: tokens/día; Workers AI: neuronas/día), ARIA reintenta la misma pregunta con el siguiente modelo disponible y te avisa con un banner. Así una respuesta no se queda sin salir porque un modelo se quedó sin cupo. Además, si el modelo elegido **no ejecuta herramientas** (los de Workers AI) y le pedís algo que sí las necesita (leer un repo de GitHub, buscar en la web, abrir una app), ARIA responde con un modelo de Groq que sí las tiene y te avisa del cambio. Una respuesta vacía o un error del stream se tratan como fallo: se prueba el siguiente modelo y, si no hay más, se muestra un error reintentable en vez de guardar un mensaje vacío.
 - **Carpeta ARIA (notas + Obsidian)** — botón **Notas** en el header. ARIA puede guardar, listar, leer y editar por id notas (`save_cloud_note`, `list_cloud_notes`, `read_cloud_note`, `update_cloud_note`) y tú las editas en el panel. Cada edición queda **auditada** (tabla `ChangeLog`, con valor anterior y nuevo) y se puede **deshacer** con `revert_change`. Viven en la base de datos (tabla `Note`) a propósito: el Worker **no puede** escribir en el disco del PC, así que así funcionan desde el celular sin tener el ordenador encendido. El botón **Exportar a Obsidian (.zip)** descarga un `.md` por nota (con frontmatter) listo para descomprimir dentro del vault.
 - **Núcleo compartido** — `app/lib/aria-core.ts` centraliza prompt, memoria y contexto; el chat web y el correo usan exactamente el mismo cerebro.
 
-## Modelos e IA gratis (DeepSeek)
+## Modelos e IA gratis (Workers AI)
 
 En el selector del header puedes elegir:
 
@@ -270,9 +270,9 @@ En el selector del header puedes elegir:
 | GPT-OSS 120B | Groq | 200.000 tokens/día | ✅ |
 | Qwen 3.8 27B | Groq | 200.000 tokens/día | ✅ |
 | GPT-OSS 20B | Groq | 200.000 tokens/día | ✅ |
-| **DeepSeek R1 32B** | **Cloudflare Workers AI** | **10.000 neuronas/día** | ❌ (solo razonamiento) |
+| **Mistral Small 24B** | **Cloudflare Workers AI** | **10.000 neuronas/día** | ❌ (sin herramientas en ARIA) |
 
-DeepSeek se sirve con el **binding `AI`** que ya estaba configurado para los embeddings: **no hace falta ninguna API key nueva**. Al ser un modelo de razonamiento no admite function calling, así que en ese modo ARIA responde sin herramientas (web, vault, abrir apps…). Úsalo como alternativa gratuita cuando se agote la cuota de Groq o para preguntas que pidan razonamiento profundo; eso sí, su cuota gratuita es mucho más pequeña que la de Groq.
+Mistral Small (el modelo de reserva) se sirve con el **binding `AI`** que ya estaba configurado para los embeddings: **no hace falta ninguna API key nueva**. En ARIA los modelos de Workers AI van sin herramientas (web, vault, abrir apps…), así que se usan como alternativa gratuita cuando se agota la cuota de Groq; su cuota gratuita es más pequeña que la de Groq. En el catálogo también están los demás modelos gratuitos de Workers AI (GPT-OSS 120B, Llama 3.3 70B y Gemma 4).
 
 Además, si el modelo que tienes seleccionado se queda sin cuota a mitad de uso, ARIA **cambia solo** al siguiente de la lista (te avisa en el header) y vuelve a intentar la misma pregunta, sin que tengas que tocar el selector.
 
@@ -364,7 +364,7 @@ ai-assistant/
 │   │   ├── chat-client.ts          # Cliente de chat con auto-cambio de modelo
 │   │   ├── llm-embed.ts            # Embeddings bge-m3 (Workers AI bind/REST)
 │   │   ├── providers.ts            # Registro de proveedores (Groq / Workers AI)
-│   │   ├── workers-ai.ts           # DeepSeek gratis vía binding AI (SSE normalizado)
+│   │   ├── workers-ai.ts           # Workers AI (Mistral en reserva) vía binding AI (SSE normalizado)
 │   │   ├── embeddings.ts           # Reindex + búsqueda coseno pgvector (vault)
 │   │   ├── memory.ts               # Memoria long-term + working memory + consolidación
 │   │   ├── memory-extract.ts       # Extracción de memorias (Groq + heurístico)

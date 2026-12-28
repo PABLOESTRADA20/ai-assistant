@@ -3,7 +3,18 @@ import { Prisma } from '../generated/prisma/client'
 import { prisma } from './prisma'
 import { embed } from './llm-embed'
 import { clamp01, round01 } from './num'
-import { MEMORY_CATEGORIES, MEMORY_TYPES } from './memory-meta'
+import {
+  isMemoryCategory,
+  isMemoryType,
+  isUnitScore,
+  MEMORY_CATEGORIES,
+  MEMORY_CATEGORY_ERROR,
+  MEMORY_CONTENT_MAX,
+  MEMORY_TYPE_ERROR,
+  MEMORY_TYPES,
+  normalizeMemoryTags,
+  type MemoryPatch,
+} from './memory-meta'
 import { normalizeLexical, orFuse } from './search-fusion'
 import type { MemoryConflict, MemoryConflictReason, MemoryMatch } from '@/app/types'
 
@@ -23,25 +34,56 @@ const CONFLICT_LIMIT = 3
 const NEIGHBOR_LIMIT = 5
 
 /**
- * Heurística conservadora: una negación de un lado y no del otro, o una marca
- * explícita de cambio. Evita falsos positivos como "me gusta el café" frente a
- * "me gusta el té", que son preferencias compatibles, no contradictorias.
+ * Heurística conservadora: una negación de un lado y no del otro, una marca
+ * explícita de cambio o un valor distinto para el mismo dato (p. ej. "mi color
+ * favorito es azul" frente a "… es rojo"). Evita falsos positivos como "me
+ * gusta el café" frente a "me gusta el té", que son preferencias compatibles.
  *
  * `sin` no cuenta como negación (aparece en complementos como "sin azúcar") y
  * "no solo" tampoco (es una suma, no una negación). Las marcas de cambio
  * incluyen verbos frecuentes ("me mudé", "dejé de", "cambié", "pasé a/de",
- * "empecé/comencé a", "renuncié", "terminé") además de los adverbios.
+ * "empecé/comencé a", "renuncié", "terminé") además de los adverbios, y
+ * toleran que el usuario escriba sin tildes ("cambie", "mude", "deje"...).
  */
 const NEGATION_RE =
   /(?:^|\s)(?:no(?!\s+(?:solo|sólo|solamente))|nunca|jamás|jamas|ningún|ningun|ninguna|tampoco)(?=\s|$)/i
 const CHANGE_RE =
-  /(?:^|\s)(?:ahora|actualmente|en realidad|ya no|desde ahora|a partir de ahora|cambi(?:é|aste|ó|amos|aron|ado|ada|ando)|mud(?:é|aste|ó|amos|aron)|dej(?:é|aste|ó|amos|aron) de|pas(?:é|aste|ó|amos|aron) (?:a|de)|empec(?:é|aste|ó|amos|aron) a|comenc(?:é|aste|ó|amos|aron) a|renunci(?:é|aste|ó|amos|aron)|termin(?:é|aste|ó|amos|aron))(?=\s|$)/i
+  /(?:^|\s)(?:ahora|actualmente|en realidad|ya no|desde ahora|a partir de ahora|cambi(?:é|e|aste|ó|o|amos|aron|ado|ada|ando)|mud(?:é|e|aste|ó|o|amos|aron)|dej(?:é|e|aste|ó|o|amos|aron) de|pas(?:é|e|aste|ó|o|amos|aron) (?:a|de)|empec(?:é|e|aste|ó|o|amos|aron) a|comenc(?:é|e|aste|ó|o|amos|aron) a|renunci(?:é|e|aste|ó|o|amos|aron)|termin(?:é|e|aste|ó|o|amos|aron))(?=\s|$)/i
+
+const VALUE_ARTICLE_RE = /^(?:el|la|los|las|un|una|unos|unas)\s+/i
+
+/** Normaliza un valor para comparar (minúsculas, sin tildes ni artículo inicial). */
+function normalizeValueText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.!?]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(VALUE_ARTICLE_RE, '')
+    .trim()
+}
+
+/** Extrae "mi <tema> favorito/a es <valor>" si el texto tiene esa forma. */
+function favoriteFact(text: string): { subject: string; value: string } | null {
+  const match = text.match(/\bmi\s+([^.,;!?]+?)\s+favorit[oa]\s+(?:es|son)\s+([^.,;!?]+)/i)
+  if (!match) return null
+  const subject = normalizeValueText(match[1])
+  const value = normalizeValueText(match[2])
+  if (!subject || !value) return null
+  return { subject, value }
+}
+
+/** Números presentes en un texto, normalizados y ordenados. */
+function numbersIn(text: string): string[] {
+  const matches = text.match(/\d+(?:[.,]\d+)?/g) ?? []
+  return [...new Set(matches.map((n) => n.replace(',', '.')))].sort()
+}
 
 /**
  * Decide si dos textos parecidos podrían contradecirse. Devuelve el motivo o
- * `null` si no hay una señal clara. Es deliberadamente conservador: una
- * contradicción de valores ("azul" vs "rojo") sin negación ni "ahora" no se
- * detecta, para no archivar memorias complementarias por error.
+ * `null` si no hay una señal clara.
  */
 export function detectConflictReason(
   newContent: string,
@@ -55,6 +97,28 @@ export function detectConflictReason(
   const prevNegated = NEGATION_RE.test(prev)
   if (nextNegated !== prevNegated) return 'negation'
   if (CHANGE_RE.test(next) || CHANGE_RE.test(prev)) return 'change'
+
+  const nextFavorite = favoriteFact(next)
+  const prevFavorite = favoriteFact(prev)
+  if (
+    nextFavorite &&
+    prevFavorite &&
+    nextFavorite.subject === prevFavorite.subject &&
+    nextFavorite.value !== prevFavorite.value
+  ) {
+    return 'value'
+  }
+
+  const nextNumbers = numbersIn(next)
+  const prevNumbers = numbersIn(prev)
+  if (
+    nextNumbers.length > 0 &&
+    prevNumbers.length > 0 &&
+    nextNumbers.join(',') !== prevNumbers.join(',')
+  ) {
+    return 'value'
+  }
+
   return null
 }
 
@@ -70,6 +134,11 @@ export interface MemoryInput {
   confidence?: number
   tags?: string[]
   source?: string
+  /**
+   * Omite la búsqueda de duplicados y conflictos (solo inserta con su vector).
+   * Lo usa el espejo de notas para no fusionar una nota con una memoria parecida.
+   */
+  skipDedupe?: boolean
 }
 
 export interface StoredMemory {
@@ -165,9 +234,15 @@ export async function findMemoryById(id: string): Promise<StoredMemory | null> {
 export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
   const content = input.content.trim()
   if (!content) throw new Error('Contenido vacío')
+  if (content.length > MEMORY_CONTENT_MAX) {
+    throw new Error(`El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres`)
+  }
+  if (!isMemoryType(input.type)) throw new Error(MEMORY_TYPE_ERROR)
+  if (!isMemoryCategory(input.category)) throw new Error(MEMORY_CATEGORY_ERROR)
 
   const importance = clamp01(input.importance ?? 0.5)
   const confidence = clamp01(input.confidence ?? 0.5)
+  const tags = normalizeMemoryTags(input.tags)
 
   // El embedding es deseable pero no imprescindible: si Workers AI agotó la
   // cuota, la memoria se guarda igual con `embedding = NULL`. El listado y los
@@ -181,7 +256,7 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
 
   let conflicts: MemoryConflict[] = []
 
-  if (vec) {
+  if (vec && !input.skipDedupe) {
     const neighbors = await prisma.$queryRaw<MemoryNeighborRow[]>`
       SELECT "id", "type", "category", "content", "importance", "confidence",
              "tags", "source", "isCompressed", "createdAt",
@@ -197,7 +272,7 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
     if (best && best.similarity >= DEDUPE_THRESHOLD) {
       // Ya existe una memoria casi identica: se refuerza en vez de duplicarla.
       // Las etiquetas se unen para no perder contexto al fusionar.
-      const mergedTags = [...new Set([...toTags(best.tags), ...(input.tags ?? [])])].slice(0, 8)
+      const mergedTags = normalizeMemoryTags([...toTags(best.tags), ...tags])
       await prisma.$executeRaw`
         UPDATE "Memory"
         SET "importance" = ${Math.max(best.importance, importance)},
@@ -237,7 +312,7 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
       ("id", "type", "category", "content", "importance", "confidence", "tags", "source", "embedding", "createdAt", "updatedAt")
     VALUES
       (${id}, ${input.type}, ${input.category}, ${content}, ${importance}, ${confidence},
-       ${JSON.stringify(input.tags ?? [])}::jsonb, ${input.source ?? 'conversation'}, ${vec}::vector, NOW(), NOW())
+       ${JSON.stringify(tags)}::jsonb, ${input.source ?? 'conversation'}, ${vec}::vector, NOW(), NOW())
   `
   const stored = await getMemoryById(id)
   return {
@@ -253,48 +328,186 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
  * crudo). Editar a mano tambien desarchiva: si el usuario la toca, es que la
  * quiere viva.
  */
-export interface MemoryUpdate {
-  type?: string
-  category?: string
-  content?: string
-  importance?: number
-  confidence?: number
-  tags?: string[]
-  /** Archivar (true) o restaurar (false) una memoria sin borrarla. */
-  isCompressed?: boolean
-}
+export type MemoryUpdate = MemoryPatch
 
 export async function updateMemory(id: string, patch: MemoryUpdate): Promise<StoredMemory> {
   const content = patch.content?.trim()
   if (patch.content !== undefined && !content) throw new Error('Contenido vacío')
+  if (content !== undefined && content.length > MEMORY_CONTENT_MAX) {
+    throw new Error(`El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres`)
+  }
+  if (patch.type !== undefined && !isMemoryType(patch.type)) throw new Error(MEMORY_TYPE_ERROR)
+  if (patch.category !== undefined && !isMemoryCategory(patch.category)) {
+    throw new Error(MEMORY_CATEGORY_ERROR)
+  }
+  if (patch.importance !== undefined && !isUnitScore(patch.importance)) {
+    throw new Error('importance debe ser un número entre 0 y 1')
+  }
+  if (patch.confidence !== undefined && !isUnitScore(patch.confidence)) {
+    throw new Error('confidence debe ser un número entre 0 y 1')
+  }
+  const tags = patch.tags !== undefined ? normalizeMemoryTags(patch.tags) : undefined
 
-  const revive = patch.content !== undefined || patch.importance !== undefined
+  // Se lee primero la fila actual para saber si el contenido cambia de verdad:
+  // un PATCH que repite el mismo contenido no debe gastar un embedding ni
+  // borrar el vector existente.
+  const current = await prisma.memory.findUnique({ where: { id } })
+  if (!current) throw new Error('Memoria no encontrada')
+  const nextContent =
+    content !== undefined && content !== current.content ? content : undefined
 
-  await prisma.memory.update({
-    where: { id },
-    data: {
-      ...(patch.type !== undefined ? { type: patch.type } : {}),
-      ...(patch.category !== undefined ? { category: patch.category } : {}),
-      ...(content !== undefined ? { content } : {}),
-      ...(patch.importance !== undefined ? { importance: clamp01(patch.importance) } : {}),
-      ...(patch.confidence !== undefined ? { confidence: clamp01(patch.confidence) } : {}),
-      ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
-      ...(patch.isCompressed !== undefined
-        ? { isCompressed: patch.isCompressed }
-        : revive
-          ? { isCompressed: false }
-          : {}),
-    },
-  })
+  // Cualquier edición de campos desarchiva (si no se pidió archivar a mano):
+  // tocar tipo, categoría, etiquetas o confianza también es quererla viva.
+  const revive = [
+    patch.type,
+    patch.category,
+    patch.content,
+    patch.importance,
+    patch.confidence,
+    patch.tags,
+  ].some((value) => value !== undefined)
 
-  if (content !== undefined) {
-    const vec = await embed(`passage: ${content}`)
-    await prisma.$executeRaw`
-      UPDATE "Memory" SET "embedding" = ${vec}::vector WHERE "id" = ${id}
-    `
+  // El embedding se calcula ANTES de escribir. Si Workers AI falla, la fila
+  // se actualiza igual pero con `embedding = NULL` (nunca con el vector viejo
+  // del contenido anterior): así no devuelve falsos positivos semánticos y
+  // `reindexMemoryEmbeddings` lo completa después. Todo va en un solo UPDATE
+  // para que campos y vector no queden desincronizados.
+  let nextEmbedding: string | null | undefined
+  let embeddingPending = false
+  if (nextContent !== undefined) {
+    try {
+      nextEmbedding = await embed(`passage: ${nextContent}`)
+    } catch (err) {
+      console.warn('Memory embedding no disponible; se actualiza sin vector:', err)
+      nextEmbedding = null
+      embeddingPending = true
+    }
   }
 
-  return getMemoryById(id)
+  const sets: Prisma.Sql[] = []
+  if (patch.type !== undefined) sets.push(Prisma.sql`"type" = ${patch.type}`)
+  if (patch.category !== undefined) sets.push(Prisma.sql`"category" = ${patch.category}`)
+  if (nextContent !== undefined) sets.push(Prisma.sql`"content" = ${nextContent}`)
+  if (patch.importance !== undefined) {
+    sets.push(Prisma.sql`"importance" = ${clamp01(patch.importance)}`)
+  }
+  if (patch.confidence !== undefined) {
+    sets.push(Prisma.sql`"confidence" = ${clamp01(patch.confidence)}`)
+  }
+  if (tags !== undefined) sets.push(Prisma.sql`"tags" = ${JSON.stringify(tags)}::jsonb`)
+  if (patch.isCompressed !== undefined) {
+    sets.push(Prisma.sql`"isCompressed" = ${patch.isCompressed}`)
+  } else if (revive) {
+    sets.push(Prisma.sql`"isCompressed" = false`)
+  }
+  if (nextEmbedding === null) {
+    sets.push(Prisma.sql`"embedding" = NULL`)
+  } else if (typeof nextEmbedding === 'string') {
+    sets.push(Prisma.sql`"embedding" = ${nextEmbedding}::vector`)
+  }
+  sets.push(Prisma.sql`"updatedAt" = NOW()`)
+
+  const count = await prisma.$executeRaw(
+    Prisma.sql`UPDATE "Memory" SET ${Prisma.join(sets, ', ')} WHERE "id" = ${id}`,
+  )
+  if (count === 0) throw new Error('Memoria no encontrada')
+
+  // Al cambiar el contenido se avisa de memorias parecidas que podrían quedar
+  // obsoletas (sin archivar nada automáticamente), igual que al crear.
+  let conflicts: MemoryConflict[] = []
+  if (nextContent !== undefined && typeof nextEmbedding === 'string') {
+    try {
+      const neighbors = await prisma.$queryRaw<MemoryNeighborRow[]>`
+        SELECT "id", "type", "category", "content", "importance", "confidence",
+               "tags", "source", "isCompressed", "createdAt",
+               1 - (embedding <=> ${nextEmbedding}::vector) AS similarity
+        FROM "Memory"
+        WHERE embedding IS NOT NULL
+          AND "isCompressed" = false
+          AND "id" <> ${id}
+        ORDER BY embedding <=> ${nextEmbedding}::vector
+        LIMIT ${NEIGHBOR_LIMIT}
+      `
+      conflicts = neighbors
+        .filter((row) => row.similarity >= CONFLICT_THRESHOLD)
+        .flatMap((row) => {
+          const reason = detectConflictReason(nextContent, row.content)
+          return reason
+            ? [
+                {
+                  id: row.id,
+                  type: row.type,
+                  category: row.category,
+                  content: row.content,
+                  similarity: round01(row.similarity),
+                  reason,
+                },
+              ]
+            : []
+        })
+        .slice(0, CONFLICT_LIMIT)
+    } catch (err) {
+      console.warn('No se pudieron buscar conflictos al editar la memoria:', err)
+    }
+  }
+
+  const stored = await getMemoryById(id)
+  return {
+    ...stored,
+    ...(embeddingPending ? { embeddingPending: true } : {}),
+    ...(conflicts.length > 0 ? { conflicts } : {}),
+  }
+}
+
+/**
+ * Completa los vectores pendientes (`embedding IS NULL`) de `Memory`, p. ej.
+ * los creados o editados cuando Workers AI agotó la cuota. Procesa como máximo
+ * `limit` memorias por pasada y corta ante el primer fallo de embedding para
+ * no insistir contra una cuota agotada. `pending` informa cuántas quedan.
+ */
+export interface MemoryReindexResult {
+  pending: number
+  reindexed: number
+  failed: number
+}
+
+export async function reindexMemoryEmbeddings(
+  options: { limit?: number } = {},
+): Promise<MemoryReindexResult> {
+  const limit =
+    Number.isFinite(options.limit) && (options.limit as number) > 0
+      ? Math.floor(options.limit as number)
+      : 100
+
+  const rows = await prisma.$queryRaw<{ id: string; content: string }[]>`
+    SELECT "id", "content" FROM "Memory"
+    WHERE "embedding" IS NULL
+    ORDER BY "createdAt" ASC
+    LIMIT ${limit}
+  `
+
+  let reindexed = 0
+  let failed = 0
+  for (const row of rows) {
+    try {
+      const vec = await embed(`passage: ${row.content}`)
+      const count = await prisma.$executeRaw`
+        UPDATE "Memory"
+        SET "embedding" = ${vec}::vector
+        WHERE "id" = ${row.id} AND "embedding" IS NULL
+      `
+      if (count > 0) reindexed++
+    } catch (err) {
+      failed++
+      console.warn('[memory] no se pudo reindexar una memoria:', err)
+      break
+    }
+  }
+
+  const pendingRows = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT COUNT(*)::int AS "count" FROM "Memory" WHERE "embedding" IS NULL
+  `
+  return { pending: pendingRows[0]?.count ?? 0, reindexed, failed }
 }
 
 /**
@@ -400,10 +613,10 @@ export async function searchMemoriesHybrid(
       prisma.$queryRaw<MemoryLexicalRow[]>`
         SELECT "id", "type", "category", "content", "importance", "confidence",
                "tags", "source", "isCompressed", "createdAt",
-               ts_rank_cd(to_tsvector('spanish', "content" || ' ' || "source"), ${queryTs}) AS rank
+               ts_rank_cd(to_tsvector('spanish', "content"), ${queryTs}) AS rank
         FROM "Memory"
         WHERE "isCompressed" = false
-          AND to_tsvector('spanish', "content" || ' ' || "source") @@ ${queryTs}
+          AND to_tsvector('spanish', "content") @@ ${queryTs}
         ORDER BY rank DESC
         LIMIT ${take * 3}
       `,
@@ -490,7 +703,8 @@ export async function searchMemories(filters: MemoryFilters = {}): Promise<Store
 }
 
 export async function deleteMemory(id: string): Promise<void> {
-  await prisma.memory.delete({ where: { id } })
+  const { count } = await prisma.memory.deleteMany({ where: { id } })
+  if (count === 0) throw new Error('Memoria no encontrada')
 }
 
 /**
@@ -502,7 +716,9 @@ export async function reinforceMemories(ids: string[]): Promise<number> {
   const unique = [...new Set(ids.filter(Boolean))].slice(0, 16)
   if (unique.length === 0) return 0
 
-  await prisma.$executeRaw`
+  // Devuelve las filas realmente actualizadas (p. ej. no cuenta ids
+  // inexistentes ni memorias archivadas).
+  return prisma.$executeRaw`
     UPDATE "Memory"
     SET "importance" = LEAST(1, "importance" + ${REINFORCE_IMPORTANCE}),
         "confidence" = LEAST(1, "confidence" + ${REINFORCE_CONFIDENCE}),
@@ -510,7 +726,6 @@ export async function reinforceMemories(ids: string[]): Promise<number> {
     WHERE "isCompressed" = false
       AND "id" IN (${Prisma.join(unique)})
   `
-  return unique.length
 }
 
 /**
@@ -698,6 +913,9 @@ export async function maybeConsolidate(
   if (last?.at && Date.now() - new Date(last.at).getTime() < minIntervalHours * 3600000) {
     return null
   }
+  // Solo se marca como hecha si la consolidación tuvo éxito; si falla, el
+  // siguiente intento puede reintentar en vez de quedar bloqueado 24 h.
+  const result = await consolidateMemories()
   await setContext(MAINTENANCE_KEY, { at: new Date().toISOString() }, 60 * 24 * 7)
-  return consolidateMemories()
+  return result
 }

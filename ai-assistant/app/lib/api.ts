@@ -27,9 +27,18 @@ export function withRoute<Ctx = RouteContext, Req extends Request = Request>(
   return async (req, ctx) => handler(req, ctx)
 }
 
-/** Respuesta JSON de error `{ error }` con el status indicado (500 por defecto). */
+/**
+ * Respuesta JSON de error `{ error }` con el status indicado (500 por defecto).
+ * Los errores 5xx nunca exponen el detalle interno (p. ej. Prisma); los 4xx
+ * devuelven el mensaje de validación que lanzó el handler.
+ */
 export function jsonError(error: unknown, status = 500): NextResponse {
-  return NextResponse.json({ error: String(error) }, { status })
+  if (status >= 500) {
+    console.error('[api] error interno:', error instanceof Error ? error.message : error)
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status })
+  }
+  const message = error instanceof Error ? error.message : String(error)
+  return NextResponse.json({ error: message }, { status })
 }
 
 /** 400 estándar cuando el cuerpo de la petición no era JSON válido. */

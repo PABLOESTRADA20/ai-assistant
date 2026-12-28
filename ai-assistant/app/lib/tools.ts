@@ -9,7 +9,16 @@ import {
   trimMessagesToBudget,
 } from '@/app/lib/tokens'
 import { sliceWindow, stubToolResult } from '@/app/lib/truncate'
-import { MEMORY_CONTENT_MAX } from '@/app/lib/memory-meta'
+import {
+  isMemoryCategory,
+  isMemoryType,
+  MEMORY_CATEGORY_ERROR,
+  MEMORY_CONTENT_MAX,
+  MEMORY_TYPE_ERROR,
+  memorySnapshot,
+  normalizeMemoryTags,
+  parseMemoryPatch,
+} from '@/app/lib/memory-meta'
 
 const GROQ_API = GROQ.apiUrl!
 
@@ -1087,28 +1096,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const NOTE_TITLE_MAX = 200
 const NOTE_CONTENT_MAX = 50000
 
-/** Copia solo los campos que se pueden modificar; es lo que se audita. */
-function memorySnapshot(m: {
-  type: string
-  category: string
-  content: string
-  importance: number
-  confidence: number
-  tags: string[]
-  isCompressed: boolean
-}) {
-  return {
-    type: m.type,
-    category: m.category,
-    content: m.content,
-    importance: m.importance,
-    confidence: m.confidence,
-    tags: m.tags,
-    // Se audita para que revert_change pueda restaurar también el archivado.
-    isCompressed: m.isCompressed,
-  }
-}
-
 function noteSnapshot(n: { title: string; content: string; tags: string[]; pinned: boolean }) {
   return { title: n.title, content: n.content, tags: n.tags, pinned: n.pinned }
 }
@@ -1126,16 +1113,14 @@ async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
   }
 
   const memory = await import('@/app/lib/memory')
-  const types = new Set<string>(Object.values(memory.MEMORY_TYPES))
-  const categories = new Set<string>(Object.values(memory.MEMORY_CATEGORIES))
 
   const type = typeof args.type === 'string' && args.type.trim() ? args.type.trim() : 'long_term'
-  if (!types.has(type)) {
-    return JSON.stringify({ error: `Tipo de memoria no válido. Usa: ${[...types].join(', ')}` })
+  if (!isMemoryType(type)) {
+    return JSON.stringify({ error: MEMORY_TYPE_ERROR })
   }
   const category = typeof args.category === 'string' && args.category.trim() ? args.category.trim() : 'fact'
-  if (!categories.has(category)) {
-    return JSON.stringify({ error: `Categoría no válida. Usa: ${[...categories].join(', ')}` })
+  if (!isMemoryCategory(category)) {
+    return JSON.stringify({ error: MEMORY_CATEGORY_ERROR })
   }
 
   let importance = 0.7
@@ -1147,13 +1132,7 @@ async function saveMemoryTool(args: Record<string, unknown>): Promise<string> {
     importance = n
   }
 
-  const tags = Array.isArray(args.tags)
-    ? args.tags
-        .filter((t): t is string => typeof t === 'string')
-        .map((t) => t.trim())
-        .filter(Boolean)
-        .slice(0, 8)
-    : []
+  const tags = normalizeMemoryTags(args.tags)
 
   const saved = await memory.createMemory({
     type,
@@ -1258,31 +1237,9 @@ async function updateMemoryTool(args: Record<string, unknown>): Promise<string> 
     return JSON.stringify({ error: 'Falta un id de memoria válido (uuid). Obtenlo con recall_memory.' })
   }
 
-  const patch: MemoryUpdate = {}
-  if (args.content !== undefined) {
-    if (typeof args.content !== 'string' || !args.content.trim()) {
-      return JSON.stringify({ error: 'El contenido de la memoria no puede quedar vacío' })
-    }
-    if (args.content.length > MEMORY_CONTENT_MAX) {
-      return JSON.stringify({ error: `El contenido supera el máximo de ${MEMORY_CONTENT_MAX} caracteres` })
-    }
-    patch.content = args.content
-  }
-  if (args.importance !== undefined) {
-    const n = Number(args.importance)
-    if (!Number.isFinite(n) || n < 0 || n > 1) {
-      return JSON.stringify({ error: 'importance debe ser un número entre 0 y 1' })
-    }
-    patch.importance = n
-  }
-  if (typeof args.category === 'string' && args.category.trim()) patch.category = args.category.trim()
-  if (typeof args.type === 'string' && args.type.trim()) patch.type = args.type.trim()
-  if (Array.isArray(args.tags)) {
-    patch.tags = args.tags.filter((t): t is string => typeof t === 'string')
-  }
-  if (Object.keys(patch).length === 0) {
-    return JSON.stringify({ error: 'No indicaste ningún campo para cambiar' })
-  }
+  const parsed = parseMemoryPatch(args)
+  if (parsed.error) return JSON.stringify({ error: parsed.error })
+  const patch: MemoryUpdate = parsed.patch
 
   const [memory, changelog] = await Promise.all([
     import('@/app/lib/memory'),
@@ -1302,31 +1259,11 @@ async function updateMemoryTool(args: Record<string, unknown>): Promise<string> 
   let updated: Awaited<ReturnType<typeof memory.updateMemory>>
   try {
     updated = await memory.updateMemory(id, patch)
-  } catch {
-    // `updateMemory` aplica los campos y DESPUÉS recalcula el embedding; si eso
-    // falla (p. ej. cuota diaria de Workers AI agotada, `embed` lanza) la fila
-    // ya cambió. Releemos para no perder el cambio ni dejar la auditoría a medias.
-    const after = await memory.findMemoryById(id).catch(() => null)
-    if (!after) return JSON.stringify({ error: 'No se pudo actualizar la memoria' })
-    const change = await changelog.recordChange({
-      entity: 'memory',
-      entityId: id,
-      before: memorySnapshot(before),
-      after: memorySnapshot(after),
-    })
-    return JSON.stringify({
-      success: true,
-      warning:
-        'La memoria se actualizó, pero no se pudo recalcular su embedding (se corregirá al reindexar).',
-      id,
-      changeId: change.id,
-      memory: {
-        content: after.content,
-        importance: after.importance,
-        category: after.category,
-        tags: after.tags,
-      },
-    })
+  } catch (err) {
+    if (err instanceof Error && err.message === 'Memoria no encontrada') {
+      return JSON.stringify({ error: `No encontré una memoria con id ${id}` })
+    }
+    return JSON.stringify({ error: 'No se pudo actualizar la memoria' })
   }
 
   const change = await changelog.recordChange({
@@ -1336,9 +1273,27 @@ async function updateMemoryTool(args: Record<string, unknown>): Promise<string> 
     after: memorySnapshot(updated),
   })
 
+  const warnings: string[] = []
+  if (updated.embeddingPending) {
+    warnings.push(
+      'La memoria se actualizó, pero no se pudo recalcular su embedding ' +
+        '(búsqueda semántica pendiente hasta reindexar).',
+    )
+  }
+  if (updated.conflicts && updated.conflicts.length > 0) {
+    warnings.push(
+      'Hay memorias parecidas que podrían contradecirla. ' +
+        'Revisalas y, si quedaron obsoletas, archivalas con forget_memory (reversible).',
+    )
+  }
+
   return JSON.stringify({
     success: true,
     message: 'Memoria actualizada.',
+    ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}),
+    ...(updated.conflicts && updated.conflicts.length > 0
+      ? { conflicts: updated.conflicts }
+      : {}),
     id,
     changeId: change.id,
     memory: {
@@ -1401,6 +1356,10 @@ async function updateCloudNoteTool(args: Record<string, unknown>): Promise<strin
   const updated = await notes.updateNote(id, patch)
   if (!updated) return JSON.stringify({ error: 'No se pudo actualizar la nota' })
 
+  // El espejo en Memoria debe reflejar el contenido nuevo (best-effort).
+  const { mirrorNoteToMemory } = await import('@/app/lib/brain')
+  await mirrorNoteToMemory(updated).catch(() => {})
+
   const change = await changelog.recordChange({
     entity: 'note',
     entityId: id,
@@ -1446,23 +1405,36 @@ async function revertChangeTool(args: Record<string, unknown>): Promise<string> 
     return JSON.stringify({ error: 'El cambio no guarda un valor anterior: no se puede revertir' })
   }
 
+  let revertWarning: string | undefined
+
   if (change.entity === 'memory') {
     const memory = await import('@/app/lib/memory')
     const current = await memory.findMemoryById(change.entityId)
     if (!current) return JSON.stringify({ error: 'La memoria ya no existe' })
     try {
-      await memory.updateMemory(change.entityId, before as MemoryUpdate)
-    } catch {
-      // Mismo caso que en `update_memory`: los campos se reaplican antes de
-      // recalcular el embedding; si eso falla, el valor anterior ya volvió.
-      const after = await memory.findMemoryById(change.entityId).catch(() => null)
-      if (!after) return JSON.stringify({ error: 'No se pudo revertir la memoria' })
+      const reverted = await memory.updateMemory(change.entityId, before as MemoryUpdate)
+      if (reverted.embeddingPending) {
+        revertWarning =
+          'Se restauró el valor anterior, pero no se pudo recalcular su embedding ' +
+          '(búsqueda semántica pendiente hasta reindexar).'
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Memoria no encontrada') {
+        return JSON.stringify({ error: 'La memoria ya no existe' })
+      }
+      return JSON.stringify({ error: 'No se pudo revertir la memoria' })
     }
   } else if (change.entity === 'note') {
     const notes = await import('@/app/lib/notes')
     const current = await notes.getNote(change.entityId)
     if (!current) return JSON.stringify({ error: 'La nota ya no existe' })
-    await notes.updateNote(change.entityId, before as { title?: string; content?: string; tags?: unknown; pinned?: boolean })
+    const reverted = await notes.updateNote(
+      change.entityId,
+      before as { title?: string; content?: string; tags?: unknown; pinned?: boolean },
+    )
+    if (!reverted) return JSON.stringify({ error: 'No se pudo revertir la nota' })
+    const { mirrorNoteToMemory } = await import('@/app/lib/brain')
+    await mirrorNoteToMemory(reverted).catch(() => {})
   } else {
     return JSON.stringify({ error: `No sé revertir cambios de tipo "${change.entity}"` })
   }
@@ -1473,6 +1445,7 @@ async function revertChangeTool(args: Record<string, unknown>): Promise<string> 
   return JSON.stringify({
     success: true,
     message: 'Cambio revertido.',
+    ...(revertWarning ? { warning: revertWarning } : {}),
     changeId: change.id,
     entity: change.entity,
     entityId: change.entityId,

@@ -17,7 +17,7 @@ const List<String> kFallbackOrder = [
   'openai/gpt-oss-120b',
   'qwen/qwen3.8-27b',
   'openai/gpt-oss-20b',
-  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
 ];
 
 class UnauthorizedException implements Exception {
@@ -199,9 +199,11 @@ class AriaApi {
 
       var accumulated = '';
       var servedModel = candidate;
+      var streamError = '';
       final buffer = StringBuffer();
 
       void handleLine(String rawLine) {
+        if (streamError.isNotEmpty) return;
         final line = rawLine.endsWith('\r')
             ? rawLine.substring(0, rawLine.length - 1)
             : rawLine;
@@ -211,6 +213,25 @@ class AriaApi {
         try {
           final parsed = jsonDecode(data);
           if (parsed is! Map<String, dynamic>) return;
+          // Evento de error del servidor o del proveedor: no es éxito vacío.
+          final error = parsed['error'];
+          if (error is String && error.trim().isNotEmpty) {
+            streamError = error.trim();
+            return;
+          }
+          if (error is Map && error['message'] is String) {
+            final message = (error['message'] as String).trim();
+            streamError =
+                message.isNotEmpty ? message : 'Error en el stream de respuesta';
+            return;
+          }
+          if (parsed['type'] == 'error') {
+            final message = parsed['message'];
+            streamError = message is String && message.trim().isNotEmpty
+                ? message.trim()
+                : 'Error en el stream de respuesta';
+            return;
+          }
           if (parsed['type'] == 'model_switch') {
             servedModel = (parsed['to'] ?? candidate).toString();
             onModelSwitch(
@@ -241,6 +262,17 @@ class AriaApi {
       }
       final tail = buffer.toString();
       if (tail.trim().isNotEmpty) handleLine(tail);
+
+      if (streamError.isNotEmpty) {
+        lastError = Exception(streamError);
+        if (i < chain.length - 1) continue;
+        throw lastError;
+      }
+      if (accumulated.trim().isEmpty) {
+        lastError = Exception('El modelo no devolvió texto.');
+        if (i < chain.length - 1) continue;
+        throw lastError;
+      }
 
       return ChatStreamResult(
         content: accumulated,

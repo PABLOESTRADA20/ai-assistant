@@ -8,6 +8,7 @@ import type { MemoryConflict } from '@/app/types'
 const REASON_LABEL: Record<string, string> = {
   negation: 'una afirmación y su negación',
   change: 'un cambio reciente',
+  value: 'un valor distinto para el mismo dato',
 }
 
 interface Props {

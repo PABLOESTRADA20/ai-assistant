@@ -20,6 +20,7 @@ const memoryMod = vi.hoisted(() => ({
   setContext: vi.fn(),
 }))
 const notesMod = vi.hoisted(() => ({ getNote: vi.fn(), updateNote: vi.fn() }))
+const brainMod = vi.hoisted(() => ({ mirrorNoteToMemory: vi.fn() }))
 const changeMod = vi.hoisted(() => ({
   MAX_CHANGES_PER_MINUTE: 12,
   recordChange: vi.fn(),
@@ -53,6 +54,9 @@ vi.mock('@/app/lib/memory', () => ({
 vi.mock('@/app/lib/notes', () => ({
   getNote: notesMod.getNote,
   updateNote: notesMod.updateNote,
+}))
+vi.mock('@/app/lib/brain', () => ({
+  mirrorNoteToMemory: brainMod.mirrorNoteToMemory,
 }))
 vi.mock('@/app/lib/changelog', () => ({
   MAX_CHANGES_PER_MINUTE: changeMod.MAX_CHANGES_PER_MINUTE,
@@ -118,6 +122,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   changeMod.countRecentChanges.mockResolvedValue(0)
   changeMod.recordChange.mockResolvedValue({ id: CHANGE_ID })
+  brainMod.mirrorNoteToMemory.mockResolvedValue(true)
 })
 
 describe('save_memory', () => {
@@ -312,6 +317,35 @@ describe('update_memory', () => {
     expect(res.error).toMatch(/importance/)
   })
 
+  it('valida tipo y categoría contra la lista blanca y normaliza etiquetas', async () => {
+    expect(
+      JSON.parse(await call('update_memory', { id: MEM_ID, type: 'inventado' })).error,
+    ).toMatch(/Tipo de memoria/)
+    expect(
+      JSON.parse(await call('update_memory', { id: MEM_ID, category: 'inventada' })).error,
+    ).toMatch(/Categoría/)
+    expect(memoryMod.updateMemory).not.toHaveBeenCalled()
+
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow())
+    memoryMod.updateMemory.mockResolvedValue(memoryRow({ tags: ['x', 'y'] }))
+
+    const ok = JSON.parse(
+      await call('update_memory', {
+        id: MEM_ID,
+        category: 'knowledge',
+        type: 'factual',
+        tags: [' x ', '', 42, 'x', 'y'],
+      }),
+    )
+
+    expect(ok.success).toBe(true)
+    expect(memoryMod.updateMemory).toHaveBeenCalledWith(MEM_ID, {
+      category: 'knowledge',
+      type: 'factual',
+      tags: ['x', 'y'],
+    })
+  })
+
   it('actualiza y audita el valor anterior y el nuevo', async () => {
     memoryMod.findMemoryById.mockResolvedValue(memoryRow())
     memoryMod.updateMemory.mockResolvedValue(memoryRow({ content: 'Usa Deno', importance: 0.9 }))
@@ -349,20 +383,49 @@ describe('update_memory', () => {
   })
 
   it('audita igual si el embedding no se pudo recalcular', async () => {
-    // 1ª lectura: el valor anterior. 2ª: la relectura tras el fallo.
-    memoryMod.findMemoryById
-      .mockResolvedValueOnce(memoryRow())
-      .mockResolvedValueOnce(memoryRow({ content: 'Usa Deno' }))
-    memoryMod.updateMemory.mockRejectedValue(new Error('[embed] reserva de Workers AI agotada'))
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow())
+    memoryMod.updateMemory.mockResolvedValue(
+      memoryRow({ content: 'Usa Deno', embeddingPending: true }),
+    )
 
     const res = JSON.parse(await call('update_memory', { id: MEM_ID, content: 'Usa Deno' }))
 
     expect(res.success).toBe(true)
     expect(res.warning).toMatch(/embedding/)
+    expect(res.warning).toMatch(/reindexar/)
     expect(changeMod.recordChange).toHaveBeenCalledTimes(1)
     expect(changeMod.recordChange).toHaveBeenCalledWith(
       expect.objectContaining({ after: expect.objectContaining({ content: 'Usa Deno' }) }),
     )
+  })
+
+  it('devuelve conflictos al editar contenido parecido sin archivar nada', async () => {
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow())
+    memoryMod.updateMemory.mockResolvedValue(
+      memoryRow({
+        content: 'mi color favorito es rojo',
+        conflicts: [
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            type: 'long_term',
+            category: 'preference',
+            content: 'mi color favorito es azul',
+            similarity: 0.9,
+            reason: 'value',
+          },
+        ],
+      }),
+    )
+
+    const res = JSON.parse(
+      await call('update_memory', { id: MEM_ID, content: 'mi color favorito es rojo' }),
+    )
+
+    expect(res.success).toBe(true)
+    expect(res.conflicts).toHaveLength(1)
+    expect(res.conflicts[0].reason).toBe('value')
+    expect(res.warning).toMatch(/contradecirla/)
+    expect(memoryMod.updateMemory).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -391,6 +454,21 @@ describe('update_cloud_note', () => {
       before: expect.objectContaining({ title: 'Ideas', pinned: false }),
       after: expect.objectContaining({ title: 'Ideas v2', pinned: true }),
     })
+    // El espejo en Memoria se refresca con la nota ya actualizada.
+    expect(brainMod.mirrorNoteToMemory).toHaveBeenCalledWith(
+      expect.objectContaining({ id: NOTE_ID, title: 'Ideas v2', pinned: true }),
+    )
+  })
+
+  it('no falla si refrescar el espejo de la nota falla', async () => {
+    notesMod.getNote.mockResolvedValue(noteRow())
+    notesMod.updateNote.mockResolvedValue(noteRow({ title: 'Ideas v2' }))
+    brainMod.mirrorNoteToMemory.mockRejectedValue(new Error('sin embedding'))
+
+    const res = JSON.parse(await call('update_cloud_note', { id: NOTE_ID, title: 'Ideas v2' }))
+
+    expect(res.success).toBe(true)
+    expect(changeMod.recordChange).toHaveBeenCalledTimes(1)
   })
 
   it('informa si la nota no existe o no se pudo guardar', async () => {
@@ -486,6 +564,27 @@ describe('revert_change', () => {
       NOTE_ID,
       expect.objectContaining({ title: 'Ideas', content: 'hola' }),
     )
+    expect(brainMod.mirrorNoteToMemory).toHaveBeenCalledWith(
+      expect.objectContaining({ id: NOTE_ID, title: 'Ideas' }),
+    )
+  })
+
+  it('avisa si al revertir una nota no se pudo guardar', async () => {
+    changeMod.latestChange.mockResolvedValue(
+      changeRow({
+        entity: 'note',
+        entityId: NOTE_ID,
+        before: { title: 'Ideas', content: 'hola', tags: [], pinned: false },
+      }),
+    )
+    notesMod.getNote.mockResolvedValue(noteRow())
+    notesMod.updateNote.mockResolvedValue(null)
+
+    const res = JSON.parse(await call('revert_change', { entity: 'note', entityId: NOTE_ID }))
+
+    expect(res.error).toMatch(/No se pudo revertir la nota/)
+    expect(changeMod.markReverted).not.toHaveBeenCalled()
+    expect(brainMod.mirrorNoteToMemory).not.toHaveBeenCalled()
   })
 
   it('no revierte dos veces el mismo cambio', async () => {
@@ -508,5 +607,20 @@ describe('revert_change', () => {
     const res = JSON.parse(await call('revert_change', { changeId: CHANGE_ID }))
     expect(res.error).toMatch(/ya no existe/)
     expect(changeMod.markReverted).not.toHaveBeenCalled()
+  })
+
+  it('avisa si al revertir no se pudo recalcular el embedding', async () => {
+    changeMod.getChange.mockResolvedValue(changeRow())
+    memoryMod.findMemoryById.mockResolvedValue(memoryRow({ content: 'Usa Deno' }))
+    memoryMod.updateMemory.mockResolvedValue(
+      memoryRow({ content: 'Usa Next.js', embeddingPending: true }),
+    )
+    changeMod.markReverted.mockResolvedValue(true)
+
+    const res = JSON.parse(await call('revert_change', { changeId: CHANGE_ID }))
+
+    expect(res.success).toBe(true)
+    expect(res.warning).toMatch(/embedding/)
+    expect(res.warning).toMatch(/reindexar/)
   })
 })

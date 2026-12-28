@@ -8,13 +8,13 @@
  * Groq. Se usa el binding (no el endpoint REST) porque no exige ningún token
  * extra: el `AI` ya está configurado en `wrangler.jsonc`.
  *
- * Extra: los modelos de razonamiento (DeepSeek R1) mandan su cadena de
- * pensamiento dentro de `response`, envuelta entre una etiqueta de apertura y
- * otra de cierre. Al usuario solo debe llegarle la respuesta final, así que se
- * filtra ese bloque aunque llegue troceado entre chunks.
+ * Extra: los modelos de razonamiento pueden mandar su cadena de pensamiento
+ * dentro de `response`, envuelta entre una etiqueta de apertura y otra de
+ * cierre. Al usuario solo debe llegarle la respuesta final, así que se filtra
+ * ese bloque aunque llegue troceado entre chunks.
  */
 
-import { readSseLines } from '@/app/lib/sse'
+import { readSseLines, sseErrorMessage } from '@/app/lib/sse'
 
 type AiBinding = {
   run: (model: string, input: Record<string, unknown>) => Promise<unknown>
@@ -26,6 +26,10 @@ function sseChunk(content: string): Uint8Array {
   return encoder.encode(
     `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
   )
+}
+
+function sseErrorChunk(error: string): Uint8Array {
+  return encoder.encode(`data: ${JSON.stringify({ error })}\n\n`)
 }
 
 /**
@@ -133,17 +137,25 @@ export function normalizeToOpenAiSse(raw: unknown): ReadableStream<Uint8Array> {
         let payload = trimmed
         if (trimmed.startsWith('data:')) payload = trimmed.slice(5).trim()
         if (!payload || payload === '[DONE]') return
+        let parsed: unknown
         try {
-          const parsed = JSON.parse(payload)
-          // Workers AI -> { response }; OpenAI -> { choices[..].delta.content }
-          const cf = typeof parsed.response === 'string' ? parsed.response : ''
-          const oa = parsed.choices?.[0]?.delta?.content
-          const text = cf || (typeof oa === 'string' ? oa : '')
-          if (text) filter.push(text)
+          parsed = JSON.parse(payload)
         } catch {
           // No era JSON: texto plano emitido tal cual (algunos modelos no usan SSE).
           filter.push(payload)
+          return
         }
+        const error = sseErrorMessage(parsed)
+        if (error) throw new Error(error)
+        // Workers AI -> { response }; OpenAI -> { choices[..].delta.content }
+        const p = parsed as {
+          response?: unknown
+          choices?: { delta?: { content?: unknown } }[]
+        }
+        const cf = typeof p.response === 'string' ? p.response : ''
+        const oa = p.choices?.[0]?.delta?.content
+        const text = cf || (typeof oa === 'string' ? oa : '')
+        if (text) filter.push(text)
       }
 
       try {
@@ -151,6 +163,13 @@ export function normalizeToOpenAiSse(raw: unknown): ReadableStream<Uint8Array> {
         filter.end()
       } catch (err) {
         console.error('Workers AI stream error:', err)
+        const message = err instanceof Error ? err.message : String(err)
+        try {
+          filter.end()
+        } catch {
+          /* nada pendiente que volcar */
+        }
+        controller.enqueue(sseErrorChunk(message || 'Error en el stream de Workers AI'))
       } finally {
         controller.enqueue(encoder.encode('data: [DONE]\n\n'))
         controller.close()

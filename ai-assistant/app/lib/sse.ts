@@ -38,11 +38,54 @@ export interface OpenAiDelta {
   content: string
   reasoning: string
   finishReason: string | null
+  /** Mensaje de error si el chunk es `{"error": ...}` o un evento `error`. */
+  error?: string
+}
+
+/**
+ * Mensaje de error si el payload SSE es un error del proveedor (`{error: ...}`
+ * o `{errors: [...]}`) o un evento `{type: 'error', ...}` de la ruta de chat.
+ * Devuelve `''` si es un chunk normal.
+ */
+export function sseErrorMessage(parsed: unknown): string {
+  if (!parsed || typeof parsed !== 'object') return ''
+  const obj = parsed as Record<string, unknown>
+  const err = obj.error
+  if (typeof err === 'string' && err.trim()) return err.trim()
+  if (err && typeof err === 'object') {
+    const message = (err as { message?: unknown }).message
+    if (typeof message === 'string' && message.trim()) return message.trim()
+    try {
+      return JSON.stringify(err)
+    } catch {
+      return 'Error en el stream de respuesta'
+    }
+  }
+  if (Array.isArray(obj.errors) && obj.errors.length > 0) {
+    const messages = obj.errors
+      .map((e) => {
+        if (typeof e === 'string') return e.trim()
+        if (e && typeof e === 'object') {
+          const message = (e as { message?: unknown }).message
+          if (typeof message === 'string') return message.trim()
+        }
+        return ''
+      })
+      .filter(Boolean)
+    if (messages.length > 0) return messages.join('; ')
+    return 'Error en el stream de respuesta'
+  }
+  if (obj.type === 'error') {
+    if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim()
+    return 'Error en el stream de respuesta'
+  }
+  return ''
 }
 
 /**
  * Extrae el delta de una línea `data:` en el formato OpenAI de streaming:
  * `choices[0].delta.content` / `.reasoning` y `choices[0].finish_reason`.
+ * Los chunks de error se devuelven con `error` en vez de como contenido.
  * Líneas no-data, `[DONE]` o JSON inválido → `null`.
  */
 export function openAiDelta(line: string): OpenAiDelta | null {
@@ -50,6 +93,8 @@ export function openAiDelta(line: string): OpenAiDelta | null {
   if (!data || data === '[DONE]') return null
   try {
     const parsed = JSON.parse(data)
+    const error = sseErrorMessage(parsed)
+    if (error) return { content: '', reasoning: '', finishReason: null, error }
     const choice = parsed.choices?.[0]
     const delta = choice?.delta ?? {}
     return {

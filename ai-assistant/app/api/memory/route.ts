@@ -1,26 +1,62 @@
 import { NextResponse } from 'next/server'
-import { withRoute, jsonError } from '@/app/lib/api'
+import { withRoute, jsonError, jsonInvalid, readJson } from '@/app/lib/api'
 import {
-  MEMORY_CATEGORY_VALUES,
+  isMemoryCategory,
+  isMemoryType,
+  isUnitScore,
+  MEMORY_CATEGORY_ERROR,
   MEMORY_CONTENT_MAX,
-  MEMORY_TYPE_VALUES,
+  MEMORY_TYPE_ERROR,
+  normalizeMemoryTags,
 } from '@/app/lib/memory-meta'
+
+const DEFAULT_LIMIT = 50
+const MAX_LIMIT = 200
 
 export const GET = withRoute(async (req: Request) => {
   const url = new URL(req.url)
-  const type = url.searchParams.get('type') || undefined
-  const category = url.searchParams.get('category') || undefined
+  const rawType = url.searchParams.get('type')?.trim() || undefined
+  const rawCategory = url.searchParams.get('category')?.trim() || undefined
   const q = url.searchParams.get('q')?.trim() || undefined
-  const minImportance = url.searchParams.get('minImportance')
-    ? Number(url.searchParams.get('minImportance'))
-    : undefined
   const includeCompressed = url.searchParams.get('includeCompressed') === 'true'
-  const limit = Math.min(Number(url.searchParams.get('limit') || 50), 200)
+
+  if (rawType !== undefined && !isMemoryType(rawType)) {
+    return NextResponse.json({ error: MEMORY_TYPE_ERROR }, { status: 400 })
+  }
+  if (rawCategory !== undefined && !isMemoryCategory(rawCategory)) {
+    return NextResponse.json({ error: MEMORY_CATEGORY_ERROR }, { status: 400 })
+  }
+
+  let minImportance: number | undefined
+  const rawMinImportance = url.searchParams.get('minImportance')?.trim()
+  if (rawMinImportance) {
+    const parsed = Number(rawMinImportance)
+    if (!isUnitScore(parsed)) {
+      return NextResponse.json(
+        { error: 'minImportance debe ser un número entre 0 y 1' },
+        { status: 400 },
+      )
+    }
+    minImportance = parsed
+  }
+
+  let limit = DEFAULT_LIMIT
+  const rawLimit = url.searchParams.get('limit')?.trim()
+  if (rawLimit) {
+    const parsed = Number(rawLimit)
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      return NextResponse.json(
+        { error: `limit debe ser un entero positivo (máximo ${MAX_LIMIT})` },
+        { status: 400 },
+      )
+    }
+    limit = Math.min(parsed, MAX_LIMIT)
+  }
 
   try {
     const { searchMemories, getMemoryStats } = await import('@/app/lib/memory')
     const [memories, stats] = await Promise.all([
-      searchMemories({ type, category, q, minImportance, limit, includeCompressed }),
+      searchMemories({ type: rawType, category: rawCategory, q, minImportance, limit, includeCompressed }),
       getMemoryStats(),
     ])
     return NextResponse.json({ memories, total: memories.length, stats })
@@ -31,7 +67,10 @@ export const GET = withRoute(async (req: Request) => {
 
 export const POST = withRoute(async (req: Request) => {
   try {
-    const body = await req.json()
+    const raw = await readJson<unknown>(req)
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return jsonInvalid()
+    const body = raw as Record<string, unknown>
+
     const content = typeof body.content === 'string' ? body.content.trim() : ''
     if (!content) {
       return NextResponse.json({ error: 'content es requerido' }, { status: 400 })
@@ -43,42 +82,57 @@ export const POST = withRoute(async (req: Request) => {
       )
     }
 
-    const type = typeof body.type === 'string' && body.type.trim() ? body.type.trim() : 'factual'
-    const types = new Set<string>(MEMORY_TYPE_VALUES)
-    if (!types.has(type)) {
-      return NextResponse.json(
-        { error: `Tipo de memoria no válido. Usa: ${[...types].join(', ')}` },
-        { status: 400 },
-      )
+    const type = body.type === undefined ? 'factual' : body.type
+    if (!isMemoryType(type)) {
+      return NextResponse.json({ error: MEMORY_TYPE_ERROR }, { status: 400 })
     }
 
-    const category =
-      typeof body.category === 'string' && body.category.trim() ? body.category.trim() : 'fact'
-    const categories = new Set<string>(MEMORY_CATEGORY_VALUES)
-    if (!categories.has(category)) {
-      return NextResponse.json(
-        { error: `Categoría no válida. Usa: ${[...categories].join(', ')}` },
-        { status: 400 },
-      )
+    const category = body.category === undefined ? 'fact' : body.category
+    if (!isMemoryCategory(category)) {
+      return NextResponse.json({ error: MEMORY_CATEGORY_ERROR }, { status: 400 })
     }
 
-    const tags = Array.isArray(body.tags)
-      ? body.tags
-          .filter((t: unknown): t is string => typeof t === 'string')
-          .map((t: string) => t.trim())
-          .filter(Boolean)
-          .slice(0, 8)
-      : []
+    let importance = 0.5
+    if (body.importance !== undefined) {
+      if (!isUnitScore(body.importance)) {
+        return NextResponse.json(
+          { error: 'importance debe ser un número entre 0 y 1' },
+          { status: 400 },
+        )
+      }
+      importance = body.importance
+    }
+
+    let confidence = 0.6
+    if (body.confidence !== undefined) {
+      if (!isUnitScore(body.confidence)) {
+        return NextResponse.json(
+          { error: 'confidence debe ser un número entre 0 y 1' },
+          { status: 400 },
+        )
+      }
+      confidence = body.confidence
+    }
+
+    let tags: string[] = []
+    if (body.tags !== undefined) {
+      if (!Array.isArray(body.tags)) {
+        return NextResponse.json({ error: 'tags debe ser una lista de textos' }, { status: 400 })
+      }
+      tags = normalizeMemoryTags(body.tags)
+    }
+    const source =
+      typeof body.source === 'string' && body.source.trim() ? body.source.trim() : 'manual'
 
     const { createMemory } = await import('@/app/lib/memory')
     const saved = await createMemory({
       type,
       category,
       content,
-      importance: typeof body.importance === 'number' ? body.importance : 0.5,
-      confidence: typeof body.confidence === 'number' ? body.confidence : 0.6,
+      importance,
+      confidence,
       tags,
-      source: typeof body.source === 'string' ? body.source : 'manual',
+      source,
     })
     const { conflicts, merged, ...memory } = saved
 
