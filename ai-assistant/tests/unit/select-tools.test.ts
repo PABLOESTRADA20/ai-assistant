@@ -69,6 +69,20 @@ describe('selectTools', () => {
     expect(names('auditá el código de la app', true).has('github_read_file')).toBe(true)
   })
 
+  it('reconoce plurales de repositorios y proyectos al revisar código', () => {
+    for (const phrase of [
+      'revisá mis repositorios',
+      'analizá mis proyectos',
+      'revisá los repositorios y decime qué mejorar',
+    ]) {
+      const withRepos = names(phrase, true)
+      expect(withRepos.has('github_repo_overview'), phrase).toBe(true)
+      expect(withRepos.has('github_read_file'), phrase).toBe(true)
+      // Sin repos configurados, la revisión igual activa el índice de código.
+      expect(names(phrase, false).has('search_code'), phrase).toBe(true)
+    }
+  })
+
   it('NO enciende github al revisar código sin repos ni URL, pero sí search_code', () => {
     const tools = names('revisá mi código', false)
     // El índice de código vive en la base: no necesita repo configurado.

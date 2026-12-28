@@ -118,6 +118,49 @@ describe('createMemory', () => {
     expect(db.prisma.$executeRaw).not.toHaveBeenCalled()
   })
 
+  it('skipDedupe inserta con vector sin buscar duplicados ni conflictos', async () => {
+    embedMod.embed.mockResolvedValue('[0.1,0.2]')
+
+    const memory = await createMemory({ ...input, skipDedupe: true })
+
+    expect(embedMod.embed).toHaveBeenCalledTimes(1)
+    expect(db.prisma.$queryRaw).not.toHaveBeenCalled()
+    expect(db.prisma.$executeRaw).toHaveBeenCalledTimes(1)
+    const values = db.prisma.$executeRaw.mock.calls[0].slice(1)
+    expect(values).toContain('[0.1,0.2]')
+    expect(memory.id).toBe(MEM_ID)
+    expect(memory.embeddingPending).toBeUndefined()
+  })
+
+  it('avisa de un valor distinto para el mismo dato con reason value', async () => {
+    embedMod.embed.mockResolvedValue('[0.1,0.2]')
+    db.prisma.$queryRaw.mockResolvedValue([
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        type: 'long_term',
+        category: 'preference',
+        content: 'mi color favorito es azul',
+        importance: 0.7,
+        confidence: 0.8,
+        tags: [],
+        source: 'assistant',
+        isCompressed: false,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        similarity: 0.9,
+      },
+    ])
+
+    const memory = await createMemory({ ...input, content: 'mi color favorito es rojo' })
+
+    expect(memory.conflicts).toEqual([
+      expect.objectContaining({
+        content: 'mi color favorito es azul',
+        reason: 'value',
+      }),
+    ])
+    expect(db.prisma.$executeRaw).toHaveBeenCalledTimes(1)
+  })
+
   it('avisa de una negación compatible pero no archiva nada', async () => {
     embedMod.embed.mockResolvedValue('[0.1,0.2]')
     db.prisma.$queryRaw.mockResolvedValue([
@@ -185,10 +228,33 @@ describe('detectConflictReason', () => {
     expect(detectConflictReason('uso WebStorm', 'ya no uso WebStorm')).toBe('negation')
   })
 
-  it('no marca preferencias compatibles ni cambios de valor sin señal', () => {
+  it('no marca preferencias compatibles ni datos de temas distintos', () => {
     expect(detectConflictReason('al usuario le gusta el café', 'al usuario le gusta el té')).toBeNull()
-    expect(detectConflictReason('mi color favorito es azul', 'mi color favorito es rojo')).toBeNull()
+    expect(detectConflictReason('mi color favorito es azul', 'mi comida favorita es pizza')).toBeNull()
+    expect(detectConflictReason('mi color favorito es azul', 'mi color favorito es azul')).toBeNull()
     expect(detectConflictReason('', 'algo')).toBeNull()
+  })
+
+  it('marca un valor distinto para el mismo dato (favorito)', () => {
+    expect(detectConflictReason('mi color favorito es azul', 'mi color favorito es rojo')).toBe('value')
+    expect(
+      detectConflictReason('mi color favorito es el azul', 'mi color favorito es rojo'),
+    ).toBe('value')
+    expect(
+      detectConflictReason('Mi lenguaje favorito es TypeScript', 'mi lenguaje favorito es JavaScript'),
+    ).toBe('value')
+  })
+
+  it('marca números distintos como cambio de valor sin importar el orden', () => {
+    expect(
+      detectConflictReason('el servidor escucha en el puerto 3000', 'el servidor escucha en el puerto 4000'),
+    ).toBe('value')
+    expect(
+      detectConflictReason('tengo 2 perros y 1 gato', 'tengo 1 gato y 2 perros'),
+    ).toBeNull()
+    expect(
+      detectConflictReason('mi cumpleaños es el 5 de mayo', 'mi cumpleaños es el 12 de junio'),
+    ).toBe('value')
   })
 
   it('no confunde "sin" ni "no solo" con una negación', () => {

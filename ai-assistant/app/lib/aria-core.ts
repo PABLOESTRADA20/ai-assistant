@@ -80,10 +80,6 @@ export const MODEL_CONFIG: Record<string, GroqModelConfig> = {
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast': { max_tokens: 8192, temperature: 0.6, contextBudget: 12000 },
   '@cf/google/gemma-4-26b-a4b-it': { max_tokens: 8192, temperature: 0.6, contextBudget: 12000 },
   '@cf/mistralai/mistral-small-3.1-24b-instruct': { max_tokens: 8192, temperature: 0.6, contextBudget: 12000 },
-  // DeepSeek R1 distilado por Cloudflare Workers AI (gratis dentro de las
-  // 10.000 neuronas/día). Es de razonamiento: gasta tokens pensando antes de
-  // responder, por eso se le deja un margen amplio.
-  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b': { max_tokens: 8192, temperature: 0.6, contextBudget: 12000 },
   // Proveedores con free tier (requieren clave).
   'gemini-3.5-flash': { max_tokens: 8192, temperature: 0.6, contextBudget: 14000 },
   'gemini-3.5-flash-lite': { max_tokens: 8192, temperature: 0.6, contextBudget: 14000 },
@@ -189,7 +185,7 @@ export const TOOL_GROUPS = {
 } as const
 
 const RX_GITHUB =
-  /\b(github|repositorio|\brepos?\b|\brama\b|\bbranch\b|\bissues?\b|c[oó]digo fuente|pull request|\bpr\b|\bmerge\b|fusion\w*|\bci\b|\bchecks?\b|workflow)\b/i
+  /\b(github|repositorios?|\brepos?\b|\brama\b|\bbranch\b|\bissues?\b|c[oó]digo fuente|pull request|\bpr\b|\bmerge\b|fusion\w*|\bci\b|\bchecks?\b|workflow)\b/i
 const RX_GITHUB_URL = /github\.com\/[\w.-]+\/[\w.-]+/i
 /**
  * Intención de REVISAR código. Las `github_*` son de solo lectura y no se
@@ -199,7 +195,7 @@ const RX_GITHUB_URL = /github\.com\/[\w.-]+\/[\w.-]+/i
  * configurado o una URL (misma condición que abajo).
  */
 const RX_CODE_REVIEW =
-  /\b(revis\w*|analiz\w*|an[aá]lisis|audit\w*|mejor\w*|refactor\w*|depur\w*|debug\w*|optimiz\w*|corrig\w*|arregl\w*)\b[^.!?]{0,60}\b(c[oó]digo|proyecto|repositorio|repos?|archivos?|funciones?|clases?|m[oó]dulos?|app|aplicaci[oó]n|pull request|rama|branch)\b/i
+  /\b(revis\w*|analiz\w*|an[aá]lisis|audit\w*|mejor\w*|refactor\w*|depur\w*|debug\w*|optimiz\w*|corrig\w*|arregl\w*)\b[^.!?]{0,60}\b(c[oó]digo|proyectos?|repositorios?|repos?|archivos?|funci[oó]n(?:es)?|clases?|m[oó]dulos?|app|aplicaci[oó]n|pull request|rama|branch)\b/i
 /**
  * Intención de CONSULTAR el código indexado.
  *
@@ -504,7 +500,14 @@ export async function rememberTurn(
     const { extractMemories, heuristicExtract } = await import('@/app/lib/memory-extract')
     const { createMemory, updateWorkingMemory } = await import('@/app/lib/memory')
 
-    let facts = await extractMemories(apiKey, userContent)
+    // La extracción con modelo es opcional: si lanza (red/timeout) o no
+    // devuelve nada, la heurística local sigue siendo la red de seguridad.
+    let facts: Awaited<ReturnType<typeof extractMemories>> = []
+    try {
+      facts = await extractMemories(apiKey, userContent)
+    } catch (err) {
+      console.warn('Extracción de memoria falló; se usa la heurística:', err)
+    }
     if (facts.length === 0) facts = heuristicExtract(userContent)
 
     for (const fact of facts) {
@@ -516,7 +519,9 @@ export async function rememberTurn(
         confidence: fact.confidence ?? 0.6,
         tags: fact.tags,
         source: 'conversation',
-      }).catch(() => {})
+      }).catch((err) => {
+        console.warn('No se pudo guardar un recuerdo extraído:', err)
+      })
     }
 
     // Memoria de trabajo: hilo corto de temas recientes, aislado por conversación.
@@ -580,7 +585,15 @@ export async function buildAriaContext(
   try {
     const { getWorkingMemory } = await import('@/app/lib/memory')
     const wm = await getWorkingMemory(conversationId)
-    if (wm && wm.topics.length > 0) workingBlock = wm.topics.slice(0, 5)
+    if (wm) {
+      const lines: string[] = []
+      if (wm.goal) lines.push(`Objetivo actual: ${wm.goal}`)
+      for (const topic of wm.topics.slice(0, 5)) {
+        if (topic === wm.goal || lines.includes(topic)) continue
+        lines.push(topic)
+      }
+      if (lines.length > 0) workingBlock = lines
+    }
   } catch {
     /* memoria de trabajo no disponible */
   }

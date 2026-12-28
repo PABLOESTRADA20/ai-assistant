@@ -34,25 +34,56 @@ const CONFLICT_LIMIT = 3
 const NEIGHBOR_LIMIT = 5
 
 /**
- * Heurística conservadora: una negación de un lado y no del otro, o una marca
- * explícita de cambio. Evita falsos positivos como "me gusta el café" frente a
- * "me gusta el té", que son preferencias compatibles, no contradictorias.
+ * Heurística conservadora: una negación de un lado y no del otro, una marca
+ * explícita de cambio o un valor distinto para el mismo dato (p. ej. "mi color
+ * favorito es azul" frente a "… es rojo"). Evita falsos positivos como "me
+ * gusta el café" frente a "me gusta el té", que son preferencias compatibles.
  *
  * `sin` no cuenta como negación (aparece en complementos como "sin azúcar") y
  * "no solo" tampoco (es una suma, no una negación). Las marcas de cambio
  * incluyen verbos frecuentes ("me mudé", "dejé de", "cambié", "pasé a/de",
- * "empecé/comencé a", "renuncié", "terminé") además de los adverbios.
+ * "empecé/comencé a", "renuncié", "terminé") además de los adverbios, y
+ * toleran que el usuario escriba sin tildes ("cambie", "mude", "deje"...).
  */
 const NEGATION_RE =
   /(?:^|\s)(?:no(?!\s+(?:solo|sólo|solamente))|nunca|jamás|jamas|ningún|ningun|ninguna|tampoco)(?=\s|$)/i
 const CHANGE_RE =
-  /(?:^|\s)(?:ahora|actualmente|en realidad|ya no|desde ahora|a partir de ahora|cambi(?:é|aste|ó|amos|aron|ado|ada|ando)|mud(?:é|aste|ó|amos|aron)|dej(?:é|aste|ó|amos|aron) de|pas(?:é|aste|ó|amos|aron) (?:a|de)|empec(?:é|aste|ó|amos|aron) a|comenc(?:é|aste|ó|amos|aron) a|renunci(?:é|aste|ó|amos|aron)|termin(?:é|aste|ó|amos|aron))(?=\s|$)/i
+  /(?:^|\s)(?:ahora|actualmente|en realidad|ya no|desde ahora|a partir de ahora|cambi(?:é|e|aste|ó|o|amos|aron|ado|ada|ando)|mud(?:é|e|aste|ó|o|amos|aron)|dej(?:é|e|aste|ó|o|amos|aron) de|pas(?:é|e|aste|ó|o|amos|aron) (?:a|de)|empec(?:é|e|aste|ó|o|amos|aron) a|comenc(?:é|e|aste|ó|o|amos|aron) a|renunci(?:é|e|aste|ó|o|amos|aron)|termin(?:é|e|aste|ó|o|amos|aron))(?=\s|$)/i
+
+const VALUE_ARTICLE_RE = /^(?:el|la|los|las|un|una|unos|unas)\s+/i
+
+/** Normaliza un valor para comparar (minúsculas, sin tildes ni artículo inicial). */
+function normalizeValueText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.!?]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(VALUE_ARTICLE_RE, '')
+    .trim()
+}
+
+/** Extrae "mi <tema> favorito/a es <valor>" si el texto tiene esa forma. */
+function favoriteFact(text: string): { subject: string; value: string } | null {
+  const match = text.match(/\bmi\s+([^.,;!?]+?)\s+favorit[oa]\s+(?:es|son)\s+([^.,;!?]+)/i)
+  if (!match) return null
+  const subject = normalizeValueText(match[1])
+  const value = normalizeValueText(match[2])
+  if (!subject || !value) return null
+  return { subject, value }
+}
+
+/** Números presentes en un texto, normalizados y ordenados. */
+function numbersIn(text: string): string[] {
+  const matches = text.match(/\d+(?:[.,]\d+)?/g) ?? []
+  return [...new Set(matches.map((n) => n.replace(',', '.')))].sort()
+}
 
 /**
  * Decide si dos textos parecidos podrían contradecirse. Devuelve el motivo o
- * `null` si no hay una señal clara. Es deliberadamente conservador: una
- * contradicción de valores ("azul" vs "rojo") sin negación ni "ahora" no se
- * detecta, para no archivar memorias complementarias por error.
+ * `null` si no hay una señal clara.
  */
 export function detectConflictReason(
   newContent: string,
@@ -66,6 +97,28 @@ export function detectConflictReason(
   const prevNegated = NEGATION_RE.test(prev)
   if (nextNegated !== prevNegated) return 'negation'
   if (CHANGE_RE.test(next) || CHANGE_RE.test(prev)) return 'change'
+
+  const nextFavorite = favoriteFact(next)
+  const prevFavorite = favoriteFact(prev)
+  if (
+    nextFavorite &&
+    prevFavorite &&
+    nextFavorite.subject === prevFavorite.subject &&
+    nextFavorite.value !== prevFavorite.value
+  ) {
+    return 'value'
+  }
+
+  const nextNumbers = numbersIn(next)
+  const prevNumbers = numbersIn(prev)
+  if (
+    nextNumbers.length > 0 &&
+    prevNumbers.length > 0 &&
+    nextNumbers.join(',') !== prevNumbers.join(',')
+  ) {
+    return 'value'
+  }
+
   return null
 }
 
@@ -81,6 +134,11 @@ export interface MemoryInput {
   confidence?: number
   tags?: string[]
   source?: string
+  /**
+   * Omite la búsqueda de duplicados y conflictos (solo inserta con su vector).
+   * Lo usa el espejo de notas para no fusionar una nota con una memoria parecida.
+   */
+  skipDedupe?: boolean
 }
 
 export interface StoredMemory {
@@ -198,7 +256,7 @@ export async function createMemory(input: MemoryInput): Promise<StoredMemory> {
 
   let conflicts: MemoryConflict[] = []
 
-  if (vec) {
+  if (vec && !input.skipDedupe) {
     const neighbors = await prisma.$queryRaw<MemoryNeighborRow[]>`
       SELECT "id", "type", "category", "content", "importance", "confidence",
              "tags", "source", "isCompressed", "createdAt",
@@ -290,6 +348,14 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
   }
   const tags = patch.tags !== undefined ? normalizeMemoryTags(patch.tags) : undefined
 
+  // Se lee primero la fila actual para saber si el contenido cambia de verdad:
+  // un PATCH que repite el mismo contenido no debe gastar un embedding ni
+  // borrar el vector existente.
+  const current = await prisma.memory.findUnique({ where: { id } })
+  if (!current) throw new Error('Memoria no encontrada')
+  const nextContent =
+    content !== undefined && content !== current.content ? content : undefined
+
   // Cualquier edición de campos desarchiva (si no se pidió archivar a mano):
   // tocar tipo, categoría, etiquetas o confianza también es quererla viva.
   const revive = [
@@ -308,9 +374,9 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
   // para que campos y vector no queden desincronizados.
   let nextEmbedding: string | null | undefined
   let embeddingPending = false
-  if (content !== undefined) {
+  if (nextContent !== undefined) {
     try {
-      nextEmbedding = await embed(`passage: ${content}`)
+      nextEmbedding = await embed(`passage: ${nextContent}`)
     } catch (err) {
       console.warn('Memory embedding no disponible; se actualiza sin vector:', err)
       nextEmbedding = null
@@ -321,7 +387,7 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
   const sets: Prisma.Sql[] = []
   if (patch.type !== undefined) sets.push(Prisma.sql`"type" = ${patch.type}`)
   if (patch.category !== undefined) sets.push(Prisma.sql`"category" = ${patch.category}`)
-  if (content !== undefined) sets.push(Prisma.sql`"content" = ${content}`)
+  if (nextContent !== undefined) sets.push(Prisma.sql`"content" = ${nextContent}`)
   if (patch.importance !== undefined) {
     sets.push(Prisma.sql`"importance" = ${clamp01(patch.importance)}`)
   }
@@ -346,8 +412,51 @@ export async function updateMemory(id: string, patch: MemoryUpdate): Promise<Sto
   )
   if (count === 0) throw new Error('Memoria no encontrada')
 
+  // Al cambiar el contenido se avisa de memorias parecidas que podrían quedar
+  // obsoletas (sin archivar nada automáticamente), igual que al crear.
+  let conflicts: MemoryConflict[] = []
+  if (nextContent !== undefined && typeof nextEmbedding === 'string') {
+    try {
+      const neighbors = await prisma.$queryRaw<MemoryNeighborRow[]>`
+        SELECT "id", "type", "category", "content", "importance", "confidence",
+               "tags", "source", "isCompressed", "createdAt",
+               1 - (embedding <=> ${nextEmbedding}::vector) AS similarity
+        FROM "Memory"
+        WHERE embedding IS NOT NULL
+          AND "isCompressed" = false
+          AND "id" <> ${id}
+        ORDER BY embedding <=> ${nextEmbedding}::vector
+        LIMIT ${NEIGHBOR_LIMIT}
+      `
+      conflicts = neighbors
+        .filter((row) => row.similarity >= CONFLICT_THRESHOLD)
+        .flatMap((row) => {
+          const reason = detectConflictReason(nextContent, row.content)
+          return reason
+            ? [
+                {
+                  id: row.id,
+                  type: row.type,
+                  category: row.category,
+                  content: row.content,
+                  similarity: round01(row.similarity),
+                  reason,
+                },
+              ]
+            : []
+        })
+        .slice(0, CONFLICT_LIMIT)
+    } catch (err) {
+      console.warn('No se pudieron buscar conflictos al editar la memoria:', err)
+    }
+  }
+
   const stored = await getMemoryById(id)
-  return embeddingPending ? { ...stored, embeddingPending: true } : stored
+  return {
+    ...stored,
+    ...(embeddingPending ? { embeddingPending: true } : {}),
+    ...(conflicts.length > 0 ? { conflicts } : {}),
+  }
 }
 
 /**
@@ -607,7 +716,9 @@ export async function reinforceMemories(ids: string[]): Promise<number> {
   const unique = [...new Set(ids.filter(Boolean))].slice(0, 16)
   if (unique.length === 0) return 0
 
-  await prisma.$executeRaw`
+  // Devuelve las filas realmente actualizadas (p. ej. no cuenta ids
+  // inexistentes ni memorias archivadas).
+  return prisma.$executeRaw`
     UPDATE "Memory"
     SET "importance" = LEAST(1, "importance" + ${REINFORCE_IMPORTANCE}),
         "confidence" = LEAST(1, "confidence" + ${REINFORCE_CONFIDENCE}),
@@ -615,7 +726,6 @@ export async function reinforceMemories(ids: string[]): Promise<number> {
     WHERE "isCompressed" = false
       AND "id" IN (${Prisma.join(unique)})
   `
-  return unique.length
 }
 
 /**
@@ -803,6 +913,9 @@ export async function maybeConsolidate(
   if (last?.at && Date.now() - new Date(last.at).getTime() < minIntervalHours * 3600000) {
     return null
   }
+  // Solo se marca como hecha si la consolidación tuvo éxito; si falla, el
+  // siguiente intento puede reintentar en vez de quedar bloqueado 24 h.
+  const result = await consolidateMemories()
   await setContext(MAINTENANCE_KEY, { at: new Date().toISOString() }, 60 * 24 * 7)
-  return consolidateMemories()
+  return result
 }

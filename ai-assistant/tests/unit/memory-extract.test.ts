@@ -65,10 +65,52 @@ describe('heuristicExtract', () => {
     expect(heuristicExtract('')).toEqual([])
   })
 
-  it('puede extraer varios hechos de un solo mensaje', () => {
+  it('no duplica el mismo texto cuando varias reglas coinciden', () => {
     const out = heuristicExtract('Me gusta el té y estoy aprendiendo TypeScript')
-    expect(out).toHaveLength(2)
-    expect(out.map((m) => m.category).sort()).toEqual(['preference', 'skill'])
+    expect(out).toHaveLength(1)
+    // Conserva la categoría de la primera regla y la importancia más alta.
+    expect(out[0]).toMatchObject({ category: 'preference', importance: 0.9 })
+    expect(out[0].content).toBe('Me gusta el té y estoy aprendiendo TypeScript')
+  })
+
+  it('evalúa la negación antes que la preferencia positiva', () => {
+    const out = heuristicExtract('No me gusta el café')
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ category: 'preference', importance: 0.85 })
+    expect(out[0].content).toBe('No me gusta el café')
+
+    const dislike = heuristicExtract('Odio las reuniones largas')
+    expect(dislike).toHaveLength(1)
+    expect(dislike[0]).toMatchObject({ category: 'preference', importance: 0.85 })
+  })
+
+  it('al quitar la orden de recordar no duplica el hecho y conserva la preferencia', () => {
+    const out = heuristicExtract('Recuerda que me gusta el café')
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({
+      category: 'preference',
+      importance: 0.9,
+      confidence: 0.8,
+    })
+    expect(out[0].content).toBe('me gusta el café')
+
+    const command = heuristicExtract('Guardá en memoria que uso VS Code')
+    expect(command).toHaveLength(1)
+    expect(command[0]).toMatchObject({
+      category: 'fact',
+      importance: 0.9,
+      confidence: 0.8,
+    })
+    expect(command[0].content).toBe('uso VS Code')
+  })
+
+  it('ignora órdenes de olvidar (no son hechos que guardar)', () => {
+    expect(heuristicExtract('Olvidá que me gusta el café')).toEqual([])
+    expect(heuristicExtract('olvidate de ese recuerdo')).toEqual([])
+    expect(heuristicExtract('Borrá lo que sabés de mi trabajo')).toEqual([])
+    expect(heuristicExtract('eliminá esa memoria')).toEqual([])
+    // "no olvides" sigue siendo una orden de recordar.
+    expect(heuristicExtract('No olvides que vivo en Madrid')).toHaveLength(1)
   })
 
   it('trunca el contenido a 220 caracteres', () => {
@@ -88,6 +130,8 @@ describe('heuristicExtract', () => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 function mockGroq(content: string, ok = true) {
@@ -193,5 +237,32 @@ describe('extractMemories', () => {
 
     mockGroq('{"facts":[]}')
     expect(await extractMemories('gsk_test', 'texto')).toEqual([])
+  })
+
+  it('devuelve [] si la red falla o el fetch se rechaza (y no lanza)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('red caída')))
+
+    await expect(extractMemories('gsk_test', 'texto')).resolves.toEqual([])
+  })
+
+  it('aborta por timeout (8 s) y devuelve [] sin dejar la promesa colgada', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchMock = vi.fn(
+      (_url: string, init?: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pending = extractMemories('gsk_test', 'texto')
+    await vi.advanceTimersByTimeAsync(8000)
+
+    await expect(pending).resolves.toEqual([])
+    expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
   })
 })

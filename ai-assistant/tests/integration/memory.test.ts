@@ -196,7 +196,7 @@ describe.skipIf(!RUN)('memoria a largo plazo (integración)', () => {
     })
 
     const n = await reinforceMemories([mem.id, mem.id, 'id-que-no-existe'])
-    expect(n).toBe(2) // dedupe de ids
+    expect(n).toBe(1) // solo la fila que existe y se actualizó
 
     const row = await prisma.memory.findUnique({ where: { id: mem.id } })
     expect(row!.importance).toBeCloseTo(0.55, 5)

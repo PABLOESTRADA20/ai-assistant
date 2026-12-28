@@ -1273,15 +1273,26 @@ async function updateMemoryTool(args: Record<string, unknown>): Promise<string> 
     after: memorySnapshot(updated),
   })
 
+  const warnings: string[] = []
+  if (updated.embeddingPending) {
+    warnings.push(
+      'La memoria se actualizó, pero no se pudo recalcular su embedding ' +
+        '(búsqueda semántica pendiente hasta reindexar).',
+    )
+  }
+  if (updated.conflicts && updated.conflicts.length > 0) {
+    warnings.push(
+      'Hay memorias parecidas que podrían contradecirla. ' +
+        'Revisalas y, si quedaron obsoletas, archivalas con forget_memory (reversible).',
+    )
+  }
+
   return JSON.stringify({
     success: true,
     message: 'Memoria actualizada.',
-    ...(updated.embeddingPending
-      ? {
-          warning:
-            'La memoria se actualizó, pero no se pudo recalcular su embedding ' +
-            '(búsqueda semántica pendiente hasta reindexar).',
-        }
+    ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}),
+    ...(updated.conflicts && updated.conflicts.length > 0
+      ? { conflicts: updated.conflicts }
       : {}),
     id,
     changeId: change.id,
@@ -1344,6 +1355,10 @@ async function updateCloudNoteTool(args: Record<string, unknown>): Promise<strin
 
   const updated = await notes.updateNote(id, patch)
   if (!updated) return JSON.stringify({ error: 'No se pudo actualizar la nota' })
+
+  // El espejo en Memoria debe reflejar el contenido nuevo (best-effort).
+  const { mirrorNoteToMemory } = await import('@/app/lib/brain')
+  await mirrorNoteToMemory(updated).catch(() => {})
 
   const change = await changelog.recordChange({
     entity: 'note',
@@ -1413,7 +1428,13 @@ async function revertChangeTool(args: Record<string, unknown>): Promise<string> 
     const notes = await import('@/app/lib/notes')
     const current = await notes.getNote(change.entityId)
     if (!current) return JSON.stringify({ error: 'La nota ya no existe' })
-    await notes.updateNote(change.entityId, before as { title?: string; content?: string; tags?: unknown; pinned?: boolean })
+    const reverted = await notes.updateNote(
+      change.entityId,
+      before as { title?: string; content?: string; tags?: unknown; pinned?: boolean },
+    )
+    if (!reverted) return JSON.stringify({ error: 'No se pudo revertir la nota' })
+    const { mirrorNoteToMemory } = await import('@/app/lib/brain')
+    await mirrorNoteToMemory(reverted).catch(() => {})
   } else {
     return JSON.stringify({ error: `No sé revertir cambios de tipo "${change.entity}"` })
   }

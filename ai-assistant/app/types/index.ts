@@ -82,7 +82,7 @@ export interface AIModel {
   quotaUntil?: string
 }
 
-export type MemoryConflictReason = 'negation' | 'change'
+export type MemoryConflictReason = 'negation' | 'change' | 'value'
 
 /** Vía por la que una memoria entró a los resultados de búsqueda. */
 export type MemoryMatch = 'semantic' | 'text' | 'both'
@@ -168,12 +168,6 @@ export const AVAILABLE_MODELS: AIModel[] = [
     name: 'Mistral Small 24B (Cloudflare)',
     description: 'Gratis en Workers AI • equilibrado',
     badge: '🆓 Gratis',
-  },
-  {
-    id: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
-    name: 'DeepSeek R1 32B (Cloudflare)',
-    description: 'Razonamiento profundo • gratis (sin herramientas)',
-    badge: '🐋 Gratis',
   },
   // Google Gemini (free tier con clave)
   {

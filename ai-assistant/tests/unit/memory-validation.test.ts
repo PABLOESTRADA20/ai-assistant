@@ -194,7 +194,9 @@ describe('updateMemory validación', () => {
   })
 
   it('si el embedding falla guarda el contenido nuevo con vector nulo y avisa pending', async () => {
-    db.prisma.memory.findUnique.mockResolvedValue(storedRow({ content: 'contenido nuevo' }))
+    db.prisma.memory.findUnique
+      .mockResolvedValueOnce(storedRow({ content: 'contenido viejo' }))
+      .mockResolvedValueOnce(storedRow({ content: 'contenido nuevo' }))
     embedMod.embed.mockRejectedValue(new Error('cuota agotada'))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
 
@@ -205,6 +207,78 @@ describe('updateMemory validación', () => {
     expect(arg.sql).toContain('"embedding" = NULL')
     expect(arg.values).toContain('contenido nuevo')
     expect(arg.values).not.toContain('[0.1,0.2]')
+    // Sin vector nuevo no se buscan vecinos para detectar conflictos.
+    expect(db.prisma.$queryRaw).not.toHaveBeenCalled()
+  })
+
+  it('no re-embebe ni pisa el vector si el contenido no cambió', async () => {
+    const updated = await updateMemory(MEM_ID, {
+      content: 'al usuario le gusta el café',
+      importance: 0.8,
+    })
+
+    expect(embedMod.embed).not.toHaveBeenCalled()
+    expect(db.prisma.$queryRaw).not.toHaveBeenCalled()
+    const arg = lastSql()
+    expect(arg.sql).not.toContain('"embedding"')
+    expect(arg.sql).not.toContain('"content"')
+    expect(arg.values).toEqual(expect.arrayContaining([0.8, MEM_ID]))
+    expect(updated.embeddingPending).toBeUndefined()
+    expect(updated.conflicts).toBeUndefined()
+  })
+
+  it('al cambiar el contenido busca vecinos y devuelve conflictos de valor', async () => {
+    db.prisma.memory.findUnique
+      .mockResolvedValueOnce(storedRow({ content: 'mi color favorito es azul' }))
+      .mockResolvedValueOnce(storedRow({ content: 'mi color favorito es rojo' }))
+    db.prisma.$queryRaw.mockResolvedValueOnce([
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        type: 'long_term',
+        category: 'preference',
+        content: 'mi color favorito es azul',
+        importance: 0.7,
+        confidence: 0.9,
+        tags: [],
+        source: 'assistant',
+        isCompressed: false,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        similarity: 0.91,
+      },
+    ])
+
+    const updated = await updateMemory(MEM_ID, { content: 'mi color favorito es rojo' })
+
+    expect(embedMod.embed).toHaveBeenCalledWith('passage: mi color favorito es rojo')
+    expect(db.prisma.$queryRaw).toHaveBeenCalledTimes(1)
+    expect(updated.conflicts).toEqual([
+      expect.objectContaining({
+        id: '22222222-2222-4222-8222-222222222222',
+        content: 'mi color favorito es azul',
+        similarity: 0.91,
+        reason: 'value',
+      }),
+    ])
+  })
+
+  it('si falla la búsqueda de conflictos al editar, actualiza igual', async () => {
+    db.prisma.memory.findUnique
+      .mockResolvedValueOnce(storedRow({ content: 'contenido viejo' }))
+      .mockResolvedValueOnce(storedRow({ content: 'contenido nuevo' }))
+    db.prisma.$queryRaw.mockRejectedValueOnce(new Error('db caída'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const updated = await updateMemory(MEM_ID, { content: 'contenido nuevo' })
+
+    expect(updated.content).toBe('contenido nuevo')
+    expect(updated.conflicts).toBeUndefined()
+    expect(updated.embeddingPending).toBeUndefined()
+  })
+
+  it('lanza Memoria no encontrada si la memoria no existe antes de editar', async () => {
+    db.prisma.memory.findUnique.mockResolvedValueOnce(null)
+    await expect(updateMemory(MEM_ID, { importance: 0.4 })).rejects.toThrow('Memoria no encontrada')
+    expect(db.prisma.$executeRaw).not.toHaveBeenCalled()
   })
 
   it('lanza Memoria no encontrada si el UPDATE no afectó filas', async () => {

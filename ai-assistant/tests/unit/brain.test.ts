@@ -191,23 +191,25 @@ describe('rankBoost', () => {
   })
 
   it('fresco e importante se acerca al tope 1 + RANK_BOOST_MAX', () => {
-    expect(rankBoost(hitAt('a', fresh, 10), now)).toBeCloseTo(1 + RANK_BOOST_MAX, 2)
+    expect(rankBoost(hitAt('a', fresh, 1), now)).toBeCloseTo(1 + RANK_BOOST_MAX, 2)
   })
 
-  it('crece con la importancia', () => {
-    expect(rankBoost(hitAt('a', fresh, 9), now)).toBeGreaterThan(
-      rankBoost(hitAt('a', fresh, 2), now),
+  it('crece con la importancia (escala 0–1)', () => {
+    expect(rankBoost(hitAt('a', fresh, 0.9), now)).toBeGreaterThan(
+      rankBoost(hitAt('a', fresh, 0.2), now),
     )
   })
 
   it('decrece con la antigüedad', () => {
-    expect(rankBoost(hitAt('a', old, 8), now)).toBeLessThan(
-      rankBoost(hitAt('a', fresh, 8), now),
+    expect(rankBoost(hitAt('a', old, 0.8), now)).toBeLessThan(
+      rankBoost(hitAt('a', fresh, 0.8), now),
     )
   })
 
   it('nunca supera 1 + RANK_BOOST_MAX ni baja de 1', () => {
+    expect(rankBoost(hitAt('a', fresh, 1), now)).toBeLessThanOrEqual(1 + RANK_BOOST_MAX)
     expect(rankBoost(hitAt('a', fresh, 9999), now)).toBeLessThanOrEqual(1 + RANK_BOOST_MAX)
+    expect(rankBoost(hitAt('a', fresh, -5), now)).toBeGreaterThanOrEqual(1)
     expect(rankBoost(hitAt('a', 'no-valida'), now)).toBe(1)
   })
 
