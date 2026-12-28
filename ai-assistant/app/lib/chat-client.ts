@@ -7,19 +7,18 @@
  * cambiar de modelo a mano. Ahora se reintenta la MISMA petición con el siguiente
  * modelo de la lista, de forma transparente, avisando con `onFallback`.
  *
- * El orden prioriza Groq (más cuota) y deja Workers AI/DeepSeek al final: es
- * gratis pero solo tiene 10.000 neuronas/día y, al ser de razonamiento, no
- * soporta herramientas.
+ * El orden prioriza Groq (más cuota) y deja Workers AI al final: es gratis pero
+ * solo tiene 10.000 neuronas/día y va sin herramientas.
  */
 import { apiFetch } from '@/app/lib/http'
-import { readSseLines, sseData } from '@/app/lib/sse'
+import { readSseLines, sseData, sseErrorMessage } from '@/app/lib/sse'
 import type { ContextInfo, SourceRef, ToolInvocation } from '@/app/types'
 
 export const MODEL_FALLBACK_ORDER = [
   'openai/gpt-oss-120b',
   'qwen/qwen3.8-27b',
   'openai/gpt-oss-20b',
-  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
 ]
 
 export interface StreamChatOptions {
@@ -105,7 +104,11 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
         console.warn(
           `[chat] ${candidate} no disponible (${res.status}${code ? ` ${code}` : ''}): ${message}. Probando ${next}`,
         )
-        opts.onFallback?.(candidate, next, message)
+        opts.onFallback?.(
+          candidate,
+          next,
+          code === 'quota_daily' || code === 'rate_limit' ? 'quota' : 'error',
+        )
         continue
       }
       throw new Error(message)
@@ -113,6 +116,7 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
 
     const body = res.body
     let accumulated = ''
+    let streamError = ''
     // Puede cambiar si el servidor avisa que cambió de modelo para usar tools.
     let servedModel = candidate
     const toolEvents: ToolInvocation[] = []
@@ -121,75 +125,109 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
 
     if (body) {
       await readSseLines(body, (line) => {
+        if (streamError) return
         const data = sseData(line)
         if (!data || data === '[DONE]') return
+        let parsed: Record<string, any>
         try {
-          const parsed = JSON.parse(data)
-          if (parsed.type === 'model_switch') {
-            servedModel = typeof parsed.to === 'string' ? parsed.to : candidate
-            const reason = typeof parsed.reason === 'string' ? parsed.reason : 'no_tools'
-            if (typeof parsed.until === 'string') opts.onQuota?.(parsed.until)
-            opts.onFallback?.(
-              typeof parsed.from === 'string' ? parsed.from : candidate,
-              servedModel,
-              reason,
-            )
-            return
-          }
-          if (parsed.type === 'tool_call') {
-            const tool: ToolInvocation = {
-              name: parsed.tool?.name || '',
-              args: parsed.tool?.args || {},
-              result: parsed.tool?.result,
-              status: parsed.tool?.status === 'error' ? 'error' : 'done',
-            }
-            toolEvents.push(tool)
-            opts.onTool(tool, toolEvents)
-            return
-          }
-          if (parsed.type === 'sources') {
-            const list = parsed.sources
-            if (Array.isArray(list)) {
-              sourceEvents.length = 0
-              for (const s of list) {
-                if (!s || typeof s.kind !== 'string' || typeof s.id !== 'string') continue
-                sourceEvents.push({
-                  kind: ['memory', 'note', 'vault', 'message'].includes(s.kind)
-                    ? s.kind
-                    : 'message',
-                  id: s.id,
-                  title: typeof s.title === 'string' ? s.title : undefined,
-                  snippet: typeof s.snippet === 'string' ? s.snippet : undefined,
-                  score: typeof s.score === 'number' ? s.score : 0,
-                  source: typeof s.source === 'string' ? s.source : undefined,
-                })
-              }
-              opts.onSources?.(sourceEvents)
-            }
-            return
-          }
-          if (parsed.type === 'context') {
-            const c = parsed.context
-            if (c && typeof c === 'object') {
-              const ctx: ContextInfo = {
-                budget: typeof c.budget === 'number' ? c.budget : 5000,
-                promptTokens: typeof c.promptTokens === 'number' ? c.promptTokens : 0,
-                summarizedCount: typeof c.summarizedCount === 'number' ? c.summarizedCount : 0,
-                hasSummary: Boolean(c.hasSummary),
-              }
-              contextEvent = ctx
-              opts.onContext?.(ctx)
-            }
-            return
-          }
-          if (parsed.content) {
-            accumulated += parsed.content
-            opts.onContent(accumulated)
-          }
+          parsed = JSON.parse(data)
         } catch {
           /* chunk malformado: se ignora */
+          return
+        }
+        if (!parsed || typeof parsed !== 'object') return
+        // Evento de error del servidor o del proveedor: no es éxito vacío.
+        const eventError = sseErrorMessage(parsed)
+        if (eventError) {
+          streamError = eventError
+          return
+        }
+        if (parsed.type === 'model_switch') {
+          servedModel = typeof parsed.to === 'string' ? parsed.to : candidate
+          const reason = typeof parsed.reason === 'string' ? parsed.reason : 'no_tools'
+          if (typeof parsed.until === 'string') opts.onQuota?.(parsed.until)
+          opts.onFallback?.(
+            typeof parsed.from === 'string' ? parsed.from : candidate,
+            servedModel,
+            reason,
+          )
+          return
+        }
+        if (parsed.type === 'tool_call') {
+          const tool: ToolInvocation = {
+            name: parsed.tool?.name || '',
+            args: parsed.tool?.args || {},
+            result: parsed.tool?.result,
+            status: parsed.tool?.status === 'error' ? 'error' : 'done',
+          }
+          toolEvents.push(tool)
+          opts.onTool(tool, toolEvents)
+          return
+        }
+        if (parsed.type === 'sources') {
+          const list = parsed.sources
+          if (Array.isArray(list)) {
+            sourceEvents.length = 0
+            for (const s of list) {
+              if (!s || typeof s.kind !== 'string' || typeof s.id !== 'string') continue
+              sourceEvents.push({
+                kind: ['memory', 'note', 'vault', 'message'].includes(s.kind)
+                  ? s.kind
+                  : 'message',
+                id: s.id,
+                title: typeof s.title === 'string' ? s.title : undefined,
+                snippet: typeof s.snippet === 'string' ? s.snippet : undefined,
+                score: typeof s.score === 'number' ? s.score : 0,
+                source: typeof s.source === 'string' ? s.source : undefined,
+              })
+            }
+            opts.onSources?.(sourceEvents)
+          }
+          return
+        }
+        if (parsed.type === 'context') {
+          const c = parsed.context
+          if (c && typeof c === 'object') {
+            const ctx: ContextInfo = {
+              budget: typeof c.budget === 'number' ? c.budget : 5000,
+              promptTokens: typeof c.promptTokens === 'number' ? c.promptTokens : 0,
+              summarizedCount: typeof c.summarizedCount === 'number' ? c.summarizedCount : 0,
+              hasSummary: Boolean(c.hasSummary),
+            }
+            contextEvent = ctx
+            opts.onContext?.(ctx)
+          }
+          return
+        }
+        if (parsed.content && typeof parsed.content === 'string') {
+          accumulated += parsed.content
+          opts.onContent(accumulated)
         }
       })
+    }
+
+    if (streamError) {
+      lastError = new Error(streamError)
+      const next = chain[i + 1]
+      if (next && !opts.signal.aborted) {
+        console.warn(`[chat] ${candidate} falló en el stream: ${streamError}. Probando ${next}`)
+        opts.onFallback?.(candidate, next, 'error')
+        continue
+      }
+      throw lastError
+    }
+
+    // Un stream cerrado sin texto no es una respuesta exitosa: se prueba el
+    // siguiente modelo del chain o se propaga el error.
+    if (!accumulated.trim()) {
+      lastError = new Error('El modelo no devolvió texto.')
+      const next = chain[i + 1]
+      if (next && !opts.signal.aborted) {
+        console.warn(`[chat] ${candidate} devolvió una respuesta vacía. Probando ${next}`)
+        opts.onFallback?.(candidate, next, 'empty')
+        continue
+      }
+      throw lastError
     }
 
     return {

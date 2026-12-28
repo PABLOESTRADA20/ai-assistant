@@ -17,7 +17,7 @@ describe('modelSwitchEvent', () => {
     const until = '2026-11-03T00:00:00.000Z'
     const out = modelSwitchEvent({
       from: 'openai/gpt-oss-120b',
-      to: 'workers-ai/deepseek',
+      to: 'workers-ai/mistral',
       reason: 'quota',
       until,
     })
@@ -26,7 +26,7 @@ describe('modelSwitchEvent', () => {
       `data: ${JSON.stringify({
         type: 'model_switch',
         from: 'openai/gpt-oss-120b',
-        to: 'workers-ai/deepseek',
+        to: 'workers-ai/mistral',
         reason: 'quota',
         until,
       })}\n\n`,
@@ -36,7 +36,7 @@ describe('modelSwitchEvent', () => {
 
   it('omite until si no tiene valor', () => {
     const out = modelSwitchEvent({
-      from: 'deepseek',
+      from: 'mistral',
       to: 'openai/gpt-oss-20b',
       reason: 'no_tools',
       until: '',
@@ -45,7 +45,7 @@ describe('modelSwitchEvent', () => {
     expect(out).toBe(
       `data: ${JSON.stringify({
         type: 'model_switch',
-        from: 'deepseek',
+        from: 'mistral',
         to: 'openai/gpt-oss-20b',
         reason: 'no_tools',
       })}\n\n`,

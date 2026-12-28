@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openAiDelta, readSseLines, sseData } from '@/app/lib/sse'
+import { openAiDelta, readSseLines, sseData, sseErrorMessage } from '@/app/lib/sse'
 
 function streamOf(...chunks: string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder()
@@ -46,5 +46,37 @@ describe('sse — lectura de streams', () => {
     expect(openAiDelta('data: [DONE]')).toBeNull()
     expect(openAiDelta('data: {roto')).toBeNull()
     expect(openAiDelta('event: x')).toBeNull()
+  })
+
+  it('openAiDelta marca los chunks de error del proveedor o del servidor', () => {
+    expect(openAiDelta('data: {"error":{"message":"cuota agotada"}}')).toEqual({
+      content: '',
+      reasoning: '',
+      finishReason: null,
+      error: 'cuota agotada',
+    })
+    expect(openAiDelta('data: {"error":"falló el stream"}')).toEqual({
+      content: '',
+      reasoning: '',
+      finishReason: null,
+      error: 'falló el stream',
+    })
+    expect(
+      openAiDelta('data: {"type":"error","error":"No pude generar una respuesta en este intento."}'),
+    ).toEqual({
+      content: '',
+      reasoning: '',
+      finishReason: null,
+      error: 'No pude generar una respuesta en este intento.',
+    })
+  })
+
+  it('sseErrorMessage extrae mensajes de error y no confunde chunks normales', () => {
+    expect(sseErrorMessage({ error: { message: 'boom' } })).toBe('boom')
+    expect(sseErrorMessage({ errors: [{ message: 'uno' }, 'dos'] })).toBe('uno; dos')
+    expect(sseErrorMessage({ type: 'error', message: 'fallo' })).toBe('fallo')
+    expect(sseErrorMessage({ choices: [{ delta: { content: 'hola' } }] })).toBe('')
+    expect(sseErrorMessage({ error: null })).toBe('')
+    expect(sseErrorMessage(null)).toBe('')
   })
 })

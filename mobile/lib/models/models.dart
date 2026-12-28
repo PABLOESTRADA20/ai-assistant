@@ -36,9 +36,9 @@ const List<AIModel> availableModels = [
     badge: 'Rápido',
   ),
   AIModel(
-    id: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
-    name: 'DeepSeek R1 32B',
-    description: 'Razonamiento profundo • gratis (sin herramientas)',
+    id: '@cf/mistralai/mistral-small-3.1-24b-instruct',
+    name: 'Mistral Small 24B',
+    description: 'Gratis en Workers AI • sin herramientas',
     badge: 'Gratis',
   ),
 ];

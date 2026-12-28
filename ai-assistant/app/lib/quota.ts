@@ -15,7 +15,7 @@
  * para que el servidor sepa SIN hacer la llamada que un modelo está fuera de
  * servicio y hasta cuándo. Con eso, la ruta de chat puede responder de una vez
  * con otro modelo de Groq que sí tenga cuota, o —si no queda ninguno— caer en
- * Workers AI (DeepSeek) en el MISMO request: eso es el modo reserva.
+ * Workers AI en el MISMO request: eso es el modo reserva.
  *
  * Workers AI reparte 10.000 neuronas/día en el plan Free. Para garantizar $0
  * pase lo que pase (incluso en una cuenta Paid, donde la asignación gratis se

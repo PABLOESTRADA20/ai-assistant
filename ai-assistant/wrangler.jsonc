@@ -8,6 +8,11 @@
     "global_fetch_strictly_public",
     "no_handle_cross_request_promise_resolution"
   ],
+  // Logs estructurados de la ruta de chat (chat.start/upstream/stream/done)
+  // disponibles en el dashboard de Cloudflare para diagnosticar fallos.
+  "observability": {
+    "enabled": true
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS",

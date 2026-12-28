@@ -43,9 +43,9 @@ export const GROQ: Provider = {
 }
 
 /**
- * DeepSeek R1 distilado, servido por Cloudflare. Es gratis dentro de las
- * 10.000 neuronas/dia del plan Free. Es un modelo de razonamiento: no soporta
- * function calling, asi que va por el camino "simple" (sin herramientas).
+ * Modelos de Cloudflare Workers AI. Son gratis dentro de las 10.000
+ * neuronas/dia del plan Free. En ARIA se usan como proveedor sin herramientas
+ * (van por el camino "simple").
  */
 export const WORKERS_AI: Provider = {
   id: 'workers-ai',
@@ -156,14 +156,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     badge: 'Gratis',
     provider: WORKERS_AI,
   },
-  {
-    id: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
-    name: 'DeepSeek R1 32B (Cloudflare)',
-    description: 'Razonamiento profundo • gratis (sin herramientas)',
-    badge: 'Gratis',
-    provider: WORKERS_AI,
-  },
-
   // --- Google Gemini (free tier; requiere GEMINI_API_KEY) ---
   {
     id: 'gemini-3.5-flash',
@@ -219,11 +211,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
 /**
  * Modelo de la reserva (modo cuota agotada).
  *
- * DeepSeek R1 distilado por Cloudflare: gratis dentro de las 10.000
- * neuronas/día del plan Free y sin function calling, así que cuando toca la
- * reserva ARIA responde igual pero sin herramientas.
+ * Mistral Small servido por Cloudflare: gratis dentro de las 10.000
+ * neuronas/día del plan Free. En modo reserva ARIA responde sin herramientas
+ * (streaming SSE estándar, sin cadena de razonamiento).
  */
-export const RESERVE_MODEL = '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b'
+export const RESERVE_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct'
 
 /** Ids de los modelos de Groq del catálogo, en orden de preferencia. */
 export function groqChatModels(): string[] {
