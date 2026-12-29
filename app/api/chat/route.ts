@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/app/lib/prisma'
-import { callGroqWithTools, groqFetch } from '@/app/lib/tools'
+import { buildToolRetryDigest, callGroqWithTools, groqFetch } from '@/app/lib/tools'
 import {
   providerForModel,
   isWorkersAiModel,
@@ -513,9 +513,7 @@ export const POST = withRoute(async (req: NextRequest) => {
                   hitRoundLimit,
                   reason: 'empty_tools',
                 })
-                const digest = toolCalls
-                  .map((tc) => `- ${tc.name}(${JSON.stringify(tc.args)}): ${tc.result}`)
-                  .join('\n')
+                const digest = buildToolRetryDigest(toolCalls)
                 const NO_MORE_TOOLS =
                   'AVISO: las herramientas ya se usaron y no hay mas resultados. ' +
                   'Responde ahora al usuario en texto plano, sin pedir herramientas.\n\n' +

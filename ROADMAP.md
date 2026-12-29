@@ -22,8 +22,9 @@
 | 4 | Modificar memorias y notas por id | ✅ Hecha | Media |
 | 5 | Clasificador de herramientas (opcional) | ❌ Descartada (2026-10-16) | Baja |
 | 6 | LoRA de estilo/código (opcional) | ❌ Descartada (2026-11-13, no mejora) | Baja |
-| 7 | Escritura avanzada: borrar, ramas libres y auto-fusión | 🟦 En curso (Parte A hecha; Parte B GitHub+GitLab) | Alta |
+| 7 | Escritura avanzada: borrar, ramas libres y auto-fusión | ✅ Hecha (Parte B GitHub+GitLab) | Alta |
 | 8 | ARIA observable: health, readiness, logs y eval en CI | ✅ Hecha (2026-11-29) | Media |
+| 9 | Ideas de mejora: auditoría compacta de repos + anti-blank | ✅ Hecha (rama `feat/repo-audit`, pendiente de PR) | Alta |
 
 Estados: ⬜ Pendiente · 🟦 En curso · ✅ Hecha · ⏸️ Pausada · ❌ Descartada
 
@@ -295,6 +296,17 @@ Se partió en dos: **Parte A** (esta fase) y **Parte B** (plataformas/login, má
 - **Fase 6 — `model_type` para Qwen**: la guía de fine-tunes (abr-2026) solo menciona `mistral`/`gemma`/`llama`, pero el catálogo marca Qwen como base LoRA. Verificar si un adaptador Qwen (`model_type: qwen2`) se acepta al subirlo.
 - **Cifras de Unsloth/Colab (Fase 6): son de terceros** (no verificadas).
 - **Fase 7 — prueba en vivo pendiente**: las funciones nuevas (`github_delete_file`, `github_merge_pull_request` y las ramas libres) están cubiertas por tests unitarios. **Falta probar contra GitHub real** (borrar archivo + fusionar PR con CI en verde). `GITHUB_AUTO_MERGE` debe quedar en `false` salvo durante la prueba. **GitLab** implementado pero **sin prueba en vivo**. `lint`, `typecheck`, `test:unit` (**61 archivos / 600 tests**) y `build` pasan. **Acceso (2026-12-25)**: login propio/OAuth retirado; Cloudflare Access descartado (pide tarjeta); el Worker exige **HTTP Basic Auth** (usuario `aria` + `ARIA_BASIC_AUTH_PASSWORD`), validado localmente con `wrangler dev` (401/200/503) y `wrangler deploy --dry-run`. El usuario creó el secret `ARIA_BASIC_AUTH_PASSWORD` (≥12 caracteres) en GitHub, el PR #40 se fusionó en `e7423bf` y el deploy del 2026-12-25 quedó en verde; después se fusionó el PR #44 de Dependabot (`b111058`, Next 16.5.3/OpenNext 1.21.2) y el redeploy (run `51867857839`) también quedó en verde; en producción se verificó 401 sin credenciales o con clave incorrecta en `/`, `/api/health`, `/api/ready`, `/icon.svg`, `/descargar.html`, `/cyberpunk-bg?bg=0` y `/desktop/ARIA-Windows-x64.zip`; el 200 con la clave válida lo confirma el usuario en navegador/app. Se limpiaron los secrets obsoletos del login retirado en el Worker y las variables OAuth viejas de `.env.local` (2026-12-25) y `.dev.vars` (2026-12-26). Faltan `GITHUB_TOKEN` y `GITLAB_TOKEN`. Dependabot abiertos: #39 con CI verde esperando decisión; #38, #37 y #9 con CI roja o versión excluida; #44 fusionado en `b111058`.
+
+## Fase 9 — Ideas de mejora: auditoría de repos y coherencia anti-blank ✅
+
+Rama `feat/repo-audit` (aislada de `feat/ideas-mejora`, que cerró las Fases 1–8 en `c541073`..`231cc04`, sin push ni PR).
+
+- [x] `app/lib/repo-audit.ts`: módulo puro adoptado al repo con `AUDIT_LIMITS` (`maxFiles: 120`, `maxManifests: 3`, `maxManifestChars: 1200`, `gitlabMaxPages: 10`), `filterAuditPaths` y `buildRepoAuditResponse`. **Corrección de fondo**: las señales y los manifiestos se calculan sobre TODO el árbol filtrado y solo se recorta la lista de archivos mostrada (antes se calculaban sobre los 120 archivos ya recortados → falsos negativos en repos grandes).
+- [x] `github_repo_audit` (solo lectura, `{repo, focus?, ref?}`): `repoAudit` en `github.ts` (árbol recursivo + hasta 3 manifiestos base64) y `gitlab.ts` (árbol paginado con `x-next-page`, manifiestos raw, `glFetch` expone `nextPage`); enrutado por `gitRepoAudit` en `git.ts` a GitHub/GitLab (`owner/repo`, `gitlab:grupo/proyecto`, URLs). Bitbucket sigue sin implementar con error explícito.
+- [x] Integración en `tools.ts`, `TOOL_GROUPS.githubAudit`, `selectTools` (intención de mejora/auditoría + detección de GitLab) y frase breve en `SYSTEM_PROMPT` (**1091 tokens**, tope 1100): llamar primero a `github_repo_audit`, verificar con `github_read_file`, citar evidencia o declarar lo que falta. `ToolCard.tsx` muestra resumen de la auditoría.
+- [x] **Anti-blank** (para responder siempre de forma coherente y no quedar en blanco): salida de la tool acotada (<2200 tokens estimados, testeada), `buildToolRetryDigest()` recorta cada `tc.result` y el total del digest en `chat/route.ts`, `aria-reply.ts` y el aviso de límite de rondas de `callGroqWithTools`, con evidencia compacta inyectada para no redactar a ciegas. Sin confirmación ni bloqueo en modo seguro.
+- [x] Tests: `repo-audit.test.ts`, `repo-audit-tool.test.ts` (fetch simulado GitHub/GitLab + errores + secretos ausentes), `tool-retry-digest.test.ts`, `select-tools.test.ts`. Verificado: `typecheck` ✅, `lint` ✅, `test:unit` ✅ **78 archivos / 778 tests**, `build:worker` ✅.
+- [ ] Aceptación en vivo contra un repo real con Groq (pendiente de PR/CI y checklist de las Fases 1–8).
 
 ## Cómo se mantiene este archivo
 

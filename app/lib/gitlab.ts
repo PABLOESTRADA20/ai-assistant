@@ -7,6 +7,12 @@ import {
   validateBranch,
 } from '@/app/lib/git-common'
 import { GIT_HOSTS, type RepoRef, platformToken } from '@/app/lib/git-hosts'
+import {
+  AUDIT_LIMITS,
+  auditEvidenceFromTree,
+  buildRepoAuditResponse,
+  type AuditFocus,
+} from '@/app/lib/repo-audit'
 
 /**
  * Proveedor de GitLab (API REST v4) — FASE 7, Parte B.
@@ -56,6 +62,8 @@ interface GlResult {
   ok: boolean
   status: number
   data: unknown
+  /** `x-next-page` de GitLab: número de la siguiente página, o null si terminó. */
+  nextPage: string | null
 }
 
 /** Proyecto GitLab como identificador de API: ruta completa URL-encoded. */
@@ -83,7 +91,7 @@ async function glFetch(
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
     })
   } catch (err) {
-    return { ok: false, status: 0, data: { message: String(err) } }
+    return { ok: false, status: 0, data: { message: String(err) }, nextPage: null }
   }
 
   let data: unknown = null
@@ -92,7 +100,12 @@ async function glFetch(
   } catch {
     data = null
   }
-  return { ok: res.ok, status: res.status, data }
+  return {
+    ok: res.ok,
+    status: res.status,
+    data,
+    nextPage: res.headers.get('x-next-page') || null,
+  }
 }
 
 /** Saca un texto de error legible de un cuerpo de GitLab (a veces anidado). */
@@ -247,6 +260,100 @@ export async function listFiles(repo: RepoRef, pathPrefix = '', ref?: string): P
         ? `Listado recortado a ${LIMITS.listFiles} entradas; usa un prefijo más específico.`
         : undefined,
   })
+}
+
+export interface RepoAuditOptions {
+  focus?: AuditFocus
+  /** Rama, tag o commit a auditar; por defecto la rama principal. */
+  ref?: string
+}
+
+/**
+ * Auditoría de solo lectura en UNA llamada. GitLab pagina el árbol recursivo de
+ * 100 en 100 (`x-next-page`), con tope de `AUDIT_LIMITS.gitlabMaxPages`; las
+ * señales y manifiestos se calculan sobre TODAS las páginas recorridas, no sobre
+ * el recorte de archivos que se muestra al modelo.
+ */
+export async function repoAudit(repo: RepoRef, options: RepoAuditOptions = {}): Promise<string> {
+  let ref = options.ref?.trim() || ''
+  if (!ref) {
+    const base = await defaultBranch(repo)
+    if (!base.ok) return JSON.stringify({ error: base.error })
+    ref = base.branch
+  }
+
+  const paths: string[] = []
+  let page = 1
+  let apiTruncated = false
+  while (page <= AUDIT_LIMITS.gitlabMaxPages) {
+    const res = await glFetch(
+      repo,
+      `/repository/tree?recursive=true&per_page=100&page=${page}&ref=${encodeURIComponent(ref)}`,
+    )
+    if (!res.ok) return JSON.stringify({ error: describeError(res.status, res.data) })
+    const items = Array.isArray(res.data) ? (res.data as { path?: string; type?: string }[]) : []
+    for (const item of items) {
+      if (item.type === 'blob' && typeof item.path === 'string') paths.push(item.path)
+    }
+    const next = res.nextPage ? Number(res.nextPage) : NaN
+    if (!Number.isFinite(next) || next <= page) break
+    if (next > AUDIT_LIMITS.gitlabMaxPages) {
+      apiTruncated = true
+      break
+    }
+    page = next
+  }
+
+  const warnings: string[] = []
+  if (apiTruncated) {
+    warnings.push(
+      `Árbol de GitLab recortado a ${AUDIT_LIMITS.gitlabMaxPages} páginas; puede faltar parte del repositorio.`,
+    )
+  }
+
+  const evidence = auditEvidenceFromTree(paths, {
+    maxFiles: AUDIT_LIMITS.maxFiles,
+    maxManifests: AUDIT_LIMITS.maxManifests,
+  })
+  const token = platformToken('gitlab')
+  const manifestTexts: Record<string, string> = {}
+  await Promise.all(
+    evidence.manifests.map(async (path) => {
+      const url =
+        `${GIT_HOSTS.gitlab.apiBase}/projects/${projectId(repo)}` +
+        `/repository/files/${encodeURIComponent(path)}/raw?ref=${encodeURIComponent(ref)}`
+      try {
+        const res = await fetch(url, {
+          headers: {
+            Accept: 'text/plain',
+            'User-Agent': 'ARIA-Assistant',
+            ...(token ? { 'PRIVATE-TOKEN': token } : {}),
+          },
+        })
+        if (!res.ok) {
+          warnings.push(`No se pudo leer ${path}: GitLab respondió ${res.status}.`)
+          return
+        }
+        // Tope de lectura: los manifiestos se compactan después.
+        manifestTexts[path] = (await res.text()).slice(0, 50_000)
+      } catch (err) {
+        warnings.push(`No se pudo leer ${path}: ${String(err)}`)
+      }
+    }),
+  )
+
+  return JSON.stringify(
+    buildRepoAuditResponse({
+      repo: repo.full,
+      platform: 'gitlab',
+      ref,
+      focus: options.focus ?? 'general',
+      paths,
+      manifestTexts,
+      apiTruncated,
+      warnings,
+    }),
+  )
 }
 
 export async function readFile(

@@ -40,7 +40,7 @@ Respond in the same language the user writes in (Spanish, English, etc.).
 If the user asks you to search, look something up or find recent information, you MUST call web_search before answering, even if you think you know it: your memory of versions, commands and APIs goes stale. Base the answer on what the sources say; if they lack the detail, say so — never invent release notes, versions or syntax.
 
 ## GitHub
-You can read repos, files and issues; ground every suggestion in what you read, never guess. To change code, read the files first: github_apply_patch edits an existing block (search must match exactly once; baseSha aborts if the file changed), github_create_pull_request creates or rewrites files, github_delete_file removes them. They always open a branch and a PR, never the default branch. To land a change, use github_merge_pull_request only after github_get_check_runs says success and only when the user asked; never merge while checks fail or are pending, and patch again at most twice per branch. Keep edits minimal. Use configured repos for "my repo"; confirm if ambiguous.
+You can read repos, files and issues; ground every suggestion in what you read, never guess. To change code, read the files first: github_apply_patch edits an existing block (search must match exactly once; baseSha aborts if the file changed), github_create_pull_request creates or rewrites files, github_delete_file removes them. They always open a branch and a PR, never the default branch. To land a change, use github_merge_pull_request only after github_get_check_runs says success and only when the user asked; never merge while checks fail or are pending, and patch again at most twice per branch. Keep edits minimal. Use configured repos for "my repo"; confirm if ambiguous. For repo audits or improvement ideas, call github_repo_audit first, then verify with github_read_file and cite evidence or state gaps.
 
 ## Code index
 search_code searches an index of the user's own project and returns path, lines and code: use it to locate where something lives before opening files. If it returns nothing, the local index may be missing or stale.
@@ -170,6 +170,8 @@ export const TOOL_GROUPS = {
     'github_list_issues',
     'github_get_check_runs',
   ],
+  /** Auditoría compacta de repo ("ideas de mejora"), Fase 9. */
+  githubAudit: ['github_repo_audit'],
   code: ['search_code'],
   githubWrite: [
     'github_create_pull_request',
@@ -196,6 +198,12 @@ export const TOOL_GROUPS = {
 const RX_GITHUB =
   /\b(github|repositorios?|\brepos?\b|\brama\b|\bbranch\b|\bissues?\b|c[oó]digo fuente|pull request|\bpr\b|\bmerge\b|fusion\w*|\bci\b|\bchecks?\b|workflow)\b/i
 const RX_GITHUB_URL = /github\.com\/[\w.-]+\/[\w.-]+/i
+/** URL de GitLab o prefijo `gitlab:grupo/proyecto` (Fase 9). */
+const RX_GITLAB_REF =
+  /(?:gitlab\.com\/[\w.-]+(?:\/[\w.-]+)+|\bgitlab:[\w.-]+(?:\/[\w.-]+)+)/i
+/** Intención de pedir ideas de mejora / auditoría de un repositorio. */
+const RX_AUDIT_INTENT =
+  /\b(ideas? de mejora|mejoras?|mejorar|propon\w* mejoras?|suger\w* mejoras?|auditor[ií]a|audit\w*|revisi[oó]n de c[oó]digo|code review|suggest improvements?|improvement ideas?)\b/i
 /**
  * Intención de REVISAR código. Las `github_*` son de solo lectura y no se
  * ofrecen sin un repo al que apuntar, pero "revisá mi código" no contiene
@@ -289,8 +297,14 @@ export function selectTools(
   // Búsqueda web: reutiliza la heurística que ya forzaba la herramienta.
   if (wantsWebSearch([{ role: 'user', content: text }])) add(TOOL_GROUPS.web)
 
-  if ((RX_GITHUB.test(text) || RX_CODE_REVIEW.test(text)) && (hasRepos || RX_GITHUB_URL.test(text))) {
+  const hasExplicitRepo = RX_GITHUB_URL.test(text) || RX_GITLAB_REF.test(text)
+  if (
+    (RX_GITHUB.test(text) || RX_CODE_REVIEW.test(text) || RX_AUDIT_INTENT.test(text)) &&
+    (hasRepos || hasExplicitRepo)
+  ) {
     add(TOOL_GROUPS.github)
+    // Solo en pedidos de mejora/auditoría se suma el schema de la tool compacta.
+    if (RX_AUDIT_INTENT.test(text)) add(TOOL_GROUPS.githubAudit)
     if (RX_GITHUB_WRITE.test(text)) add(TOOL_GROUPS.githubWrite)
   }
   // El índice de código NO depende de GitHub: se ofrece aunque no haya repos.

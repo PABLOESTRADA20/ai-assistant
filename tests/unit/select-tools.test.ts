@@ -245,6 +245,36 @@ describe('selectTools', () => {
     expect(names('guardá una nota con esto').has('update_cloud_note')).toBe(false)
   })
 
+  it('ofrece github_repo_audit (Fase 9) solo al pedir ideas de mejora/auditoría con repo', () => {
+    for (const phrase of [
+      'dame ideas de mejora de mi repo',
+      'auditá mi repositorio de seguridad',
+      'proponé mejoras para mi código',
+      'qué puedo mejorar en mi proyecto',
+      'suggest improvements for my repo',
+    ]) {
+      const withRepos = names(phrase, true)
+      expect(withRepos.has('github_repo_audit'), phrase).toBe(true)
+      expect(withRepos.has('github_read_file'), phrase).toBe(true)
+      // Sin repos configurados ni repo explícito, no se ofrece GitHub.
+      expect(names(phrase, false).has('github_repo_audit'), phrase).toBe(false)
+    }
+    // Revisión simple sin pedido de mejoras sigue sin pagar el schema extra.
+    expect(names('revisá mi código', true).has('github_repo_audit')).toBe(false)
+    expect(names('hola, ¿todo bien?', false).has('github_repo_audit')).toBe(false)
+  })
+
+  it('reconoce URLs y prefijos de GitLab para activar github_* (Fase 9)', () => {
+    for (const phrase of [
+      'auditá https://gitlab.com/grupo/proyecto',
+      'dame ideas de mejora de gitlab:grupo/proyecto',
+    ]) {
+      const tools = names(phrase, false)
+      expect(tools.has('github_repo_audit'), phrase).toBe(true)
+      expect(tools.has('github_read_file'), phrase).toBe(true)
+    }
+  })
+
   it('todos los nombres ofrecidos existen en TOOL_DEFINITIONS', () => {
     const known = new Set(TOOL_DEFINITIONS.map((t) => t.function.name))
     // El set completo declarado en los grupos debe existir.

@@ -9,6 +9,7 @@
  */
 import { openAiDelta, readSseLines } from '@/app/lib/sse'
 import {
+  buildToolRetryDigest,
   callGroqWithTools,
   groqFetch,
   TOOL_DEFINITIONS,
@@ -180,9 +181,7 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
     // Mismo problema medido en el chat web: el modelo consume las rondas de
     // herramientas y cierra el stream sin texto. Se le repregunta con lo reunido.
     if (!text && toolCalls.length > 0) {
-      const digest = toolCalls
-        .map((tc) => `- ${tc.name}(${JSON.stringify(tc.args)}): ${tc.result}`)
-        .join('\n')
+      const digest = buildToolRetryDigest(toolCalls)
       const retry = await groqFetch(apiKey, {
         model: current,
         messages: [

@@ -15,6 +15,7 @@ const TOOL_ICONS: Record<string, { icon: typeof Search; label: string }> = {
   open_app: { icon: Wrench, label: 'Abrir aplicación' },
   send_email: { icon: Mail, label: 'Enviar correo' },
   github_repo_overview: { icon: Github, label: 'GitHub · repo' },
+  github_repo_audit: { icon: Github, label: 'GitHub · auditoría' },
   github_list_files: { icon: Github, label: 'GitHub · archivos' },
   github_read_file: { icon: FileText, label: 'GitHub · leer archivo' },
   github_list_issues: { icon: Github, label: 'GitHub · issues' },
@@ -36,7 +37,8 @@ function formatArgs(name: string, args: Record<string, unknown>): string {
   if (name.startsWith('github_')) {
     const repo = typeof args.repo === 'string' ? args.repo : ''
     const path = typeof args.path === 'string' ? args.path : ''
-    return [repo, path].filter(Boolean).join(' · ') || JSON.stringify(args)
+    const focus = typeof args.focus === 'string' ? args.focus : ''
+    return [repo, path, focus].filter(Boolean).join(' · ') || JSON.stringify(args)
   }
   if (name === 'web_search' || name === 'search_vault') {
     return typeof args.query === 'string' ? args.query : JSON.stringify(args)
@@ -66,6 +68,12 @@ function formatResult(result: string | undefined): string {
     if (parsed.success) return `Guardado en vault`
     if (Array.isArray(parsed.files)) {
       return `${parsed.files.length} archivos encontrados`
+    }
+    if (parsed.repo && parsed.tree && parsed.signals) {
+      const shown = parsed.tree.shown ?? parsed.tree.files?.length ?? 0
+      const total = parsed.tree.total ?? shown
+      const manifests = Array.isArray(parsed.manifests) ? parsed.manifests.length : 0
+      return `${parsed.repo} · ${shown}/${total} archivos · ${manifests} manifiestos (${parsed.focus || 'general'})`
     }
     if (parsed.repo && Array.isArray(parsed.issues)) {
       return `${parsed.count ?? parsed.issues.length} issues en ${parsed.repo}`

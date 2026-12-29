@@ -32,6 +32,7 @@ import {
   safeModeMessage,
 } from '@/app/lib/tool-confirmation'
 import { auditToolCall, statusFromToolResult } from '@/app/lib/tool-audit'
+import { AUDIT_FOCUSES, normalizeAuditFocus } from '@/app/lib/repo-audit'
 
 const GROQ_API = GROQ.apiUrl!
 
@@ -423,6 +424,31 @@ export const TOOL_DEFINITIONS = [
         type: 'object',
         properties: {
           repo: { type: 'string', description: 'Repository as "owner/repo" or its GitHub URL' },
+        },
+        required: ['repo'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'github_repo_audit',
+      description:
+        'Get a compact READ-ONLY audit package for a GitHub or GitLab repository in ONE call: ' +
+        'filtered file tree, detected signals (README, tests, CI, Docker, linter, license) and ' +
+        'excerpts of up to 3 manifests. Call this FIRST when the user asks for improvement ideas, ' +
+        'an audit or a review, then verify specific files/lines with github_read_file and cite ' +
+        'evidence for every claim. Never writes.',
+      parameters: {
+        type: 'object',
+        properties: {
+          repo: { type: 'string', description: 'Repository as "owner/repo", "gitlab:grupo/proyecto" or URL' },
+          focus: {
+            type: 'string',
+            enum: [...AUDIT_FOCUSES],
+            description: 'Optional focus of the review (default general)',
+          },
+          ref: { type: 'string', description: 'Optional branch, tag or commit SHA (default branch if omitted)' },
         },
         required: ['repo'],
       },
@@ -930,6 +956,8 @@ async function runTool(name: string, args: any): Promise<string> {
       return sendEmailTool(args.to, args.subject, args.body)
     case 'github_repo_overview':
       return githubRepoOverview(args.repo)
+    case 'github_repo_audit':
+      return githubRepoAudit(args)
     case 'github_list_files':
       return githubListFiles(args.repo, args.path, args.ref)
     case 'github_read_file':
@@ -1015,6 +1043,27 @@ async function githubRepoOverview(repo?: unknown): Promise<string> {
   }
   const git = await import('@/app/lib/git')
   return git.gitRepoOverview(repo)
+}
+
+async function githubRepoAudit(args: Record<string, unknown>): Promise<string> {
+  if (typeof args.repo !== 'string' || !args.repo.trim()) {
+    return JSON.stringify({ error: 'Falta el repositorio (formato owner/repo, gitlab:grupo/proyecto o URL)' })
+  }
+  let focus: ReturnType<typeof normalizeAuditFocus> = null
+  if (args.focus !== undefined && args.focus !== null && args.focus !== '') {
+    focus = normalizeAuditFocus(args.focus)
+    if (!focus) {
+      return JSON.stringify({
+        error: `Foco de auditoría no reconocido: "${String(args.focus)}". Usa uno de: ${AUDIT_FOCUSES.join(', ')}`,
+      })
+    }
+  }
+  const git = await import('@/app/lib/git')
+  return git.gitRepoAudit(
+    args.repo,
+    focus ?? undefined,
+    typeof args.ref === 'string' && args.ref.trim() ? args.ref.trim() : undefined,
+  )
 }
 
 async function githubListFiles(repo?: unknown, prefix?: unknown, ref?: unknown): Promise<string> {
@@ -2084,6 +2133,51 @@ function withoutConfirmationToken(result: string): string {
   return result
 }
 
+/** Tope de caracteres por resultado y del digest completo en un reintento. */
+const DIGEST_TOOL_MAX_CHARS = 1400
+const DIGEST_TOTAL_MAX_CHARS = 4200
+
+/**
+ * Resume los resultados de herramientas para re-preguntarle al modelo sin
+ * reventar el presupuesto de tokens del reintento.
+ *
+ * Antes se incrustaba `tc.result` COMPLETO por cada tool: con una auditoría de
+ * repo (árbol + manifiestos) eso podía superar el TPM libre de Groq y provocar
+ * justo la respuesta vacía que el reintento intentaba evitar. Se conserva la
+ * cabecera de cada resultado (rutas y primeros datos) y se acota el total.
+ */
+export function buildToolRetryDigest(
+  toolCalls: Pick<ToolCallRecord, 'name' | 'args' | 'result'>[],
+  options: { perToolChars?: number; totalChars?: number } = {},
+): string {
+  const perTool = options.perToolChars ?? DIGEST_TOOL_MAX_CHARS
+  const total = options.totalChars ?? DIGEST_TOTAL_MAX_CHARS
+  const lines: string[] = []
+  let used = 0
+  let omitted = 0
+  for (let i = 0; i < toolCalls.length; i++) {
+    const tc = toolCalls[i]
+    if (used >= total) {
+      omitted += toolCalls.length - i
+      break
+    }
+    const args = JSON.stringify(tc.args ?? {}).slice(0, 240)
+    const result = stubToolResult(withoutConfirmationToken(tc.result ?? ''), perTool)
+    const line = `- ${tc.name}(${args}): ${result}`
+    const room = total - used
+    if (line.length > room) {
+      lines.push(`${line.slice(0, Math.max(0, room - 24))}\n[digest recortado]`)
+      used = total
+      omitted += toolCalls.length - i - 1
+      break
+    }
+    lines.push(line)
+    used += line.length
+  }
+  if (omitted > 0) lines.push(`[${omitted} resultados omitidos por presupuesto]`)
+  return lines.join('\n')
+}
+
 /** Clasifica el JSON devuelto por una herramienta para la UI y el SSE. */
 function classifyToolResult(
   result: string,
@@ -2383,12 +2477,16 @@ export async function callGroqWithTools(
         ? 'Presupuesto de tokens agotado; se fuerza la respuesta con lo reunido'
         : `Limite de ${MAX_TOOL_ROUNDS} rondas de herramientas alcanzado, forzando respuesta`,
     )
+    // El resumen acotado evita que el modelo redacte "a ciegas" si las rondas
+    // antiguas fueron recortadas con stubToolResult, sin inflar el TPM.
+    const digest = buildToolRetryDigest(toolCalls, { perToolChars: 900, totalChars: 2200 })
     finalMessages.push({
       role: 'user',
       content:
         'AVISO: se agoto el limite de busquedas. No pidas mas herramientas. ' +
         'Responde ahora al usuario con la informacion que ya tenes, citando las ' +
-        'fuentes. Si no alcanza, decilo explicitamente.',
+        'fuentes. Si no alcanza, decilo explicitamente.' +
+        (digest ? `\n\nEvidencia reunida:\n${digest}` : ''),
     })
   }
 

@@ -4,6 +4,7 @@ import {
   type GitPlatform,
   type RepoRef,
 } from '@/app/lib/git-hosts'
+import type { AuditFocus } from '@/app/lib/repo-audit'
 
 /**
  * Distribuidor de operaciones entre plataformas (FASE 7 — Parte B).
@@ -118,6 +119,25 @@ export async function gitReadFile(
   if (r.ref.platform === 'gitlab') {
     const gl = await import('@/app/lib/gitlab')
     return gl.readFile(r.ref, filePath, ref, offset, startLine, endLine)
+  }
+  return notImplemented(r.ref.platform)
+}
+
+/** Auditoría de solo lectura (Fase 9): enruta a GitHub o GitLab. */
+export async function gitRepoAudit(
+  repo: string,
+  focus?: AuditFocus,
+  ref?: string,
+): Promise<string> {
+  const r = resolve(repo)
+  if (!r.ok) return r.out
+  if (r.ref.platform === 'github') {
+    const gh = await import('@/app/lib/github')
+    return gh.repoAudit(r.ref.full, { focus, ref })
+  }
+  if (r.ref.platform === 'gitlab') {
+    const gl = await import('@/app/lib/gitlab')
+    return gl.repoAudit(r.ref, { focus, ref })
   }
   return notImplemented(r.ref.platform)
 }

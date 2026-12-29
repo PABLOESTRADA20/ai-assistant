@@ -13,6 +13,12 @@ import {
   validateBranch,
 } from '@/app/lib/git-common'
 import { parseRepoRef, repoKey } from '@/app/lib/git-hosts'
+import {
+  AUDIT_LIMITS,
+  auditEvidenceFromTree,
+  buildRepoAuditResponse,
+  type AuditFocus,
+} from '@/app/lib/repo-audit'
 
 // Las protecciones de ramas y parcheo viven en `git-common` (las comparte con
 // GitLab); se reexportan para no romper a quien ya las importaba de acá.
@@ -1542,6 +1548,89 @@ export async function listFiles(input: string, pathPrefix = '', ref?: string): P
         ? `Listado recortado a ${GITHUB_LIMITS.listFiles} entradas; usa un prefijo más específico.`
         : undefined,
   })
+}
+
+export interface RepoAuditOptions {
+  focus?: AuditFocus
+  /** Rama, tag o commit a auditar; por defecto la rama principal. */
+  ref?: string
+}
+
+/**
+ * Auditoría de solo lectura en UNA llamada: árbol completo filtrado, señales
+ * (README, tests, CI, Docker, linter, licencia) y extractos de manifiestos.
+ * El paquete se arma con `repo-audit.ts`, igual que GitLab, y sale acotado por
+ * `AUDIT_LIMITS` para no agotar el TPM en la respuesta final.
+ */
+export async function repoAudit(input: string, options: RepoAuditOptions = {}): Promise<string> {
+  const parsed = repoFrom(input)
+  if (!parsed) return JSON.stringify({ error: 'Repositorio inválido. Usa "owner/repo".' })
+  const { owner, repo } = parsed
+
+  let ref = options.ref?.trim() || ''
+  if (!ref) {
+    const info = await ghFetch(`/repos/${owner}/${repo}`)
+    if (!info.ok) return JSON.stringify({ error: describeError(info.status, info.data) })
+    const branch = (info.data as { default_branch?: unknown }).default_branch
+    ref = typeof branch === 'string' && branch ? branch : 'main'
+  }
+
+  const treeRes = await ghFetch(
+    `/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
+  )
+  if (!treeRes.ok) return JSON.stringify({ error: describeError(treeRes.status, treeRes.data) })
+
+  const treeData = treeRes.data as {
+    tree?: { path?: string; type?: string }[]
+    truncated?: boolean
+  }
+  const paths = (treeData.tree ?? [])
+    .filter((e) => typeof e.path === 'string' && e.type === 'blob')
+    .map((e) => e.path as string)
+  const apiTruncated = treeData.truncated === true
+  const warnings: string[] = []
+  if (apiTruncated) {
+    warnings.push('El árbol de GitHub llegó truncado por la API; puede faltar parte del repositorio.')
+  }
+
+  // Los manifiestos se eligen sobre el árbol COMPLETO filtrado (no sobre los
+  // 120 archivos mostrados) y se leen en paralelo, con tope de AUDIT_LIMITS.
+  const evidence = auditEvidenceFromTree(paths, {
+    maxFiles: AUDIT_LIMITS.maxFiles,
+    maxManifests: AUDIT_LIMITS.maxManifests,
+  })
+  const manifestTexts: Record<string, string> = {}
+  await Promise.all(
+    evidence.manifests.map(async (path) => {
+      const encoded = path.split('/').map(encodeURIComponent).join('/')
+      const res = await ghFetch(
+        `/repos/${owner}/${repo}/contents/${encoded}?ref=${encodeURIComponent(ref)}`,
+      )
+      if (!res.ok) {
+        warnings.push(`No se pudo leer ${path}: ${describeError(res.status, res.data)}`)
+        return
+      }
+      const d = res.data as { content?: string; encoding?: string }
+      if (d.content && d.encoding === 'base64') {
+        manifestTexts[path] = decodeBase64(d.content)
+      } else {
+        warnings.push(`No se pudo decodificar ${path} (demasiado grande o binario).`)
+      }
+    }),
+  )
+
+  return JSON.stringify(
+    buildRepoAuditResponse({
+      repo: `${owner}/${repo}`,
+      platform: 'github',
+      ref,
+      focus: options.focus ?? 'general',
+      paths,
+      manifestTexts,
+      apiTruncated,
+      warnings,
+    }),
+  )
 }
 
 /**

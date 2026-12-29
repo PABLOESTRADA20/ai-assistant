@@ -151,13 +151,14 @@
 - `app/lib/quota-info.ts` → groqStatusLabel, formatHourMinute, quotaTooltip, formatNeuronsRemaining
 - `app/lib/quota.ts` → writeQuota, GROQ_QUOTA_KEY, FALLBACK_NEURON_BUDGET, nextMidnightUtc, untilFromError, parseResetWindow, pruneQuotaMap, estimateNeurons, readQuota, getQuotaMap, modelQuotaUntil, markGroqQuota, firstAvailableGroqModel, latestGroqQuotaUntil, FallbackBudget, getFallbackBudget, fallbackBudgetLeft, chargeFallback, estimateEmbeddingNeurons, chargeEmbedding
 - `app/lib/rate-limit.ts` → rateLimit, RateLimitBinding
+- `app/lib/repo-audit.ts` → AUDIT_FOCUSES, AUDIT_LIMITS, normalizeAuditFocus, filterAuditPaths, filterAuditTree, detectRepoSignals, pickManifests, compactManifest, auditEvidenceFromTree, buildRepoAuditResponse, AUDIT_NOTE
 - `app/lib/scrub.ts` → scrubText, ScrubResult, RULES, ScrubKind
 - `app/lib/sources.ts` → toSourceRefs, sourceTitle
 - `app/lib/sse.ts` → readSseLines, openAiDelta
 - `app/lib/store.ts` → deleteConversation, getConversations, createConversation, updateConversation
 - `app/lib/tokens.ts` → estimateToolDefinitionsTokens, CHARS_PER_TOKEN, DEFAULT_CONTEXT_BUDGET, GROQ_FREE_TPM, estimateTokens, estimateMessagesTokens, trimMessagesToBudget, OutputBudgetOptions, fitOutputTokens
 - `app/lib/tool-audit.ts` → ToolAuditStatus, ToolAuditContext, isAuditedTool, sanitizeConversationId, statusFromToolResult, auditToolCall
-- `app/lib/tools.ts` → sendEmailTool, TOOL_DEFINITIONS, groqFetch, revertChangeTool, getWeather, searchCodeTool, semanticSearchVault, recallMemory, MATH_CONSTANTS, MATH_FUNCTIONS, MathParser, calculate, getTime, webSearch, searchVault, readNote, saveNote, TOOL_INPUT_BUDGET, callGroqWithTools, listCloudNotes, readCloudNote, memorySnapshot, saveMemoryTool, forgetMemoryTool, updateMemoryTool, updateCloudNoteTool, githubCreatePullRequest, githubListIssues, githubReadFile, executeToolCall, githubListFiles, githubRepoOverview, openApp, saveCloudNote, NOTE_READ_MAX, githubMergePullRequest, githubDeleteFile, githubGetCheckRuns, githubApplyPatch, GROQ_API, bodyModel
+- `app/lib/tools.ts` → sendEmailTool, TOOL_DEFINITIONS, groqFetch, revertChangeTool, getWeather, searchCodeTool, semanticSearchVault, recallMemory, MATH_CONSTANTS, MATH_FUNCTIONS, MathParser, calculate, getTime, webSearch, searchVault, readNote, saveNote, TOOL_INPUT_BUDGET, callGroqWithTools, listCloudNotes, readCloudNote, memorySnapshot, saveMemoryTool, forgetMemoryTool, updateMemoryTool, updateCloudNoteTool, githubCreatePullRequest, githubListIssues, githubReadFile, executeToolCall, githubListFiles, githubRepoOverview, openApp, saveCloudNote, NOTE_READ_MAX, githubMergePullRequest, githubDeleteFile, githubGetCheckRuns, githubApplyPatch, githubRepoAudit, buildToolRetryDigest, GROQ_API, bodyModel
 - `app/lib/truncate.ts` → normalizeOffset, TextWindow, sliceWindow, stubToolResult
 - `app/lib/vault-docs.ts` → DocSource, PROJECT_DOCS, firstHeading, vaultRelPath, renderDoc
 - `app/lib/vault-index.ts` → INDEX_FILE, isIndexFresh, buildIndex, semanticSearch, getVaultIndex, searchVaultIndex
