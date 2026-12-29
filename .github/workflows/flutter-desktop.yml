@@ -88,11 +88,11 @@ jobs:
       - name: Publicar en el dominio de ARIA
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path ai-assistant\public\desktop | Out-Null
-          Copy-Item -Force ARIA-Windows-x64.zip ai-assistant\public\desktop\
+          New-Item -ItemType Directory -Force -Path public\desktop | Out-Null
+          Copy-Item -Force ARIA-Windows-x64.zip public\desktop\
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ai-assistant/public/desktop
+          git add public/desktop
           git diff --cached --quiet
           if ($LASTEXITCODE -ne 0) {
             git commit -m "chore: actualiza el build de PC en el dominio de ARIA"
