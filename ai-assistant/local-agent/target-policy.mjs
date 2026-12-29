@@ -271,6 +271,72 @@ export function validateOpenRequest({ app, args } = {}, options = {}) {
 }
 
 /**
+ * Comprueba si un `Origin` puede hablar con el agente. **Fail-closed**: sin
+ * cabecera `Origin`, con un origen mal formado o no permitido devuelve `false`.
+ *
+ * Se permiten:
+ *  - los orígenes extra de `ARIA_ALLOWED_ORIGINS` (comparación exacta),
+ *  - `http(s)://localhost[:puerto]`, `http(s)://127.0.0.1[:puerto]` y `[::1]`,
+ *  - `https://*.workers.dev` (la app desplegada).
+ */
+export function isOriginAllowed(origin, extraOrigins = []) {
+  if (typeof origin !== 'string') return false
+  const value = origin.trim()
+  if (!value || value === 'null') return false
+
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  // Un Origin es solo esquema + host + puerto: sin ruta, query, hash ni usuario.
+  if (
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash ||
+    url.username ||
+    url.password
+  ) {
+    return false
+  }
+
+  const extras = Array.isArray(extraOrigins) ? extraOrigins : []
+  for (const entry of extras) {
+    if (typeof entry !== 'string') continue
+    const trimmed = entry.trim()
+    if (!trimmed) continue
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue
+      if (parsed.origin === url.origin) return true
+    } catch {
+      /* entrada inválida: se ignora */
+    }
+  }
+
+  const host = url.hostname.toLowerCase()
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1') {
+    return true
+  }
+  if (url.protocol === 'https:' && host.endsWith('.workers.dev') && host.length > '.workers.dev'.length) {
+    return true
+  }
+  return false
+}
+
+/**
+ * Enmascara un token para poder mostrarlo en consola/logs sin revelarlo.
+ * Los tokens cortos no muestran ningún carácter.
+ */
+export function maskToken(token) {
+  if (typeof token !== 'string' || !token) return ''
+  if (token.length <= 12) return '****'
+  return `${token.slice(0, 4)}...${token.slice(-4)}`
+}
+
+/**
  * Compara el token en tiempo constante. Se hashean ambos lados para que la
  * comparación no dependa de la longitud ni del primer byte distinto.
  */

@@ -53,5 +53,7 @@ export function hasUnsafeChars(value: unknown): boolean
 export function isExecutablePath(value: string): boolean
 export function resolveTarget(app: unknown, options?: PolicyOptions): ResolveResult
 export function validateOpenRequest(request?: OpenRequest, options?: PolicyOptions): OpenResult
+export function isOriginAllowed(origin: unknown, extraOrigins?: unknown[]): boolean
+export function maskToken(token: unknown): string
 export function tokenMatches(provided: unknown, expected: unknown): boolean
 export function loadAgentToken(options?: TokenOptions): string

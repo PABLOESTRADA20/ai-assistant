@@ -19,8 +19,12 @@ updated: 2026-12-26
 
 ## Agente local
 
+- Escucha **solo en `127.0.0.1`**; no debe exponerse con túneles ni reenvío de puertos.
+- **`Origin` obligatorio fail-closed (FASE 5)**: `isOriginAllowed` rechaza Origin ausente, mal formado o no listado (403, también en `OPTIONS`). Acepta `http(s)://localhost`, `http(s)://127.0.0.1`, `http(s)://[::1]`, `https://*.workers.dev` y los orígenes exactos de `ARIA_ALLOWED_ORIGINS`.
+- **Token en `/open` y `/apps`**: comparación en tiempo constante (SHA-256 + `timingSafeEqual`); sin token cargado bloquea todo (fail-closed). `/health` responde sin token solo con datos de disponibilidad. El token completo se guarda en `ARIA_LOCAL_TOKEN` o `.aria-local-token` (`0600`, ignorado por git); en consola/logs se imprime **enmascarado** (`maskToken`).
 - Bloquea ejecutables **por ruta** aunque `ARIA_ALLOW_ANY=1`; esa variable solo permite comandos sueltos del PATH.
-- `open_app` pide confirmación y aplica una política de destinos.
+- `open_app` pide confirmación en el navegador, aplica una política de destinos y queda deshabilitado en servidor con `ARIA_SAFE_MODE=1`.
+- Tests: `local-agent-policy.test.ts` (política, Origin y máscara) y `local-agent-http.test.ts` (servidor HTTP real en puerto efímero: 403 sin Origin, 401 sin token, `/apps` protegido, `/open` valida y lanza).
 
 ## Git
 

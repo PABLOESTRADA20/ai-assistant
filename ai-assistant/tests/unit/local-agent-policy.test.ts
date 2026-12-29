@@ -5,7 +5,9 @@ import {
   EXECUTABLE_EXTENSIONS,
   hasUnsafeChars,
   isExecutablePath,
+  isOriginAllowed,
   loadAgentToken,
+  maskToken,
   normalizeKey,
   resolveTarget,
   tokenMatches,
@@ -265,6 +267,54 @@ describe('ARIA_ALLOW_ANY', () => {
         { allowAny: true, existsSync: () => false },
       ),
     ).toMatchObject({ ok: false, status: 403 })
+  })
+})
+
+describe('Origin permitido (fail-closed)', () => {
+  it('rechaza Origin ausente, vacío, nulo o mal formado', () => {
+    for (const origin of [undefined, null, '', '   ', 'null', 'no-es-url', 'https://']) {
+      expect(isOriginAllowed(origin), String(origin)).toBe(false)
+    }
+    expect(isOriginAllowed('javascript:alert(1)')).toBe(false)
+    expect(isOriginAllowed('file:///tmp/x')).toBe(false)
+    expect(isOriginAllowed('https://example.com/ruta')).toBe(false)
+    expect(isOriginAllowed('https://user:pass@example.com')).toBe(false)
+  })
+
+  it('permite localhost, 127.0.0.1 y la app en workers.dev', () => {
+    expect(isOriginAllowed('http://localhost:3000')).toBe(true)
+    expect(isOriginAllowed('https://localhost')).toBe(true)
+    expect(isOriginAllowed('http://127.0.0.1:8787')).toBe(true)
+    expect(isOriginAllowed('http://[::1]:3000')).toBe(true)
+    expect(isOriginAllowed('https://ai-assistant.usuario.workers.dev')).toBe(true)
+  })
+
+  it('rechaza otros dominios, workers.dev a secas y esquemas no http(s)', () => {
+    expect(isOriginAllowed('https://evil.example')).toBe(false)
+    expect(isOriginAllowed('https://workers.dev')).toBe(false)
+    expect(isOriginAllowed('https://evilworkers.dev')).toBe(false)
+    expect(isOriginAllowed('http://ai-assistant.usuario.workers.dev')).toBe(false)
+    expect(isOriginAllowed('https://localhost.evil.example')).toBe(false)
+    expect(isOriginAllowed('ftp://localhost')).toBe(false)
+  })
+
+  it('acepta orígenes extra configurados y normaliza la barra final', () => {
+    const extra = ['https://mi-dominio.example/', 'no-es-url', 'ftp://otro.example']
+    expect(isOriginAllowed('https://mi-dominio.example', extra)).toBe(true)
+    expect(isOriginAllowed('http://mi-dominio.example', extra)).toBe(false)
+    expect(isOriginAllowed('https://otro.example', extra)).toBe(false)
+  })
+})
+
+describe('maskToken', () => {
+  it('no revela el token completo y oculta los cortos', () => {
+    const token = '0123456789abcdef0123456789abcdef'
+    const masked = maskToken(token)
+    expect(masked).toBe('0123...cdef')
+    expect(masked).not.toContain(token)
+    expect(maskToken('corto')).toBe('****')
+    expect(maskToken('')).toBe('')
+    expect(maskToken(undefined)).toBe('')
   })
 })
 

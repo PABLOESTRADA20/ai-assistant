@@ -318,10 +318,12 @@ Una web no puede lanzar apps de escritorio por sí sola y el Worker de Cloudflar
 
 ```bash
 # 1. Configura el agente
-cp local-agent/.env.example local-agent/.env   # define ARIA_LOCAL_TOKEN
+cp local-agent/.env.example local-agent/.env   # opcional: define ARIA_LOCAL_TOKEN
 
 # 2. Arranca el agente (deja la ventana abierta)
 npm run agent
+#    Si no definiste ARIA_LOCAL_TOKEN, el token completo queda en
+#    local-agent/.aria-local-token (en consola solo se ve enmascarado).
 
 # 3. (Opcional) define la URL del agente en .env.local / secrets de GitHub:
 #    NEXT_PUBLIC_ARIA_LOCAL_AGENT=http://127.0.0.1:8787
@@ -329,9 +331,15 @@ npm run agent
 #    app y lo guarda en su localStorage.
 ```
 
-El header muestra un indicador verde cuando el agente está conectado. Pide en el chat: *"abre Spotify"*, *"abre VS Code"*, *"abre la carpeta Descargas"*, *"abre la calculadora"*. El agente escucha **solo en `127.0.0.1`** (no en la red), valida el `Origin` y **exige siempre el token** (si no defines `ARIA_LOCAL_TOKEN` lo genera al arrancar y lo imprime). Por defecto solo abre apps de su mapa, rutas existentes **no ejecutables** y URIs de la lista blanca (`http`, `https`, `mailto`, `spotify`, `ms-settings`, `whatsapp`, `tg`, `discord`, `steam`, `vscode`). Nunca abre ejecutables por ruta (`.exe`, `.bat`, `.ps1`, `.lnk`, etc.) ni consolas con argumentos; los argumentos deben ser una URL `http(s)` o una ruta existente no ejecutable, sin caracteres de inyección (`&`, `|`, `<`, `>`, `^`, `%`, `"`, backticks ni saltos de línea). Cada llamada a `open_app` pide confirmación en el navegador con la app y los argumentos exactos. Con `ARIA_ALLOW_ANY=1` se permiten comandos sueltos, pero se mantienen todas las demás reglas.
+El header muestra un indicador verde cuando el agente está conectado. Pide en el chat: *"abre Spotify"*, *"abre VS Code"*, *"abre la carpeta Descargas"*, *"abre la calculadora"*. El agente escucha **solo en `127.0.0.1`** (no en la red) y aplica estas reglas:
+
+- **`Origin` obligatorio y fail-closed**: sin cabecera `Origin`, con un origen mal formado o no permitido responde **403** (también al preflight). Solo acepta `http(s)://localhost`, `http(s)://127.0.0.1`, `https://*.workers.dev` y los orígenes exactos de `ARIA_ALLOWED_ORIGINS` (necesario si sirves la web en un dominio propio).
+- **Token obligatorio en `/open` y `/apps`**: exige `X-ARIA-Token` con comparación en tiempo constante; si el agente no tiene token cargado, bloquea todo (fail-closed). `/health` solo indica disponibilidad. Si no defines `ARIA_LOCAL_TOKEN`, el agente genera uno al arrancar en `local-agent/.aria-local-token` (permisos `0600`, ignorado por git); en consola solo se muestra **enmascarado**.
+- **Política de destinos**: por defecto solo abre apps de su mapa, rutas existentes **no ejecutables** y URIs de la lista blanca (`http`, `https`, `mailto`, `spotify`, `ms-settings`, `whatsapp`, `tg`, `discord`, `steam`, `vscode`). Nunca abre ejecutables por ruta (`.exe`, `.bat`, `.ps1`, `.lnk`, etc.) ni consolas con argumentos; los argumentos deben ser una URL `http(s)` o una ruta existente no ejecutable, sin caracteres de inyección (`&`, `|`, `<`, `>`, `^`, `%`, `"`, backticks ni saltos de línea). Cada llamada a `open_app` pide confirmación en el navegador con la app y los argumentos exactos, y con `ARIA_SAFE_MODE=1` queda bloqueada en el servidor. Con `ARIA_ALLOW_ANY=1` se permiten comandos sueltos, pero se mantienen todas las demás reglas.
 
 > El token del agente **nunca** se compila dentro de la web (nada de `NEXT_PUBLIC_*`): si lo pide, el navegador te muestra un diálogo y lo guarda en `localStorage`. Así la versión desplegada también funciona, sin recompilar y sin exponer el secreto a quien abra la app.
+>
+> **No expongas el agente fuera de tu PC**: no publiques el puerto 8787 con túneles, reenvío de puertos ni lo escuches en `0.0.0.0`. No subas `local-agent/.env` ni `.aria-local-token` al repo (ambos están en `.gitignore`). Si sospechas que el token se filtró, bórralo o define otro `ARIA_LOCAL_TOKEN` y vuelve a pegarlo en la app.
 
 ## Despliegue (Cloudflare Workers)
 

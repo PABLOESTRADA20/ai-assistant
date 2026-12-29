@@ -21,31 +21,32 @@
  *   ARIA_AGENT_PORT=8787              puerto local (por defecto 8787)
  *   ARIA_LOCAL_TOKEN=...              token que exige el agente. Si no lo defines,
  *                                     el agente genera uno la primera vez y lo
- *                                     guarda en `.aria-local-token` (se imprime en
- *                                     consola). El usuario lo pega UNA vez en la
- *                                     app web; queda en el `localStorage` del
- *                                     navegador, nunca en el bundle.
+ *                                     guarda en `.aria-local-token` (en consola
+ *                                     solo se muestra enmascarado). El usuario lo
+ *                                     pega UNA vez en la app web; queda en el
+ *                                     `localStorage` del navegador, nunca en el
+ *                                     bundle.
  *   ARIA_ALLOWED_ORIGINS=...          orígenes extra permitidos (separados por coma).
- *   ARIA_ALLOW_ANY=1                  permite abrir CUALQUIER ejecutable. Sin esta
- *                                     variable, además de las apps del mapa, se
- *                                     permiten rutas existentes y URIs, pero no
- *                                     cualquier nombre de comando.
+ *   ARIA_ALLOW_ANY=1                  permite comandos sueltos del PATH. Nunca
+ *                                     salta las reglas de ejecutables por ruta,
+ *                                     consolas ni caracteres de inyección.
  *
- * Seguridad: el agente escucha SOLO en 127.0.0.1 (no en la red), valida el
- * `Origin` y exige siempre el token (fail-closed). No compartas el token.
+ * Seguridad (FASE 5):
+ *  - Escucha SOLO en 127.0.0.1 (no en la red).
+ *  - `Origin` es obligatorio y se valida fail-closed en todas las rutas: sin
+ *    cabecera Origin o con un origen no permitido responde 403.
+ *  - `/open` y `/apps` exigen `X-ARIA-Token` (si no hay token cargado, todo
+ *    queda bloqueado). `/health` solo indica disponibilidad.
+ *  - El token se imprime ENMASCARADO en consola; el completo vive en
+ *    `ARIA_LOCAL_TOKEN` o en `.aria-local-token` (no se comparte ni se expone).
  */
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import {
-  APP_ALIASES,
-  hasUnsafeChars,
-  loadAgentToken,
-  tokenMatches,
-  validateOpenRequest,
-} from './target-policy.mjs'
+import { createAgentHandler } from './http-handler.mjs'
+import { hasUnsafeChars, loadAgentToken, maskToken } from './target-policy.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -83,8 +84,9 @@ const ALLOW_ANY = process.env.ARIA_ALLOW_ANY === '1'
  * Orden de resolución:
  *   1. `ARIA_LOCAL_TOKEN` (variable de entorno o `.env`), si está definida.
  *   2. Un token generado la primera vez y guardado en `.aria-local-token` junto
- *      a este script (se imprime en consola para poder pegarlo). Así el valor es
- *      estable entre reinicios y no hace falta configurar nada a mano.
+ *      a este script. En consola solo se muestra enmascarado; el valor completo
+ *      se copia del archivo o de `ARIA_LOCAL_TOKEN`. Así es estable entre
+ *      reinicios y no hace falta configurar nada a mano.
  */
 const TOKEN_FILE = path.join(__dirname, '.aria-local-token')
 const TOKEN = loadAgentToken({
@@ -128,144 +130,30 @@ function launch(target, args) {
 
 /* --------------------------------- HTTP ---------------------------------- */
 
-function isOriginAllowed(origin) {
-  if (!origin) return true
-  if (EXTRA_ORIGINS.includes(origin)) return true
-  try {
-    const url = new URL(origin)
-    // Permite la app web desplegada y el dev server local.
-    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return true
-    if (url.hostname.endsWith('.workers.dev')) return true
-  } catch {
-    return false
-  }
-  return false
-}
-
-function corsHeaders(origin) {
-  const headers = {
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-ARIA-Token',
-    'Access-Control-Max-Age': '600',
-    Vary: 'Origin',
-  }
-  if (origin && isOriginAllowed(origin)) headers['Access-Control-Allow-Origin'] = origin
-  return headers
-}
-
-function send(res, status, payload, origin) {
-  const body = JSON.stringify(payload)
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body),
-    ...corsHeaders(origin),
-  })
-  res.end(body)
-}
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let data = ''
-    req.on('data', (chunk) => {
-      data += chunk
-      if (data.length > 64 * 1024) {
-        reject(new Error('Body demasiado grande'))
-        req.destroy()
-      }
-    })
-    req.on('end', () => resolve(data))
-    req.on('error', reject)
-  })
-}
-
-const server = createServer(async (req, res) => {
-  const origin = req.headers.origin
-  const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`)
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders(origin))
-    res.end()
-    return
-  }
-
-  if (req.method === 'GET' && url.pathname === '/health') {
-    send(res, 200, { ok: true, name: 'aria-local-agent', platform: process.platform, allowAny: ALLOW_ANY, authRequired: Boolean(TOKEN) }, origin)
-    return
-  }
-
-  if (req.method === 'GET' && url.pathname === '/apps') {
-    send(res, 200, { ok: true, aliases: Object.keys(APP_ALIASES).sort() }, origin)
-    return
-  }
-
-  if (req.method === 'POST' && url.pathname === '/open') {
-    // Fail-closed: si por lo que sea no hay token (p. ej. no se pudo escribir el
-    // archivo), se rechaza todo en vez de quedar abierto. La comparación es en
-    // tiempo constante (SHA-256 + timingSafeEqual).
-    if (!TOKEN || !tokenMatches(req.headers['x-aria-token'], TOKEN)) {
-      send(res, 401, { ok: false, error: 'Token incorrecto o ausente.' }, origin)
-      return
-    }
-
-    let payload
-    try {
-      payload = JSON.parse((await readBody(req)) || '{}')
-    } catch {
-      send(res, 400, { ok: false, error: 'JSON inválido.' }, origin)
-      return
-    }
-
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-      send(res, 400, { ok: false, error: 'JSON inválido.' }, origin)
-      return
-    }
-
-    const app = typeof payload.app === 'string' ? payload.app : ''
-    if (!app) {
-      send(res, 400, { ok: false, error: 'Falta el campo "app".' }, origin)
-      return
-    }
-
-    if (payload.args !== undefined && typeof payload.args !== 'string') {
-      send(res, 400, { ok: false, error: 'El campo "args" debe ser texto.' }, origin)
-      return
-    }
-
-    const args = payload.args
-    const result = validateOpenRequest({ app, args }, { allowAny: ALLOW_ANY })
-    if (!result.ok) {
-      send(res, result.status, { ok: false, error: result.error }, origin)
-      return
-    }
-
-    try {
-      launch(result.target, result.args)
-    } catch (err) {
-      send(res, 400, { ok: false, error: String(err.message || err) }, origin)
-      return
-    }
-
-    console.log(
-      `[open] ${app}${result.args ? ` (${result.args})` : ''} -> ${result.kind}:${result.target}`,
-    )
-    send(
-      res,
-      200,
-      { ok: true, message: `Abriendo ${app}…`, resolved: result.target, kind: result.kind },
-      origin,
-    )
-    return
-  }
-
-  send(res, 404, { ok: false, error: 'Ruta no encontrada.' }, origin)
+const handleRequest = createAgentHandler({
+  token: TOKEN,
+  allowAny: ALLOW_ANY,
+  extraOrigins: EXTRA_ORIGINS,
+  platform: process.platform,
+  launch,
+  log: (message) => console.log(message),
 })
+
+const server = createServer(handleRequest)
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log('')
   console.log(`  ARIA Local Agent escuchando en http://127.0.0.1:${PORT}`)
   console.log(`  Plataforma: ${process.platform}${ALLOW_ANY ? ' (modo ARIA_ALLOW_ANY=1)' : ''}`)
   console.log('')
-  console.log(`  Token: ${TOKEN || '(no disponible)'}`)
+  console.log(`  Token: ${TOKEN ? maskToken(TOKEN) : '(no disponible)'}`)
+  if (TOKEN) {
+    console.log(
+      '  (enmascarado en consola; el completo está en ARIA_LOCAL_TOKEN o en local-agent/.aria-local-token)',
+    )
+  } else {
+    console.log('  Sin token no se puede abrir nada (fail-closed). Revisa ARIA_LOCAL_TOKEN.')
+  }
   console.log('  Pegalo UNA vez en la app cuando pida el token del agente local')
   console.log('  (queda guardado en el navegador, no viaja en el bundle de la web).')
   console.log('  Deja esta ventana abierta mientras uses ARIA.')
