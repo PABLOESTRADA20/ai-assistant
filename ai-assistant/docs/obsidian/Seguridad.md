@@ -33,6 +33,10 @@ updated: 2026-12-26
 
 - El refactor del chat conservó **exactamente** el SSE actual (`chat-events.ts`).
 - Bucle de herramientas: contexto recortado, `TOOL_ROUND_MAX_TOKENS = 1024`, `max_tokens` calculado desde el TPM free de Groq (8000 − 256).
+- **Confirmación humana (FASE 4)**: `send_email`, las escrituras de GitHub (`github_create_pull_request`, `github_apply_patch`, `github_delete_file`, `github_merge_pull_request`) y `save_note` cuando sobrescribe una nota existente nunca se ejecutan en el bucle del modelo. `executeToolCall` devuelve `pending_confirmation` con un token HMAC-SHA256 (herramienta + hash de argumentos + caducidad de 2 min + nonce de un solo uso) que **no se envía al modelo**; solo la UI lo recibe y lo canjea en `POST /api/tools/confirm` tras el modal. El canal de correo sin UI excluye estas herramientas.
+- **Modo seguro**: `ARIA_SAFE_MODE=1/true/yes/on` desactiva `send_email`, `save_note`, `open_app` y las escrituras de GitHub: se filtran de los esquemas ofrecidos al modelo y `executeToolCall` (y `/api/tools/confirm`) las bloquean igualmente. Las de solo lectura siguen activas.
+- **Correo**: `EMAIL_ALLOWED_TO` es obligatoria; sin lista blanca (o vacía) `send_email` falla sin llamar a Resend. Los destinatarios se comparan sin distinguir mayúsculas/minúsculas.
+- **Riesgo residual**: el registro de nonces usados vive en memoria del isolate; en producción el token es de un solo uso de facto por el TTL corto y el modal, pero dos isolates podrían aceptar el mismo token si se reenvía antes de caducar (requiere acceso autenticado al Worker).
 - Los tests no hacen red ni usan BD real: todo con `vi.mock`.
 
 ## Enlaces

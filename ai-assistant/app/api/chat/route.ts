@@ -27,6 +27,7 @@ import { toSourceRefs } from '@/app/lib/sources'
 import { contextEvent, modelSwitchEvent, sourcesEvent } from '@/app/lib/chat-events'
 import { openAiDelta, readSseLines } from '@/app/lib/sse'
 import { logError, logInfo, logWarn, newRequestId } from '@/app/lib/observability'
+import { isBlockedInSafeMode } from '@/app/lib/tool-confirmation'
 import { DEFAULT_CONTEXT_BUDGET, estimateMessagesTokens } from '@/app/lib/tokens'
 import {
   MODEL_CONFIG,
@@ -205,8 +206,19 @@ export const POST = withRoute(async (req: NextRequest) => {
     // el mensaje del usuario, no por lo que crea el modelo, y aplica a TODOS los
     // modelos (no solo al barato). Sirve además para que un modelo sin
     // herramientas (Workers AI) se cambie a Groq cuando el pedido las pide.
-    const selectedTools = selectTools(rawLastUser, hasRepos)
+    const rawSelectedTools = selectTools(rawLastUser, hasRepos)
+    // Modo seguro: las herramientas de escritura/ejecución no se ofrecen.
+    const selectedTools = rawSelectedTools.filter((name) => !isBlockedInSafeMode(name))
+    const blockedBySafeMode = rawSelectedTools.filter((name) => isBlockedInSafeMode(name))
     const requestNeedsTools = selectedTools.length > 0
+    // Aviso explícito cuando el modo seguro bloqueó herramientas que el usuario
+    // pidió: el modelo debe explicarlo, no fingir que las usó.
+    const SAFE_MODE_NOTICE =
+      blockedBySafeMode.length > 0
+        ? 'AVISO: ARIA_SAFE_MODE=1 está activo. Las herramientas de escritura/ejecución (' +
+          `${blockedBySafeMode.join(', ')}) están deshabilitadas en este turno. ` +
+          'No intentes usarlas ni digas que las usaste; explícale al usuario que el modo seguro las bloquea.'
+        : null
 
     // --- Modo reserva: la cuota diaria de Groq ya está marcada -------------
     //
@@ -299,6 +311,12 @@ export const POST = withRoute(async (req: NextRequest) => {
     const { allMessages, contextMessages, injectedMemoryIds, brainHits, summary, summarizedCount, lastUserMsg } =
       await buildAriaContext(messages, conversationId)
 
+    // Se antepone como `system` para que `trimMessagesToBudget` (que conserva
+    // los system iniciales) nunca lo descarte al recortar historial.
+    const messagesForModel = SAFE_MODE_NOTICE
+      ? [{ role: 'system' as const, content: SAFE_MODE_NOTICE }, ...allMessages]
+      : allMessages
+
     const config = MODEL_CONFIG[model] || { max_tokens: 8192, temperature: 0.6 }
 
     // Indicador de contexto del turno (FASE 3.2): estimación local del prompt
@@ -375,7 +393,7 @@ export const POST = withRoute(async (req: NextRequest) => {
         }
         const { stream, toolCalls, hitRoundLimit } = await callGroqWithTools(
           apiKey,
-          allMessages,
+          messagesForModel,
           model,
           config.max_tokens,
           config.temperature,
@@ -446,7 +464,22 @@ export const POST = withRoute(async (req: NextRequest) => {
               for (const tc of toolCalls) {
                 controller.enqueue(
                   encoder.encode(
-                    `data: ${JSON.stringify({ type: 'tool_call', tool: { name: tc.name, args: tc.args, result: tc.result, status: tc.status } })}\n\n`
+                    `data: ${JSON.stringify({
+                      type: 'tool_call',
+                      tool: {
+                        name: tc.name,
+                        args: tc.args,
+                        result: tc.result,
+                        status: tc.status,
+                        ...(tc.requiresConfirmation
+                          ? {
+                              requires_confirmation: true,
+                              confirmation_token: tc.confirmationToken,
+                              summary: tc.summary,
+                            }
+                          : {}),
+                      },
+                    })}\n\n`
                   )
                 )
               }
@@ -673,7 +706,8 @@ export const POST = withRoute(async (req: NextRequest) => {
       }, 3, provider)
     }
 
-    const groqRes = await streamSimple(allMessages)
+    const simpleMessages = messagesForModel
+    const groqRes = await streamSimple(simpleMessages)
 
     if (!groqRes.ok) {
       const errText = await groqRes.text()
@@ -755,7 +789,7 @@ export const POST = withRoute(async (req: NextRequest) => {
               reason: 'empty_simple',
             })
             const retry = await streamSimple([
-              ...allMessages,
+              ...simpleMessages,
               { role: 'system', content: NO_TOOLS_NOTICE },
             ])
             if (retry.ok) {

@@ -29,6 +29,7 @@ import CountachViewer, { type SceneStatus } from './components/scene/CountachVie
 import AriaMark from './components/AriaMark'
 import InstallButton from './components/InstallButton'
 import QuotaBadge from './components/QuotaBadge'
+import ConfirmationModal, { type ConfirmationRequest } from './components/ConfirmationModal'
 import { useQuota } from './hooks/useQuota'
 import { usePausableInterval } from './hooks/usePausableInterval'
 import { apiFetch } from './lib/http'
@@ -59,6 +60,36 @@ function formatRemaining(ms: number): string {
     return m > 0 ? `${h} h ${m} min` : `${h} h`
   }
   return totalMin < 2 ? `1 min` : `${totalMin} min`
+}
+
+/** Aplica los resultados de confirmaciones ya resueltas a una lista de tools. */
+function applyPatchesToTools(
+  tools: ToolInvocation[],
+  patches: Map<string, Partial<ToolInvocation>>,
+): ToolInvocation[] {
+  return tools.map((t) => {
+    const token = t.confirmation_token
+    const patch = token ? patches.get(token) : undefined
+    if (!patch) return t
+    const current = t as unknown as Record<string, unknown>
+    const differs = Object.entries(patch).some(([key, value]) => current[key] !== value)
+    return differs ? { ...t, ...patch } : t
+  })
+}
+
+function applyToolPatchesToMessages(
+  messages: Message[],
+  patches: Map<string, Partial<ToolInvocation>>,
+): { messages: Message[]; changed: boolean } {
+  let changed = false
+  const next = messages.map((m) => {
+    if (!m.tools?.length) return m
+    const tools = applyPatchesToTools(m.tools, patches)
+    if (tools.every((t, i) => t === m.tools![i])) return m
+    changed = true
+    return { ...m, tools }
+  })
+  return { messages: changed ? next : messages, changed }
 }
 
 export default function Home() {
@@ -92,6 +123,17 @@ export default function Home() {
   const [quotaTick, setQuotaTick] = useState(0)
   const [githubOpen, setGithubOpen] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
+  // Confirmaciones humanas pendientes (FASE 4): herramientas sensibles que el
+  // modelo pidió pero que no se ejecutan hasta que el usuario acepte el modal.
+  const [pendingConfirmations, setPendingConfirmations] = useState<ConfirmationRequest[]>([])
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  // Espejo de conversaciones y parches de confirmación: si el usuario confirma
+  // mientras el turno aún se está guardando, el parche no se pierde.
+  const conversationsRef = useRef<Conversation[]>([])
+  const toolPatchesRef = useRef<Map<string, Partial<ToolInvocation>>>(new Map())
+  useEffect(() => {
+    conversationsRef.current = conversations
+  }, [conversations])
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
   const [rescueVisible, setRescueVisible] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -203,7 +245,16 @@ export default function Home() {
 
   // `open_app` lo ejecuta el navegador contra el agente local, no el servidor.
   const runLocalTool = useCallback(async (tool: ToolInvocation, events: ToolInvocation[]) => {
-    if (tool.name !== 'open_app') return
+    if (tool.name !== 'open_app' || tool.status !== 'done') return
+    // Solo si el servidor delegó la apertura: con ARIA_SAFE_MODE=1 devuelve un
+    // error y el navegador NO debe abrir nada.
+    let delegated = false
+    try {
+      delegated = JSON.parse(tool.result ?? '')?.status === 'delegated_to_local_agent'
+    } catch {
+      delegated = false
+    }
+    if (!delegated) return
     const app = typeof tool.args.app === 'string' ? tool.args.app : ''
     const target = typeof tool.args.args === 'string' ? tool.args.args : undefined
 
@@ -236,6 +287,106 @@ export default function Home() {
     tool.status = result.ok ? 'done' : 'error'
     setStreamingTools([...events])
   }, [])
+
+  // Refleja el resultado de una confirmación en el estado de streaming y en la
+  // conversación guardada (si el turno ya terminó), y persiste el cambio.
+  const patchToolEverywhere = useCallback(
+    (convId: string, token: string, patch: Partial<ToolInvocation>) => {
+      toolPatchesRef.current.set(token, {
+        ...toolPatchesRef.current.get(token),
+        ...patch,
+      })
+      setStreamingTools((prev) =>
+        prev.map((t) => (t.confirmation_token === token ? { ...t, ...patch } : t)),
+      )
+      const target = conversationsRef.current.find((c) => c.id === convId)
+      if (!target) return
+      const result = applyToolPatchesToMessages(target.messages, toolPatchesRef.current)
+      if (!result.changed) return
+      const updatedAt = new Date()
+      conversationsRef.current = conversationsRef.current.map((c) =>
+        c.id === convId ? { ...c, messages: result.messages, updatedAt } : c,
+      )
+      setConversations((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, messages: result.messages, updatedAt } : c)),
+      )
+      void updateConversation(convId, { messages: result.messages }).catch(() => {})
+    },
+    [],
+  )
+
+  const resolveConfirmation = useCallback(
+    async (pending: ConfirmationRequest, mode: 'confirm' | 'cancel') => {
+      const tool = pending.tool
+      const token = tool.confirmation_token
+      const removePending = () =>
+        setPendingConfirmations((prev) => prev.filter((p) => p.tool !== tool))
+      if (!token) {
+        removePending()
+        return
+      }
+      if (mode === 'cancel') {
+        const patch: Partial<ToolInvocation> = {
+          result: 'El usuario canceló la acción.',
+          status: 'rejected',
+        }
+        Object.assign(tool, patch)
+        patchToolEverywhere(pending.convId, token, patch)
+        removePending()
+        return
+      }
+      if (confirmBusy) return
+      setConfirmBusy(true)
+      let patch: Partial<ToolInvocation> = {
+        result: JSON.stringify({ error: 'No se pudo confirmar la acción.' }),
+        status: 'error',
+      }
+      try {
+        const res = await apiFetch('/api/tools/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: tool.name, args: tool.args, token }),
+        })
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean
+          result?: string
+          error?: string
+        }
+        if (!res.ok) {
+          patch = {
+            result: JSON.stringify({ error: data.error || `Error ${res.status}` }),
+            status: 'error',
+          }
+        } else {
+          const result =
+            typeof data.result === 'string' ? data.result : JSON.stringify(data.result ?? {})
+          let isError = data.ok === false
+          try {
+            const parsed = JSON.parse(result)
+            if (parsed && typeof parsed === 'object' && 'error' in parsed && parsed.error) {
+              isError = true
+            }
+          } catch {
+            /* resultado no JSON */
+          }
+          patch = { result, status: isError ? 'error' : 'done' }
+        }
+      } catch (err) {
+        patch = {
+          result: JSON.stringify({
+            error: `No se pudo confirmar la acción: ${err instanceof Error ? err.message : String(err)}`,
+          }),
+          status: 'error',
+        }
+      } finally {
+        setConfirmBusy(false)
+      }
+      Object.assign(tool, patch)
+      patchToolEverywhere(pending.convId, token, patch)
+      removePending()
+    },
+    [confirmBusy, patchToolEverywhere],
+  )
 
   const activeConversation = conversations.find((c) => c.id === activeId) || null
 
@@ -317,7 +468,15 @@ export default function Home() {
           onContent: setStreamingContent,
           onTool: (tool, all) => {
             setStreamingTools([...all])
-            void runLocalTool(tool, all)
+            if (tool.name === 'open_app') void runLocalTool(tool, all)
+            if (tool.status === 'pending_confirmation' && tool.confirmation_token) {
+              const token = tool.confirmation_token
+              setPendingConfirmations((prev) =>
+                prev.some((p) => p.tool.confirmation_token === token)
+                  ? prev
+                  : [...prev, { convId, tool }],
+              )
+            }
           },
           onSources: (sources) => setStreamingSources(sources),
           onContext: (ctx) => setStreamContext(ctx),
@@ -351,17 +510,29 @@ export default function Home() {
           content: result.content,
           createdAt: new Date(),
           model: result.model,
-          tools: result.tools.length > 0 ? result.tools : undefined,
+          tools:
+            result.tools.length > 0
+              ? applyPatchesToTools(result.tools, toolPatchesRef.current)
+              : undefined,
           sources: result.sources.length > 0 ? result.sources : undefined,
           ...(result.context ? { context: result.context } : {}),
         }
 
         const finalMessages = [...history, assistantMessage]
         try {
-          const updated = await updateConversation(convId, {
+          let updated = await updateConversation(convId, {
             messages: finalMessages,
             model: result.model,
           })
+          // Alguna confirmación pudo resolverse mientras se guardaba el turno.
+          const patched = applyToolPatchesToMessages(updated.messages, toolPatchesRef.current)
+          if (patched.changed) {
+            try {
+              updated = await updateConversation(convId, { messages: patched.messages })
+            } catch {
+              updated = { ...updated, messages: patched.messages }
+            }
+          }
           setConversations((prev) =>
             prev.map((c) => (c.id === convId ? updated : c))
           )
@@ -789,6 +960,19 @@ export default function Home() {
       {githubOpen && <GithubRepos open={githubOpen} onClose={() => setGithubOpen(false)} />}
 
       {notesOpen && <NotesPanel open={notesOpen} onClose={() => setNotesOpen(false)} />}
+
+      <ConfirmationModal
+        request={pendingConfirmations[0] ?? null}
+        busy={confirmBusy}
+        onConfirm={() => {
+          const pending = pendingConfirmations[0]
+          if (pending) void resolveConfirmation(pending, 'confirm')
+        }}
+        onCancel={() => {
+          const pending = pendingConfirmations[0]
+          if (pending) void resolveConfirmation(pending, 'cancel')
+        }}
+      />
 
       <div className="relative z-10 flex flex-col flex-1 min-w-0 h-full">
         <header

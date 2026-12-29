@@ -24,6 +24,13 @@ import {
   normalizeMemoryTags,
   parseMemoryPatch,
 } from '@/app/lib/memory-meta'
+import {
+  createConfirmationToken,
+  describeToolCall,
+  isAlwaysConfirmTool,
+  isBlockedInSafeMode,
+  safeModeMessage,
+} from '@/app/lib/tool-confirmation'
 
 const GROQ_API = GROQ.apiUrl!
 
@@ -390,8 +397,8 @@ export const TOOL_DEFINITIONS = [
       name: 'send_email',
       description:
         'Send an email on behalf of the user. Provide the recipient address, a subject and the ' +
-        'body as plain text. The user must have configured email sending (RESEND_API_KEY). ' +
-        'Confirm important content with the user before sending.',
+        'body as plain text. The user must have configured email sending (RESEND_API_KEY and ' +
+        'EMAIL_ALLOWED_TO). The app always asks the user to confirm the exact email before sending.',
       parameters: {
         type: 'object',
         properties: {
@@ -817,9 +824,61 @@ export const TOOL_DEFINITIONS = [
   },
 ]
 
-export async function executeToolCall(toolCall: ToolCall): Promise<string> {
+export interface ExecuteToolOptions {
+  /**
+   * Solo debe pasarse `true` después de verificar la confirmación humana
+   * (ruta `/api/tools/confirm`). El bucle del modelo nunca lo pasa.
+   */
+  confirmed?: boolean
+}
+
+/** ¿Existe ya la nota que `save_note` va a escribir? (para pedir confirmación al sobrescribir). */
+async function noteExistsForOverwrite(notePath: unknown): Promise<boolean> {
+  const vaultPath = process.env.VAULT_PATH
+  if (!vaultPath || typeof notePath !== 'string') return false
+  try {
+    const resolved = await resolveVaultNotePath(vaultPath, notePath)
+    if (!resolved.ok || !isMarkdownNotePath(resolved.relativePath)) return false
+    const fs = await import('fs')
+    return fs.existsSync(resolved.fullPath) && fs.statSync(resolved.fullPath).isFile()
+  } catch {
+    return false
+  }
+}
+
+export async function executeToolCall(
+  toolCall: ToolCall,
+  options: ExecuteToolOptions = {},
+): Promise<string> {
   const { name, arguments: argsStr } = toolCall.function
   const args = JSON.parse(argsStr)
+
+  // Modo seguro (ARIA_SAFE_MODE=1): bloquea escrituras y open_app aunque el
+  // modelo las pida o se llamen directamente.
+  if (isBlockedInSafeMode(name)) {
+    return JSON.stringify({ error: safeModeMessage(name) })
+  }
+
+  // Confirmación humana obligatoria en herramientas sensibles. Sin
+  // `confirmed` (siempre, salvo la ruta de confirmación verificada) no se
+  // ejecuta nada: se devuelve un pendiente con token firmado para la UI.
+  const needsConfirmation =
+    isAlwaysConfirmTool(name) ||
+    (name === 'save_note' && (await noteExistsForOverwrite(args?.path)))
+  if (needsConfirmation && !options.confirmed) {
+    const token = await createConfirmationToken(name, args)
+    return JSON.stringify({
+      status: 'pending_confirmation',
+      requires_confirmation: true,
+      confirmation_token: token,
+      tool: name,
+      summary: describeToolCall(name, args),
+      message:
+        'Acción NO ejecutada: requiere la confirmación explícita del usuario en la interfaz. ' +
+        'El usuario verá un diálogo para confirmar o cancelar. NO digas que ya se hizo; ' +
+        'pídele que revise y confirme la acción en el diálogo.',
+    })
+  }
 
   switch (name) {
     case 'web_search':
@@ -1977,7 +2036,53 @@ export interface ToolCallRecord {
   name: string
   args: Record<string, unknown>
   result: string
-  status: 'done' | 'error'
+  status: 'done' | 'error' | 'pending_confirmation'
+  requiresConfirmation?: boolean
+  confirmationToken?: string
+  summary?: string
+}
+
+/**
+ * El token de confirmación solo viaja al navegador (que abre el modal). Al
+ * modelo se le entrega el mismo pendiente SIN el token, para que no pueda
+ * repetirlo en su respuesta ni lo necesite para pedir la confirmación.
+ */
+function withoutConfirmationToken(result: string): string {
+  try {
+    const parsed = JSON.parse(result)
+    if (parsed && typeof parsed === 'object' && 'confirmation_token' in parsed) {
+      const copy = { ...parsed }
+      delete copy.confirmation_token
+      return JSON.stringify(copy)
+    }
+  } catch {
+    /* resultado no JSON: se deja igual */
+  }
+  return result
+}
+
+/** Clasifica el JSON devuelto por una herramienta para la UI y el SSE. */
+function classifyToolResult(
+  result: string,
+): Pick<ToolCallRecord, 'status' | 'requiresConfirmation' | 'confirmationToken' | 'summary'> {
+  try {
+    const parsed = JSON.parse(result)
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.requires_confirmation === true) {
+        return {
+          status: 'pending_confirmation',
+          requiresConfirmation: true,
+          confirmationToken:
+            typeof parsed.confirmation_token === 'string' ? parsed.confirmation_token : undefined,
+          summary: typeof parsed.summary === 'string' ? parsed.summary : undefined,
+        }
+      }
+      if ('error' in parsed && parsed.error) return { status: 'error' }
+    }
+  } catch {
+    /* resultado no JSON: se considera éxito como antes */
+  }
+  return { status: 'done' }
 }
 
 /**
@@ -2016,9 +2121,13 @@ export async function callGroqWithTools(
   /** Proveedor del modelo (Groq por defecto). Permite enrutar a otro gateway. */
   provider: Provider = GROQ,
 ): Promise<{ stream: ReadableStream; toolCalls: ToolCallRecord[]; hitRoundLimit: boolean }> {
-  const toolDefinitions = allowedTools
+  const candidateDefinitions = allowedTools
     ? TOOL_DEFINITIONS.filter((t) => allowedTools.includes(t.function.name))
     : TOOL_DEFINITIONS
+  // Modo seguro: las herramientas de escritura/ejecución no se ofrecen al modelo.
+  const toolDefinitions = candidateDefinitions.filter(
+    (t) => !isBlockedInSafeMode(t.function.name),
+  )
   // Si no se ofrece `web_search`, forzar la primera ronda contra esa herramienta
   // haría que Groq rechace el request entero. En ese caso se decide en 'auto'.
   const canForceSearch = toolDefinitions.some((t) => t.function.name === 'web_search')
@@ -2030,6 +2139,24 @@ export async function callGroqWithTools(
   const inputBudget = Math.max(TOOL_MIN_INPUT_BUDGET, TOOL_INPUT_BUDGET - toolTokens)
   const finalMessages: GroqMessage[] =
     provider.id === 'groq' ? trimMessagesToBudget(messages, inputBudget) : [...messages]
+  if (toolDefinitions.length === 0) {
+    // Todas las herramientas seleccionadas quedaron bloqueadas (p. ej. modo
+    // seguro): se responde en texto plano sin mandar `tools: []` al proveedor.
+    const res = await groqFetch(
+      apiKey,
+      {
+        model,
+        messages: finalMessages,
+        stream: true,
+        max_tokens: maxTokens,
+        temperature,
+      },
+      3,
+      provider,
+    )
+    if (!res.body) throw new Error('El modelo no devolvió stream')
+    return { stream: res.body, toolCalls: [], hitRoundLimit: false }
+  }
   const toolCalls: ToolCallRecord[] = []
   let toolCallCount = 0
   /** Tokens realmente consumidos por las rondas no-stream de este turno. */
@@ -2190,7 +2317,7 @@ export async function callGroqWithTools(
           name: toolCall.function.name,
           args: parsed,
           result,
-          status: result.startsWith('{"error"') ? 'error' : 'done',
+          ...classifyToolResult(result),
         }
       } catch (err) {
         result = JSON.stringify({ error: String(err) })
@@ -2200,7 +2327,7 @@ export async function callGroqWithTools(
       finalMessages.push({
         role: 'tool',
         tool_call_id: toolCall.id,
-        content: result,
+        content: withoutConfirmationToken(result),
       })
       roundIndexes.push(finalMessages.length - 1)
     }

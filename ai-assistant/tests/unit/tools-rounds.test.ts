@@ -193,6 +193,122 @@ describe('callGroqWithTools', () => {
     expect(sent[1].max_tokens).toBe(TOOL_MIN_OUTPUT_TOKENS)
   })
 
+  it('deja las herramientas sensibles en pending_confirmation y no entrega el token al modelo', async () => {
+    const prevSafe = process.env.ARIA_SAFE_MODE
+    delete process.env.ARIA_SAFE_MODE
+    try {
+      const sent: Array<{ messages: ReqMessage[]; stream?: boolean }> = []
+      const fetchSpy = vi.fn(async (_url: unknown, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as {
+          messages: ReqMessage[]
+          stream?: boolean
+        }
+        sent.push(body)
+        if (body.stream) return finalText()
+        if (!body.messages.some((m) => m.role === 'tool')) {
+          return json(
+            toolCallTurn(
+              'c1',
+              'send_email',
+              JSON.stringify({ to: 'ok@example.com', subject: 'Hola', body: 'Texto' }),
+            ),
+          )
+        }
+        return json({ choices: [{ message: { role: 'assistant', content: 'listo' } }] })
+      })
+      vi.stubGlobal('fetch', fetchSpy)
+
+      const { stream, toolCalls } = await callGroqWithTools(
+        'test-key',
+        [{ role: 'user', content: 'envía un correo' }],
+        'openai/gpt-oss-120b',
+        256,
+        0.6,
+        false,
+        ['send_email'],
+      )
+
+      expect(stream).toBeTruthy()
+      expect(toolCalls).toHaveLength(1)
+      const record = toolCalls[0]
+      expect(record.status).toBe('pending_confirmation')
+      expect(record.requiresConfirmation).toBe(true)
+      expect(record.confirmationToken).toBeTruthy()
+      // El resultado completo (con token) sí vuelve a la UI...
+      expect(JSON.parse(record.result).confirmation_token).toBe(record.confirmationToken)
+      // ...pero al modelo solo le llega el pendiente sin el token.
+      const toolMsg = sent.at(-1)?.messages.find((m) => m.role === 'tool')
+      expect(toolMsg?.content).toContain('pending_confirmation')
+      expect(toolMsg?.content).not.toContain(record.confirmationToken!)
+      // No se llamó a Resend (solo a Groq).
+      expect(
+        fetchSpy.mock.calls.every(([url]) => String(url).includes('api.groq.com')),
+      ).toBe(true)
+    } finally {
+      if (prevSafe === undefined) delete process.env.ARIA_SAFE_MODE
+      else process.env.ARIA_SAFE_MODE = prevSafe
+    }
+  })
+
+  it('en modo seguro no ofrece herramientas de escritura al modelo', async () => {
+    const prevSafe = process.env.ARIA_SAFE_MODE
+    process.env.ARIA_SAFE_MODE = '1'
+    try {
+      const sent: Array<{
+        messages: ReqMessage[]
+        stream?: boolean
+        tools?: Array<{ function?: { name?: string } }>
+      }> = []
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: unknown, init?: RequestInit) => {
+          const body = JSON.parse(String(init?.body)) as {
+            messages: ReqMessage[]
+            stream?: boolean
+            tools?: Array<{ function?: { name?: string } }>
+          }
+          sent.push(body)
+          if (body.stream) return finalText()
+          return json({ choices: [{ message: { role: 'assistant', content: 'listo' } }] })
+        }),
+      )
+
+      const res = await callGroqWithTools(
+        'test-key',
+        [{ role: 'user', content: 'guarda una nota' }],
+        'openai/gpt-oss-120b',
+        256,
+        0.6,
+        false,
+        ['get_time', 'save_note', 'send_email'],
+      )
+      expect(res.stream).toBeTruthy()
+      const offered = (sent[0].tools ?? []).map((t) => t.function?.name)
+      expect(offered).toEqual(['get_time'])
+
+      // Si todas las herramientas permitidas quedan bloqueadas, responde en
+      // texto plano sin mandar `tools: []` (Groq lo rechazaría).
+      const before = sent.length
+      const plain = await callGroqWithTools(
+        'test-key',
+        [{ role: 'user', content: 'envía un correo' }],
+        'openai/gpt-oss-120b',
+        256,
+        0.6,
+        false,
+        ['send_email'],
+      )
+      expect(plain.stream).toBeTruthy()
+      expect(plain.toolCalls).toEqual([])
+      expect(sent).toHaveLength(before + 1)
+      expect(sent[sent.length - 1].stream).toBe(true)
+      expect(sent[sent.length - 1].tools).toBeUndefined()
+    } finally {
+      if (prevSafe === undefined) delete process.env.ARIA_SAFE_MODE
+      else process.env.ARIA_SAFE_MODE = prevSafe
+    }
+  })
+
   it('corta si una ronda repite llamadas ya hechas (guarda anti-bucle)', async () => {
     let groqCalls = 0
 

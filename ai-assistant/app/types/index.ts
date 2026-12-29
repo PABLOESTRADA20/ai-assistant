@@ -54,11 +54,24 @@ export interface Message {
   context?: ContextInfo
 }
 
+export type ToolStatus =
+  | 'running'
+  | 'done'
+  | 'error'
+  | 'pending_confirmation'
+  | 'rejected'
+
 export interface ToolInvocation {
   name: string
   args: Record<string, unknown>
   result?: string
-  status: 'running' | 'done' | 'error'
+  status: ToolStatus
+  /** La herramienta es sensible y espera confirmación humana explícita. */
+  requires_confirmation?: boolean
+  /** Token firmado que solo sirve para confirmar esta llamada exacta. */
+  confirmation_token?: string
+  /** Resumen legible de lo que se va a ejecutar (para el modal). */
+  summary?: string
 }
 
 export interface Conversation {

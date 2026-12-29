@@ -154,11 +154,30 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
           return
         }
         if (parsed.type === 'tool_call') {
+          const requiresConfirmation = parsed.tool?.requires_confirmation === true
+          const rawStatus = parsed.tool?.status
+          const isPending = requiresConfirmation || rawStatus === 'pending_confirmation'
+          const status: ToolInvocation['status'] = isPending
+            ? 'pending_confirmation'
+            : rawStatus === 'error'
+              ? 'error'
+              : 'done'
           const tool: ToolInvocation = {
             name: parsed.tool?.name || '',
             args: parsed.tool?.args || {},
             result: parsed.tool?.result,
-            status: parsed.tool?.status === 'error' ? 'error' : 'done',
+            status,
+            ...(isPending
+              ? {
+                  requires_confirmation: true,
+                  ...(typeof parsed.tool?.confirmation_token === 'string'
+                    ? { confirmation_token: parsed.tool.confirmation_token }
+                    : {}),
+                  ...(typeof parsed.tool?.summary === 'string'
+                    ? { summary: parsed.tool.summary }
+                    : {}),
+                }
+              : {}),
           }
           toolEvents.push(tool)
           opts.onTool(tool, toolEvents)

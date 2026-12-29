@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Search, FileText, BookOpen, Wrench, Calculator, Clock, ChevronDown, ChevronRight, CheckCircle2, XCircle, Loader2, Github } from 'lucide-react'
+import { Search, FileText, BookOpen, Wrench, Calculator, Clock, ChevronDown, ChevronRight, CheckCircle2, XCircle, Loader2, Github, Mail, AlertTriangle } from 'lucide-react'
 import { ToolInvocation } from '@/app/types'
 import clsx from 'clsx'
 
@@ -12,16 +12,27 @@ const TOOL_ICONS: Record<string, { icon: typeof Search; label: string }> = {
   save_note: { icon: FileText, label: 'Guardar nota' },
   calculate: { icon: Calculator, label: 'Cálculo' },
   get_time: { icon: Clock, label: 'Hora' },
+  open_app: { icon: Wrench, label: 'Abrir aplicación' },
+  send_email: { icon: Mail, label: 'Enviar correo' },
   github_repo_overview: { icon: Github, label: 'GitHub · repo' },
   github_list_files: { icon: Github, label: 'GitHub · archivos' },
   github_read_file: { icon: FileText, label: 'GitHub · leer archivo' },
   github_list_issues: { icon: Github, label: 'GitHub · issues' },
+  github_create_pull_request: { icon: Github, label: 'GitHub · crear PR' },
+  github_apply_patch: { icon: Github, label: 'GitHub · parche' },
+  github_delete_file: { icon: Github, label: 'GitHub · borrar archivos' },
+  github_merge_pull_request: { icon: Github, label: 'GitHub · fusionar PR' },
   save_cloud_note: { icon: FileText, label: 'Guardar en carpeta ARIA' },
   list_cloud_notes: { icon: BookOpen, label: 'Notas de ARIA' },
   read_cloud_note: { icon: FileText, label: 'Leer nota de ARIA' },
 }
 
 function formatArgs(name: string, args: Record<string, unknown>): string {
+  if (name === 'send_email') {
+    const to = typeof args.to === 'string' ? args.to : ''
+    const subject = typeof args.subject === 'string' ? args.subject : ''
+    return [to, subject].filter(Boolean).join(' · ') || JSON.stringify(args)
+  }
   if (name.startsWith('github_')) {
     const repo = typeof args.repo === 'string' ? args.repo : ''
     const path = typeof args.path === 'string' ? args.path : ''
@@ -104,7 +115,9 @@ export default function ToolCard({ tool }: { tool: ToolInvocation }) {
 
         {tool.status === 'running' ? (
           <Loader2 size={12} className="animate-spin" style={{ color: 'var(--accent)' }} />
-        ) : tool.status === 'error' ? (
+        ) : tool.status === 'pending_confirmation' ? (
+          <AlertTriangle size={12} style={{ color: '#fbbf24' }} />
+        ) : tool.status === 'error' || tool.status === 'rejected' ? (
           <XCircle size={12} style={{ color: '#f87171' }} />
         ) : (
           <CheckCircle2 size={12} style={{ color: '#4ade80' }} />
@@ -122,7 +135,11 @@ export default function ToolCard({ tool }: { tool: ToolInvocation }) {
         style={{ color: 'var(--text-muted)' }}
       >
         <span className="truncate leading-relaxed">
-          {tool.status === 'done' ? formatResult(tool.result) : tool.status === 'error' ? formatResult(tool.result) : `Ejecutando ${meta.label.toLowerCase()}…`}
+          {tool.status === 'pending_confirmation'
+            ? tool.summary || 'Pendiente de confirmación'
+            : tool.status === 'done' || tool.status === 'error' || tool.status === 'rejected'
+              ? formatResult(tool.result)
+              : `Ejecutando ${meta.label.toLowerCase()}…`}
         </span>
       </div>
 

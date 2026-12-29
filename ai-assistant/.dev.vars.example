@@ -39,6 +39,15 @@ ARIA_LOCAL_TOKEN=
 # ARIA_OAUTH_REDIRECT_BASE, GITHUB_OAUTH_* ni GOOGLE_OAUTH_*.
 ARIA_BASIC_AUTH_PASSWORD=
 
+# --- Seguridad de herramientas (FASE 4) ------------------------------------
+# Modo seguro: con 1/true/yes/on desactiva send_email, save_note, open_app y
+# las escrituras de GitHub aunque el modelo las pida (el servidor las bloquea).
+ARIA_SAFE_MODE=0
+# Secreto opcional para firmar los tokens de confirmación de herramientas
+# sensibles (HMAC-SHA256, un solo uso y caducidad corta). Si falta se usa
+# ARIA_BASIC_AUTH_PASSWORD; en dev sin ninguno se usa una clave efímera.
+ARIA_CONFIRM_SECRET=
+
 # --- GitHub / GitLab / Bitbucket -------------------------------------------
 # Lectura por defecto. Para crear ramas (nombre libre) y PRs, configura un token
 # fine-grained de escritura y cambia explícitamente el interruptor.
@@ -57,8 +66,10 @@ GITLAB_AUTO_MERGE=false
 BITBUCKET_TOKEN=
 
 # --- Correo saliente (Resend) ----------------------------------------------
-# Sin RESEND_API_KEY la herramienta send_email devuelve un error claro.
+# Sin RESEND_API_KEY O sin EMAIL_ALLOWED_TO, la herramienta send_email devuelve
+# un error claro y no envía nada. Además, cada envío pide confirmación humana.
 RESEND_API_KEY=
 EMAIL_FROM=ARIA <onboarding@resend.dev>
-# Lista blanca opcional de destinatarios separada por comas.
+# Lista blanca OBLIGATORIA de destinatarios separada por comas (sin distinguir
+# mayúsculas/minúsculas). Si queda vacía, no se envía ningún correo.
 EMAIL_ALLOWED_TO=

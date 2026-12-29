@@ -253,7 +253,8 @@ Puntos críticos:
 - **Inspector de memoria** — panel lateral para ver, buscar (semántica o filtro literal sobre contenido/fuente), editar, añadir, exportar a JSON, archivar/olvidar recuerdos y lanzar la consolidación a mano; muestra estadísticas (total, preferencias, hechos, importancia media). Las memorias archivadas se ven con el filtro **Archivados** y se pueden restaurar. Desde el chat, el botón **Memoria** de cada respuesta abre un editor para guardarla con categoría e importancia. Al guardar o editar se avisa de posibles contradicciones (similitud ≥ 0,82 + negación, marca de cambio o valor distinto para el mismo dato) y se puede **archivar la anterior** sin borrarla.
 - **Herramientas ampliadas** — web_search, vault (buscar/leer/guardar), calculate, get_time, get_weather (Open-Meteo), semantic_search, recall_memory, **save_memory / forget_memory**, **GitHub (lectura y PRs seguros opcionales)**, **carpeta ARIA** (guardar/listar/leer/editar notas en la nube) y **edición auditada de datos** (`update_memory` / `update_cloud_note` por id; cada cambio guarda el valor anterior en `ChangeLog` y se puede **deshacer** con `revert_change`)
 - **Rate limiting nativo** - límite por ruta con el binding `ratelimits` de Workers (chat 20/min, dictado 15/min) como red de seguridad adicional frente a ráfagas
-- **Correo saliente (Resend)** — la herramienta `send_email` permite a ARIA enviar correos. Funciona sin dominio propio usando el remitente de pruebas de Resend; con dominio verificado solo cambia `EMAIL_FROM`.
+- **Correo saliente (Resend)** — la herramienta `send_email` permite a ARIA enviar correos. Funciona sin dominio propio usando el remitente de pruebas de Resend; con dominio verificado solo cambia `EMAIL_FROM`. `EMAIL_ALLOWED_TO` es **obligatoria**: sin lista blanca no se envía nada, y cada envío pide confirmación humana.
+- **Confirmación humana y modo seguro** — antes de ejecutar acciones sensibles (`send_email`, escrituras de GitHub y sobrescribir una nota del vault) ARIA muestra un modal con los argumentos exactos y solo las ejecuta tras confirmar; el servidor exige un token HMAC de un solo uso ligado a herramienta + argumentos. Con `ARIA_SAFE_MODE=1` se desactivan `send_email`, `save_note`, `open_app` y las escrituras de GitHub aunque el modelo las pida.
 - **Abrir aplicaciones en tu PC** — la herramienta `open_app` delega en un agente local que corre en tu máquina (`local-agent/`). Desde el chat puedes pedir "abre Spotify", "abre VS Code", "abre la carpeta Descargas", etc. El agente escucha solo en `127.0.0.1` y exige token. Un indicador en el header muestra si está conectado.
 - **GitHub seguro** — el panel agrega repos y ARIA los analiza con herramientas de lectura. Opcionalmente, `github_create_pull_request` (crear/reescribir), `github_apply_patch` (editar) y `github_delete_file` (borrar) preparan cambios en una rama nueva y abren un PR. Las ramas admiten **nombre libre** (no solo `aria/*`), pero nunca se escribe en la rama principal. Con `GITHUB_WRITE_ENABLED=true`; y si además activas `GITHUB_AUTO_MERGE=true`, ARIA puede **fusionar** el PR sola **solo si el CI pasó**. Bloquea `.github/workflows`.
 - **Almacenamiento acotado** — la caché gratuita de embeddings vence por último uso a los 30 días y conserva como máximo 5.000 vectores. Índices GIN aceleran la búsqueda del cerebro al crecer mensajes, notas y memorias.
@@ -290,16 +291,26 @@ ARIA puede **enviar** correo con [Resend](https://resend.com) (free tier: 3.000/
 
 ```bash
 npx wrangler secret put RESEND_API_KEY
+npx wrangler secret put EMAIL_ALLOWED_TO     # OBLIGATORIA: p. ej. "tu@correo.com"
 # opcional:
 npx wrangler secret put EMAIL_FROM          # p. ej. "ARIA <aria@tudominio.com>"
-npx wrangler secret put EMAIL_ALLOWED_TO     # p. ej. "tu@correo.com" (lista blanca)
 ```
+
+Sin `EMAIL_ALLOWED_TO` (o con una lista vacía) `send_email` devuelve un error claro y **no envía nada**; la comparación de destinatarios no distingue mayúsculas/minúsculas. Cada envío pide confirmación humana en el navegador antes de ejecutarse.
 
 Sin dominio propio puedes probar ya: Resend permite enviar desde `onboarding@resend.dev` **solo al correo de tu cuenta**. Con un dominio verificado (DNS con SPF/DKIM) cambia `EMAIL_FROM` a `ARIA <aria@tudominio.com>`.
 
 **Recibir** correo requiere Cloudflare Email Routing sobre un dominio propio y aún no está implementado (el código de entrada quedaría como un Worker de email). Si consigues un dominio, se puede añadir después con el mismo motor (`generateTextReply`).
 
 > Añade estos secrets también como **GitHub secrets** del repo para que el pipeline los publique en cada deploy.
+
+### Confirmación humana y modo seguro
+
+Las herramientas que escriben o envían (`send_email`, `github_create_pull_request`, `github_apply_patch`, `github_delete_file`, `github_merge_pull_request` y `save_note` cuando sobrescribe una nota existente) **nunca se ejecutan dentro del bucle del modelo**: el servidor devuelve `pending_confirmation` con un token firmado (HMAC-SHA256, un solo uso, 2 minutos) y el navegador muestra un modal con los argumentos exactos. Solo al pulsar **Confirmar** se llama a `POST /api/tools/confirm`, que verifica el token y ejecuta la acción. El token no se envía al modelo. `open_app` conserva además su confirmación propia en el navegador.
+
+Con `ARIA_SAFE_MODE=1` (o `true`/`yes`/`on`) las herramientas de escritura y `open_app` quedan deshabilitadas aunque el modelo las pida: se filtran de los esquemas ofrecidos y `executeToolCall` las bloquea también en servidor. Las herramientas de solo lectura siguen funcionando.
+
+Opcional: `ARIA_CONFIRM_SECRET` para firmar los tokens; si no está, se usa `ARIA_BASIC_AUTH_PASSWORD` (en `next dev` sin ninguna, una clave efímera del proceso).
 
 ## Abrir aplicaciones en tu PC (agente local)
 

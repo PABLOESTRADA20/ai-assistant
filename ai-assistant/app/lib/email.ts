@@ -13,12 +13,13 @@
  *   - EMAIL_FROM       remitente. Por defecto `ARIA <onboarding@resend.dev>`.
  *                      Con dominio verificado: `ARIA <aria@tudominio.com>`.
  *   - EMAIL_ALLOWED_TO lista separada por comas de destinatarios permitidos.
- *                      Si está definida, ARIA solo puede escribir a esos correos
- *                      (barrera contra spam si la cuenta o el Worker se ven
- *                      comprometidos).
+ *                      OBLIGATORIA: si falta o queda vacía, ARIA no envía ningún
+ *                      correo (barrera contra spam si la cuenta o el Worker se
+ *                      ven comprometidos). La comparación no distingue
+ *                      mayúsculas/minúsculas.
  *
- * Sin RESEND_API_KEY la herramienta devuelve un error claro en vez de fallar en
- * silencio, para que el modelo se lo diga al usuario.
+ * Sin RESEND_API_KEY (o sin EMAIL_ALLOWED_TO) la herramienta devuelve un error
+ * claro en vez de fallar en silencio, para que el modelo se lo diga al usuario.
  */
 
 const RESEND_API = 'https://api.resend.com/emails'
@@ -70,14 +71,22 @@ export async function sendEmail({ to, subject, text }: SendEmailInput): Promise<
     return { ok: false, message: 'Falta el destinatario.' }
   }
 
+  // La lista blanca es obligatoria: sin ella no se envía nada. Antes, si faltaba
+  // EMAIL_ALLOWED_TO, se saltaba la comprobación y cualquier destinatario valía.
   const allowlist = emailAllowedRecipients()
-  if (allowlist) {
-    const forbidden = recipients.filter((r) => !allowlist.includes(r.toLowerCase()))
-    if (forbidden.length > 0) {
-      return {
-        ok: false,
-        message: `Destinatario no permitido: ${forbidden.join(', ')}. La lista blanca (EMAIL_ALLOWED_TO) solo autoriza: ${allowlist.join(', ')}.`,
-      }
+  if (!allowlist || allowlist.length === 0) {
+    return {
+      ok: false,
+      message:
+        'Envío bloqueado: falta configurar EMAIL_ALLOWED_TO (lista blanca de destinatarios permitidos). ' +
+        'Añádela como secret/variable en Cloudflare; ARIA no envía correo sin destinatarios autorizados.',
+    }
+  }
+  const forbidden = recipients.filter((r) => !allowlist.includes(r.toLowerCase()))
+  if (forbidden.length > 0) {
+    return {
+      ok: false,
+      message: `Destinatario no permitido: ${forbidden.join(', ')}. La lista blanca (EMAIL_ALLOWED_TO) solo autoriza: ${allowlist.join(', ')}.`,
     }
   }
 

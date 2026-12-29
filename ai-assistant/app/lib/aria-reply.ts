@@ -8,7 +8,13 @@
  * herramientas), y se limita a drenar el stream a un string.
  */
 import { openAiDelta, readSseLines } from '@/app/lib/sse'
-import { callGroqWithTools, groqFetch, type ToolCallRecord } from '@/app/lib/tools'
+import {
+  callGroqWithTools,
+  groqFetch,
+  TOOL_DEFINITIONS,
+  type ToolCallRecord,
+} from '@/app/lib/tools'
+import { SAFE_MODE_BLOCKED_TOOLS } from '@/app/lib/tool-confirmation'
 import {
   buildAriaContext,
   rememberTurn,
@@ -37,7 +43,11 @@ export interface TextReplyOptions {
   messages: ChatMessage[]
   model?: string
   conversationId?: string | null
-  /** Herramientas permitidas en este canal. Sin especificar, todas. */
+  /**
+   * Herramientas permitidas en este canal. Sin especificar, todas las que no
+   * requieren confirmación interactiva (correo y escrituras quedan fuera: este
+   * canal no tiene modal donde el usuario pueda aprobarlas).
+   */
   allowedTools?: string[]
   forceSearch?: boolean
 }
@@ -61,6 +71,12 @@ async function drainToText(stream: ReadableStream): Promise<string> {
 
 export async function generateTextReply(opts: TextReplyOptions): Promise<TextReplyResult> {
   const { apiKey, messages, model = DEFAULT_MODEL, conversationId, allowedTools } = opts
+  // Canales sin UI (correo): nunca se ofrecen herramientas que exigen
+  // confirmación humana ni `open_app`, que necesita el agente del navegador.
+  const blockedInTextChannel = new Set<string>(SAFE_MODE_BLOCKED_TOOLS)
+  const channelTools = (
+    allowedTools ?? TOOL_DEFINITIONS.map((t) => t.function.name)
+  ).filter((name) => !blockedInTextChannel.has(name))
 
   // --- Modo reserva (el mismo del chat web, pero sin chain del cliente) -----
   // Este canal no tiene el auto-cambio de modelo de la web, así que acá se
@@ -154,7 +170,7 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
       config.max_tokens,
       config.temperature,
       opts.forceSearch ?? false,
-      allowedTools,
+      channelTools,
     )
 
     let text = await drainToText(stream)
