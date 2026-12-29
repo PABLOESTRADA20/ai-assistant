@@ -57,8 +57,10 @@ npm run db:reindex            # indexa las 77 notas del vault + memorias (bge-m3
 ### 5. Iniciar servidor de desarrollo
 
 ```bash
-npm run dev
+npm run dev -- -H 127.0.0.1
 ```
+
+`next dev` **no tiene Basic Auth** (la protección vive solo en el Worker) y por defecto escucha en `0.0.0.0`; el `-H 127.0.0.1` limita el acceso a tu propia PC. Si necesitás probar desde el celular en la LAN, usá `npm run dev` a sabiendas del riesgo y nunca lo expongas a Internet.
 
 `next dev` ya funciona sin `NODE_OPTIONS` ni `--import`: `instrumentation.ts` registra `@prisma/adapter-pg` solo en Node y `next.config.js` compila el WASM de Prisma con un loader (ver [Cómo se elige el driver adapter](#cómo-se-elige-el-driver-adapter)). Para comprobarlo, `curl http://localhost:3000/api/models`, `/api/conversations` y `/api/quota` deben devolver `200`.
 
@@ -176,7 +178,7 @@ Puntos críticos:
 
 - `DATABASE_URL`: app (en local, Neon o tu Postgres TCP); `DATABASE_URL_UNPOOLED`: CLI de Prisma; `TEST_DATABASE_URL`: BD aislada de tests.
 - `GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`: IA (Groq y Workers AI).
-- Acceso: la app **no tiene login propio ni OAuth**; el Worker exige **HTTP Basic Auth** (usuario `aria` + `ARIA_BASIC_AUTH_PASSWORD`, ver más abajo). En `next dev` local queda abierta.
+- Acceso: la app **no tiene login propio ni OAuth**; el Worker exige **HTTP Basic Auth** (usuario `aria` + `ARIA_BASIC_AUTH_PASSWORD`, ver más abajo). En `next dev` local queda abierta: usalo con `-H 127.0.0.1`.
 - Correo, Firecrawl y agente local: todos opcionales y documentados en el propio `.dev.vars.example`. Las variables de OAuth y `ARIA_ACCESS_TOKEN` ya no se usan.
 
 > **Búsqueda web sin API key**: `web_search` usa **Firecrawl keyless** (SERP real
@@ -203,10 +205,25 @@ Puntos críticos:
 >    variable en `.dev.vars`; si falta, el Worker responde **503** (fail-closed).
 > 4. Si cambias la clave, vuelve a correr el deploy (o
 >    `wrangler secret put ARIA_BASIC_AUTH_PASSWORD`) y actualiza la app móvil.
+> 5. **Intentos fallidos**: el Worker cuenta los 401 en el binding nativo
+>    `AUTH_RATE_LIMITER` (10 por minuto por IP) y responde **429** con
+>    `Retry-After: 60` al superarlo; un login correcto no consume cuota. Si el
+>    binding falta o falla, el Worker sigue devolviendo 401 (nunca abre).
+> 6. **Cabeceras de seguridad**: todas las respuestas llevan
+>    `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+>    strict-origin-when-cross-origin`, `X-Frame-Options: DENY`,
+>    `Permissions-Policy: camera=(), geolocation=(), microphone=(self)` y una CSP
+>    restrictiva (`security-headers.cjs`). La CSP permite scripts/estilos inline
+>    porque Next los inyecta; en producción no permite `'unsafe-eval'`. Las
+>    páginas heredadas de `public/` que usan three.js/Tailwind por CDN tienen una
+>    CSP propia con solo esos orígenes.
 >
-> En `next dev` / `next start` local no hay Basic Auth: solo el Worker lo aplica.
-> Si quitas la protección, cualquiera con la URL puede leer y escribir
-> conversaciones, usar tus integraciones y gastar tu cuota de IA.
+> **`next dev` / `next start` local no tienen Basic Auth.** `next dev` escucha
+> por defecto en `0.0.0.0` (todas las interfaces), así que queda abierto a
+> cualquiera de tu red. Para desarrollo usá `npm run dev -- -H 127.0.0.1` (o
+> `npm run start -- -H 127.0.0.1`) y no lo expongas a redes no confiables ni a
+> Internet. Si aun así lo abrís en tu LAN, cualquiera con la URL puede leer y
+> escribir conversaciones, usar tus integraciones y gastar tu cuota de IA.
 
 > **Dictado por voz**: el audio se graba en el navegador y se manda a
 > `/api/transcribe`, que lo pasa a **Groq Whisper** (usa la misma `GROQ_API_KEY`;
@@ -244,7 +261,7 @@ Puntos críticos:
 - Confirmación al eliminar
 - Diseño responsive
 - **Tool calls visibles en la UI** — tarjetas colapsables con args y resultado (persistidos en DB)
-- **Acceso protegido con HTTP Basic Auth** - usuario fijo `aria` y clave en `ARIA_BASIC_AUTH_PASSWORD`, validados en el Worker antes de cualquier ruta; sin login ni sesión propia dentro de la app
+- **Acceso protegido con HTTP Basic Auth** - usuario fijo `aria` y clave en `ARIA_BASIC_AUTH_PASSWORD`, validados en el Worker antes de cualquier ruta; rate limit de intentos fallidos y cabeceras de seguridad (CSP incluida); sin login ni sesión propia dentro de la app
 - **Exportar conversaciones a Markdown** — botón en el header
 - **Índice del vault Obsidian** — indexación automática al iniciar (`.aria-index.json`)
 - **Búsqueda semántica real (pgvector)** — embeddings `bge-m3` vía Workers AI (1024 dims), indexados en las tablas `VaultNote` y `Memory`; el mismo modelo en local y en producción
@@ -252,7 +269,7 @@ Puntos críticos:
 - **Memoria viva** — memoria de trabajo aislada por conversación e inyectada en el prompt (hilo de temas), refuerzo de los recuerdos que se usan (sube importancia/confianza), y consolidación/olvido automático: los recuerdos viejos y poco importantes se archivan y dejan de recuperarse; los ya olvidados se purgan y los contextos de sesión caducados se limpian
 - **Inspector de memoria** — panel lateral para ver, buscar (semántica o filtro literal sobre contenido/fuente), editar, añadir, exportar a JSON, archivar/olvidar recuerdos y lanzar la consolidación a mano; muestra estadísticas (total, preferencias, hechos, importancia media). Las memorias archivadas se ven con el filtro **Archivados** y se pueden restaurar. Desde el chat, el botón **Memoria** de cada respuesta abre un editor para guardarla con categoría e importancia. Al guardar o editar se avisa de posibles contradicciones (similitud ≥ 0,82 + negación, marca de cambio o valor distinto para el mismo dato) y se puede **archivar la anterior** sin borrarla.
 - **Herramientas ampliadas** — web_search, vault (buscar/leer/guardar), calculate, get_time, get_weather (Open-Meteo), semantic_search, recall_memory, **save_memory / forget_memory**, **GitHub (lectura y PRs seguros opcionales)**, **carpeta ARIA** (guardar/listar/leer/editar notas en la nube) y **edición auditada de datos** (`update_memory` / `update_cloud_note` por id; cada cambio guarda el valor anterior en `ChangeLog` y se puede **deshacer** con `revert_change`)
-- **Rate limiting nativo** - límite por ruta con el binding `ratelimits` de Workers (chat 20/min, dictado 15/min) como red de seguridad adicional frente a ráfagas
+- **Rate limiting nativo** - límite por ruta con el binding `ratelimits` de Workers (chat 20/min, dictado 15/min) y límite de intentos fallidos de Basic Auth (10/min por IP) como red de seguridad adicional frente a ráfagas y fuerza bruta
 - **Correo saliente (Resend)** — la herramienta `send_email` permite a ARIA enviar correos. Funciona sin dominio propio usando el remitente de pruebas de Resend; con dominio verificado solo cambia `EMAIL_FROM`. `EMAIL_ALLOWED_TO` es **obligatoria**: sin lista blanca no se envía nada, y cada envío pide confirmación humana.
 - **Confirmación humana y modo seguro** — antes de ejecutar acciones sensibles (`send_email`, escrituras de GitHub y sobrescribir una nota del vault) ARIA muestra un modal con los argumentos exactos y solo las ejecuta tras confirmar; el servidor exige un token HMAC de un solo uso ligado a herramienta + argumentos. Con `ARIA_SAFE_MODE=1` se desactivan `send_email`, `save_note`, `open_app` y las escrituras de GitHub aunque el modelo las pida.
 - **Abrir aplicaciones en tu PC** — la herramienta `open_app` delega en un agente local que corre en tu máquina (`local-agent/`). Desde el chat puedes pedir "abre Spotify", "abre VS Code", "abre la carpeta Descargas", etc. El agente escucha solo en `127.0.0.1` y exige token. Un indicador en el header muestra si está conectado.
@@ -372,7 +389,7 @@ ai-assistant/
 │   ├── components/                  # UI components (incl. MemoryInspector.tsx, GithubRepos.tsx, NotesPanel.tsx)
 │   ├── hooks/useTTS.ts              # Hook de TTS
 │   ├── lib/
-│   │   ├── basic-auth.ts           # Basic Auth del Worker (SHA-256, tiempo constante, 401/503)
+│   │   ├── basic-auth.ts           # Basic Auth del Worker (SHA-256, tiempo constante, 401/429/503)
 │   │   ├── prisma.ts               # Cliente Prisma (adapter Neon)
 │   │   ├── background.ts           # ctx.waitUntil() para tareas tras responder
 │   │   ├── aria-core.ts            # Núcleo compartido: prompt + memoria + contexto
@@ -404,9 +421,10 @@ ai-assistant/
 │   └── migrations/                 # Migraciones SQL
 ├── instrumentation.ts              # adapter pg solo en next dev (Node)
 ├── scripts/                        # reindex.ts, smoke-memory.ts, next-wasm.cjs
-├── worker-entry.mjs                # Entrada del Worker: Basic Auth + OpenNext
+├── worker-entry.mjs                # Entrada del Worker: Basic Auth + rate limit de fallos + OpenNext
 ├── wrangler.jsonc                  # Config del Worker (run_worker_first: true)
 ├── open-next.config.ts             # Config de OpenNext
+├── security-headers.cjs            # Cabeceras de seguridad y CSP compartidas
 ├── .env.local                      # Variables de la app
 ├── .env                            # Variables del CLI de Prisma
 └── next.config.js

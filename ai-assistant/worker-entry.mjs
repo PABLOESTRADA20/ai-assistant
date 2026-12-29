@@ -7,14 +7,16 @@
 // La app de Next en local (`next dev` / `next start`) no usa este archivo: solo
 // se despliega en Cloudflare. En `npm run preview` / deploy si se aplica.
 import openNextWorker from './.open-next/worker.js'
-import { basicAuthGuard } from './app/lib/basic-auth'
+import { basicAuthGuard, rateLimitFailedBasicAuth } from './app/lib/basic-auth'
 
 export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from './.open-next/worker.js'
 
 const worker = {
   async fetch(request, env, ctx) {
     const denied = await basicAuthGuard(request, env.ARIA_BASIC_AUTH_PASSWORD)
-    if (denied) return denied
+    if (denied) {
+      return rateLimitFailedBasicAuth(request, denied, env.AUTH_RATE_LIMITER)
+    }
     return openNextWorker.fetch(request, env, ctx)
   },
 }

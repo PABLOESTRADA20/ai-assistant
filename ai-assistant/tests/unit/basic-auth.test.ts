@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  AUTH_RATE_LIMIT_PERIOD_SECONDS,
   BASIC_AUTH_USER,
+  basicAuthFailureKey,
   basicAuthGuard,
   parseBasicAuthorization,
+  rateLimitFailedBasicAuth,
   verifyBasicAuth,
 } from '@/app/lib/basic-auth'
 
@@ -65,13 +68,20 @@ describe('basicAuthGuard', () => {
     await expect(basicAuthGuard(req, PASSWORD)).resolves.toBeNull()
   })
 
-  it('devuelve 401 con desafio Basic y no-store sin autenticacion', async () => {
+  it('devuelve 401 con desafio Basic, no-store y headers de seguridad sin autenticacion', async () => {
     for (const path of ['/', '/api/chat', '/icon.svg', '/desktop/ARIA-Windows-x64.zip']) {
       const res = await basicAuthGuard(new Request(`https://aria.example${path}`), PASSWORD)
       expect(res, path).not.toBeNull()
       expect(res!.status, path).toBe(401)
       expect(res!.headers.get('www-authenticate')).toBe('Basic realm="ARIA", charset="UTF-8"')
       expect(res!.headers.get('cache-control')).toBe('no-store')
+      expect(res!.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(res!.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+      expect(res!.headers.get('x-frame-options')).toBe('DENY')
+      expect(res!.headers.get('permissions-policy')).toBe(
+        'camera=(), geolocation=(), microphone=(self)',
+      )
+      expect(res!.headers.get('content-security-policy')).toContain("default-src 'self'")
       expect(await res!.text()).not.toContain(PASSWORD)
     }
   })
@@ -90,5 +100,86 @@ describe('basicAuthGuard', () => {
     expect(res?.status).toBe(503)
     expect(res?.headers.get('cache-control')).toBe('no-store')
     expect(res?.headers.get('www-authenticate')).toBeNull()
+    expect(res?.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin')
+    expect(res?.headers.get('permissions-policy')).toBe(
+      'camera=(), geolocation=(), microphone=(self)',
+    )
+  })
+})
+
+function failedAttemptLimiter(success: boolean) {
+  const limit = vi.fn(async (_options: { key: string }) => ({ success }))
+  return { limiter: { limit }, limit }
+}
+
+describe('rateLimitFailedBasicAuth', () => {
+  it('cuenta solo los 401 usando CF-Connecting-IP como clave', async () => {
+    const { limiter, limit } = failedAttemptLimiter(true)
+    const req = new Request('https://aria.example/api/chat', {
+      headers: { 'CF-Connecting-IP': '203.0.113.7' },
+    })
+    const denied = await basicAuthGuard(req, PASSWORD)
+    expect(denied?.status).toBe(401)
+
+    const res = await rateLimitFailedBasicAuth(req, denied!, limiter)
+    expect(res).toBe(denied)
+    expect(limit).toHaveBeenCalledTimes(1)
+    expect(limit).toHaveBeenCalledWith({ key: 'basic-auth-failure:203.0.113.7' })
+  })
+
+  it('devuelve 429 con Retry-After cuando el binding bloquea', async () => {
+    const { limiter } = failedAttemptLimiter(false)
+    const req = new Request('https://aria.example/', {
+      headers: { 'CF-Connecting-IP': '203.0.113.7' },
+    })
+    const denied = await basicAuthGuard(req, PASSWORD)
+    const res = await rateLimitFailedBasicAuth(req, denied!, limiter)
+
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe(String(AUTH_RATE_LIMIT_PERIOD_SECONDS))
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(res.headers.get('www-authenticate')).toBeNull()
+    expect(res.headers.get('content-security-policy')).toContain("object-src 'none'")
+    expect(await res.text()).not.toContain(PASSWORD)
+  })
+
+  it('no consume cuota en 503 ni cuando falta el binding', async () => {
+    const { limiter, limit } = failedAttemptLimiter(false)
+    const req = new Request('https://aria.example/')
+    const unconfigured = await basicAuthGuard(req, undefined)
+    expect(await rateLimitFailedBasicAuth(req, unconfigured!, limiter)).toBe(unconfigured)
+    expect(limit).not.toHaveBeenCalled()
+
+    const unauthorized = await basicAuthGuard(req, PASSWORD)
+    expect(await rateLimitFailedBasicAuth(req, unauthorized!, undefined)).toBe(unauthorized)
+    expect(await rateLimitFailedBasicAuth(req, unauthorized!, null)).toBe(unauthorized)
+  })
+
+  it('si el binding falla deja pasar el 401 original (nunca autoriza)', async () => {
+    const error = new Error('binding caido')
+    const onError = vi.fn()
+    const limiter = {
+      limit: vi.fn(async () => {
+        throw error
+      }),
+    }
+    const req = new Request('https://aria.example/')
+    const denied = await basicAuthGuard(req, PASSWORD)
+
+    const res = await rateLimitFailedBasicAuth(req, denied!, limiter, onError)
+    expect(res).toBe(denied)
+    expect(res.status).toBe(401)
+    expect(onError).toHaveBeenCalledWith(error)
+  })
+
+  it('agrupa en unknown si no hay CF-Connecting-IP', () => {
+    expect(basicAuthFailureKey(new Request('https://aria.example/'))).toBe(
+      'basic-auth-failure:unknown',
+    )
+    expect(
+      basicAuthFailureKey(
+        new Request('https://aria.example/', { headers: { 'CF-Connecting-IP': '   ' } }),
+      ),
+    ).toBe('basic-auth-failure:unknown')
   })
 })

@@ -2,6 +2,10 @@ const path = require('node:path')
 const { initOpenNextCloudflareForDev } = require('@opennextjs/cloudflare')
 const wasmLoader = require('./scripts/next-wasm.cjs')
 const { shouldExternalizeWasm } = wasmLoader
+const {
+  buildContentSecurityPolicy,
+  buildSecurityHeaders,
+} = require('./security-headers.cjs')
 
 if (process.env.NODE_ENV !== 'production') {
   initOpenNextCloudflareForDev()
@@ -22,27 +26,42 @@ const nextConfig = {
   poweredByHeader: false,
   outputFileTracingRoot: __dirname,
   /**
-   * Cabeceras de seguridad base para todas las respuestas.
+   * Cabeceras de seguridad para todas las respuestas (ver security-headers.cjs).
    *
-   * La app vive en una URL pública (protegida en el borde por Cloudflare
-   * Access, pero pública al fin). Estas cabeceras evitan el sniffing de tipos MIME, el framing
-   * (clickjacking) y bloquean APIs del navegador que la app no usa. NO se añade
-   * Content-Security-Policy todavía: Next inyecta scripts/estilos inline y una CSP
-   * estricta exigiría nonces y rompería el streaming y la UI; queda para una fase
-   * específica.
+   * La CSP permite scripts/estilos inline porque Next los inyecta para la
+   * hidratación y el streaming; en producción no permite `'unsafe-eval'`.
+   * Las páginas standalone de `public/` que cargan three.js/Tailwind por CDN
+   * reciben una CSP propia más permisiva para no romperlas; la app principal
+   * no hereda esos orígenes.
    */
   async headers() {
+    const dev = process.env.NODE_ENV === 'development'
+    const legacy3dCsp = buildContentSecurityPolicy({
+      dev,
+      extraScriptSources: ['https://ajax.googleapis.com/ajax/libs/threejs/r125/'],
+    })
+    const countachDemoCsp = buildContentSecurityPolicy({
+      dev,
+      extraScriptSources: [
+        'https://ajax.googleapis.com/ajax/libs/threejs/r125/',
+        'https://cdn.tailwindcss.com',
+        'https://unpkg.com/three@0.125.0/',
+      ],
+    })
     return [
       {
         source: '/:path*',
-        headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'X-Frame-Options', value: 'DENY' },
-          // La app graba audio (dictado) en su propio origen: el micrófono debe
-          // seguir permitido para 'self'. Cámara y geolocalización no se usan.
-          { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), microphone=(self)' },
-        ],
+        headers: buildSecurityHeaders({ dev }),
+      },
+      // `/cyberpunk-bg` se reescribe a `/cyberpunk-bg.html` (abajo), pero las
+      // cabeceras se evalúan antes de la rewrite: cubrimos ambos paths.
+      ...['/cyberpunk-bg', '/cyberpunk-bg.html'].map((source) => ({
+        source,
+        headers: [{ key: 'Content-Security-Policy', value: legacy3dCsp }],
+      })),
+      {
+        source: '/aria-countach.html',
+        headers: [{ key: 'Content-Security-Policy', value: countachDemoCsp }],
       },
     ]
   },

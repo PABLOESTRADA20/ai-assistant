@@ -46,9 +46,10 @@ describe('scripts de build para Workers', () => {
     expect(deployWorkflow).not.toContain('run: npx opennextjs-cloudflare build')
   })
 
-  it('el deploy falla cerrado si falta la clave de Basic Auth', () => {
+  it('el deploy falla cerrado si falta la clave de Basic Auth o tiene menos de 12 caracteres', () => {
     expect(deployWorkflow).toContain('ARIA_BASIC_AUTH_PASSWORD: ${{ secrets.ARIA_BASIC_AUTH_PASSWORD }}')
     expect(deployWorkflow).toContain('if [ -z "$ARIA_BASIC_AUTH_PASSWORD" ]')
+    expect(deployWorkflow).toContain('if [ ${#ARIA_BASIC_AUTH_PASSWORD} -lt 12 ]')
     expect(deployWorkflow).toContain('exit 1')
     expect(deployWorkflow).toContain('SECRET_ARIA_BASIC_AUTH_PASSWORD: ${{ secrets.ARIA_BASIC_AUTH_PASSWORD }}')
     expect(deployWorkflow).toContain('put ARIA_BASIC_AUTH_PASSWORD "$SECRET_ARIA_BASIC_AUTH_PASSWORD"')
@@ -72,8 +73,17 @@ describe('Basic Auth en el Worker', () => {
 
   it('el wrapper exige Basic Auth antes de llamar a OpenNext', () => {
     const guardIndex = workerEntry.indexOf('basicAuthGuard(request, env.ARIA_BASIC_AUTH_PASSWORD)')
+    const rateLimitIndex = workerEntry.indexOf(
+      'rateLimitFailedBasicAuth(request, denied, env.AUTH_RATE_LIMITER)',
+    )
     const delegateIndex = workerEntry.indexOf('openNextWorker.fetch(request, env, ctx)')
     expect(guardIndex).toBeGreaterThan(-1)
-    expect(delegateIndex).toBeGreaterThan(guardIndex)
+    expect(rateLimitIndex).toBeGreaterThan(guardIndex)
+    expect(delegateIndex).toBeGreaterThan(rateLimitIndex)
+  })
+
+  it('declara el binding nativo para limitar intentos fallidos de Basic Auth', () => {
+    expect(wranglerConfig).toContain('"name": "AUTH_RATE_LIMITER"')
+    expect(wranglerConfig).toContain('"namespace_id": "1003"')
   })
 })

@@ -34,7 +34,8 @@ ARIA_LOCAL_TOKEN=
 # web, /api/* o un archivo estático. Sin clave el Worker falla cerrado (503).
 # En el deploy, ARIA_BASIC_AUTH_PASSWORD es un secret obligatorio de GitHub
 # (mínimo 12 caracteres) y se publica con `wrangler secret put`.
-# En `next dev` local no aplica (solo corre el Worker).
+# En `next dev` local no aplica (solo corre el Worker) y Next escucha en
+# 0.0.0.0 por defecto: usá `npm run dev -- -H 127.0.0.1` para limitarlo a tu PC.
 # Ya no se usan: ARIA_ACCESS_TOKEN, ARIA_SESSION_SECRET,
 # ARIA_OAUTH_REDIRECT_BASE, GITHUB_OAUTH_* ni GOOGLE_OAUTH_*.
 ARIA_BASIC_AUTH_PASSWORD=

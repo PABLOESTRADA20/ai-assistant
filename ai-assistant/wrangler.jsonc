@@ -46,6 +46,14 @@
       "name": "TRANSCRIBE_RATE_LIMITER",
       "namespace_id": "1002",
       "simple": { "limit": 15, "period": 60 }
+    },
+    {
+      // Solo cuenta intentos fallidos de Basic Auth (401), por IP: 10 por
+      // minuto. Un login correcto no consume el contador. El Worker responde
+      // 429 con Retry-After: 60 cuando se supera.
+      "name": "AUTH_RATE_LIMITER",
+      "namespace_id": "1003",
+      "simple": { "limit": 10, "period": 60 }
     }
   ]
 }

@@ -13,10 +13,22 @@
  * queda abierto por olvidarse de configurarla.
  */
 
+import {
+  BASE_SECURITY_HEADERS,
+  buildContentSecurityPolicy,
+} from '../../security-headers.cjs'
+
 export const BASIC_AUTH_USER = 'aria'
 export const BASIC_AUTH_PASSWORD_ENV = 'ARIA_BASIC_AUTH_PASSWORD'
+/** Debe coincidir con `period` del binding AUTH_RATE_LIMITER en wrangler.jsonc. */
+export const AUTH_RATE_LIMIT_PERIOD_SECONDS = 60
 
 export type BasicAuthOutcome = 'authorized' | 'unauthorized' | 'unconfigured'
+
+/** Contrato mínimo del binding nativo `ratelimits` de Cloudflare Workers. */
+export interface BasicAuthRateLimiter {
+  limit: (options: { key: string }) => Promise<{ success: boolean }>
+}
 
 const encoder = new TextEncoder()
 
@@ -87,27 +99,29 @@ export async function verifyBasicAuth(
   return constantTimeEqual(expectedHash, providedHash) ? 'authorized' : 'unauthorized'
 }
 
+function basicAuthTextResponse(
+  body: string,
+  status: number,
+  extraHeaders: Record<string, string> = {},
+): Response {
+  const headers = new Headers(BASE_SECURITY_HEADERS)
+  headers.set('Content-Type', 'text/plain; charset=utf-8')
+  headers.set('Cache-Control', 'no-store')
+  headers.set('Content-Security-Policy', buildContentSecurityPolicy())
+  for (const [key, value] of Object.entries(extraHeaders)) {
+    headers.set(key, value)
+  }
+  return new Response(body, { status, headers })
+}
+
 export function basicAuthChallengeResponse(): Response {
-  return new Response('Autenticación requerida\n', {
-    status: 401,
-    headers: {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'WWW-Authenticate': 'Basic realm="ARIA", charset="UTF-8"',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    },
+  return basicAuthTextResponse('Autenticación requerida\n', 401, {
+    'WWW-Authenticate': 'Basic realm="ARIA", charset="UTF-8"',
   })
 }
 
 export function basicAuthUnconfiguredResponse(): Response {
-  return new Response('Acceso no configurado\n', {
-    status: 503,
-    headers: {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  })
+  return basicAuthTextResponse('Acceso no configurado\n', 503)
 }
 
 /**
@@ -122,4 +136,43 @@ export async function basicAuthGuard(
   if (outcome === 'unconfigured') return basicAuthUnconfiguredResponse()
   if (outcome === 'unauthorized') return basicAuthChallengeResponse()
   return null
+}
+
+/**
+ * Clave del contador de fallos: la IP que Cloudflare pone en
+ * `CF-Connecting-IP`. Si no existe (p. ej. pruebas locales sin workerd) se
+ * agrupa en `unknown`. No se guarda ni se registra la IP.
+ */
+export function basicAuthFailureKey(request: Pick<Request, 'headers'>): string {
+  const ip = request.headers.get('cf-connecting-ip')?.trim()
+  return ip ? `basic-auth-failure:${ip}` : 'basic-auth-failure:unknown'
+}
+
+/**
+ * Cuenta solo los rechazos 401 en el binding nativo `ratelimits` de Workers.
+ * Cuando se supera el limite devuelve 429 con `Retry-After`; un 503 (clave sin
+ * configurar) no consume cuota. Si el binding falta o falla, se devuelve el 401
+ * original: el rate limit es defensa en profundidad y el acceso sigue negado.
+ */
+export async function rateLimitFailedBasicAuth(
+  request: Pick<Request, 'headers'>,
+  denied: Response,
+  limiter: BasicAuthRateLimiter | null | undefined,
+  onError: (error: unknown) => void = (error) => {
+    console.error('Basic auth rate limiter error:', error)
+  },
+): Promise<Response> {
+  if (denied.status !== 401 || !limiter) return denied
+  try {
+    const outcome = await limiter.limit({ key: basicAuthFailureKey(request) })
+    if (outcome?.success !== false) return denied
+    return basicAuthTextResponse(
+      'Demasiados intentos de autenticación. Espera un minuto antes de reintentar.\n',
+      429,
+      { 'Retry-After': String(AUTH_RATE_LIMIT_PERIOD_SECONDS) },
+    )
+  } catch (error) {
+    onError(error)
+    return denied
+  }
 }
