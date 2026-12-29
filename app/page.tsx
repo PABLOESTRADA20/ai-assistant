@@ -345,7 +345,12 @@ export default function Home() {
         const res = await apiFetch('/api/tools/confirm', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: tool.name, args: tool.args, token }),
+          body: JSON.stringify({
+            name: tool.name,
+            args: tool.args,
+            token,
+            conversationId: pending.convId,
+          }),
         })
         const data = (await res.json().catch(() => ({}))) as {
           ok?: boolean

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sendEmail } from '@/app/lib/email'
+import { executeToolCall } from '@/app/lib/tools'
 
-const KEYS = ['RESEND_API_KEY', 'EMAIL_ALLOWED_TO', 'EMAIL_FROM'] as const
+const KEYS = ['RESEND_API_KEY', 'EMAIL_ALLOWED_TO', 'EMAIL_FROM', 'ARIA_SAFE_MODE'] as const
 const original: Partial<Record<(typeof KEYS)[number], string | undefined>> = {}
 
 let fetchMock: ReturnType<typeof vi.fn>
@@ -118,5 +119,38 @@ describe('sendEmail', () => {
     const res = await email()
     expect(res.ok).toBe(false)
     expect(res.message).toMatch(/dominio no verificado/)
+  })
+})
+
+describe('herramienta send_email (FASE 8)', () => {
+  const callTool = (args: Record<string, unknown>, confirmed = false) =>
+    executeToolCall(
+      {
+        id: 'call-1',
+        type: 'function',
+        function: { name: 'send_email', arguments: JSON.stringify(args) },
+      },
+      confirmed ? { confirmed: true } : {},
+    )
+
+  const args = { to: 'ok@example.com', subject: 'Hola', body: 'Cuerpo secreto' }
+
+  it('sin EMAIL_ALLOWED_TO no envía ni siquiera tras confirmar', async () => {
+    const pending = JSON.parse(await callTool(args))
+    expect(pending.status).toBe('pending_confirmation')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    const res = JSON.parse(await callTool(args, true))
+    expect(res.error).toMatch(/EMAIL_ALLOWED_TO/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('con allowlist configurada rechaza un destinatario no permitido', async () => {
+    process.env.EMAIL_ALLOWED_TO = 'permitido@example.com'
+    const res = JSON.parse(
+      await callTool({ ...args, to: 'intruso@example.com' }, true),
+    )
+    expect(res.error).toMatch(/Destinatario no permitido/)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

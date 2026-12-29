@@ -400,6 +400,7 @@ export const POST = withRoute(async (req: NextRequest) => {
           forceSearch,
           selectedTools,
           provider,
+          { conversationId, requestId },
         )
         logInfo('chat.tools', {
           requestId,

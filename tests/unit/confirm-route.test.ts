@@ -10,6 +10,7 @@ vi.mock('@/app/lib/observability', () => ({
   newRequestId: () => 'req-test',
   logInfo: vi.fn(),
   logWarn: vi.fn(),
+  logEvent: vi.fn(),
 }))
 
 const { POST } = await import('@/app/api/tools/confirm/route')
@@ -113,6 +114,22 @@ describe('POST /api/tools/confirm', () => {
     const replay = await post({ name: 'send_email', args: emailArgs, token })
     expect(replay.status).toBe(403)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('rechaza el envio si falta la lista blanca aunque el token sea valido', async () => {
+    delete process.env.EMAIL_ALLOWED_TO
+    const token = await createConfirmationToken('send_email', emailArgs)
+    const res = await post({
+      name: 'send_email',
+      args: emailArgs,
+      token,
+      conversationId: 'conv-123',
+    })
+    expect(res.status).toBe(200)
+    const data = (await res.json()) as { ok: boolean; result: string }
+    expect(data.ok).toBe(false)
+    expect(JSON.parse(data.result).error).toMatch(/EMAIL_ALLOWED_TO/)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('en modo seguro rechaza la confirmación aunque el token sea válido', async () => {

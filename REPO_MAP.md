@@ -156,6 +156,7 @@
 - `app/lib/sse.ts` → readSseLines, openAiDelta
 - `app/lib/store.ts` → deleteConversation, getConversations, createConversation, updateConversation
 - `app/lib/tokens.ts` → estimateToolDefinitionsTokens, CHARS_PER_TOKEN, DEFAULT_CONTEXT_BUDGET, GROQ_FREE_TPM, estimateTokens, estimateMessagesTokens, trimMessagesToBudget, OutputBudgetOptions, fitOutputTokens
+- `app/lib/tool-audit.ts` → ToolAuditStatus, ToolAuditContext, isAuditedTool, sanitizeConversationId, statusFromToolResult, auditToolCall
 - `app/lib/tools.ts` → sendEmailTool, TOOL_DEFINITIONS, groqFetch, revertChangeTool, getWeather, searchCodeTool, semanticSearchVault, recallMemory, MATH_CONSTANTS, MATH_FUNCTIONS, MathParser, calculate, getTime, webSearch, searchVault, readNote, saveNote, TOOL_INPUT_BUDGET, callGroqWithTools, listCloudNotes, readCloudNote, memorySnapshot, saveMemoryTool, forgetMemoryTool, updateMemoryTool, updateCloudNoteTool, githubCreatePullRequest, githubListIssues, githubReadFile, executeToolCall, githubListFiles, githubRepoOverview, openApp, saveCloudNote, NOTE_READ_MAX, githubMergePullRequest, githubDeleteFile, githubGetCheckRuns, githubApplyPatch, GROQ_API, bodyModel
 - `app/lib/truncate.ts` → normalizeOffset, TextWindow, sliceWindow, stubToolResult
 - `app/lib/vault-docs.ts` → DocSource, PROJECT_DOCS, firstHeading, vaultRelPath, renderDoc

@@ -171,6 +171,8 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
       config.temperature,
       opts.forceSearch ?? false,
       channelTools,
+      undefined,
+      { conversationId },
     )
 
     let text = await drainToText(stream)

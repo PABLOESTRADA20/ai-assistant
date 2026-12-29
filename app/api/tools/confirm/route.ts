@@ -9,6 +9,7 @@ import {
   verifyConfirmationToken,
 } from '@/app/lib/tool-confirmation'
 import { executeToolCall } from '@/app/lib/tools'
+import { auditToolCall, sanitizeConversationId } from '@/app/lib/tool-audit'
 
 /**
  * Ejecuta una herramienta sensible SOLO tras la confirmación humana (FASE 4).
@@ -24,10 +25,16 @@ export const POST = withRoute(async (req: Request) => {
   const limited = await rateLimit(req, 'CHAT_RATE_LIMITER')
   if (limited) return limited
 
-  const body = await readJson<{ name?: unknown; args?: unknown; token?: unknown }>(req)
+  const body = await readJson<{
+    name?: unknown
+    args?: unknown
+    token?: unknown
+    conversationId?: unknown
+  }>(req)
   if (!body) return jsonInvalid()
 
   const { name, args, token } = body
+  const conversationId = sanitizeConversationId(body.conversationId)
   if (
     typeof name !== 'string' ||
     typeof token !== 'string' ||
@@ -46,6 +53,7 @@ export const POST = withRoute(async (req: Request) => {
   }
 
   if (isBlockedInSafeMode(name)) {
+    auditToolCall(name, 'blocked_safe_mode', { conversationId, requestId })
     logWarn('tools.confirm_blocked', { requestId, tool: name, reason: 'safe_mode' })
     return Response.json({ error: safeModeMessage(name) }, { status: 403 })
   }
@@ -64,7 +72,7 @@ export const POST = withRoute(async (req: Request) => {
         type: 'function',
         function: { name, arguments: JSON.stringify(toolArgs) },
       },
-      { confirmed: true },
+      { confirmed: true, conversationId, requestId },
     )
     let ok = true
     try {

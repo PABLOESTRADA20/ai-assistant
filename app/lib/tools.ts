@@ -31,6 +31,7 @@ import {
   isBlockedInSafeMode,
   safeModeMessage,
 } from '@/app/lib/tool-confirmation'
+import { auditToolCall, statusFromToolResult } from '@/app/lib/tool-audit'
 
 const GROQ_API = GROQ.apiUrl!
 
@@ -830,6 +831,10 @@ export interface ExecuteToolOptions {
    * (ruta `/api/tools/confirm`). El bucle del modelo nunca lo pasa.
    */
   confirmed?: boolean
+  /** Id de conversación para la auditoría ligera de herramientas sensibles. */
+  conversationId?: string | null
+  /** Id de petición para correlacionar logs (opcional). */
+  requestId?: string
 }
 
 /** ¿Existe ya la nota que `save_note` va a escribir? (para pedir confirmación al sobrescribir). */
@@ -852,10 +857,15 @@ export async function executeToolCall(
 ): Promise<string> {
   const { name, arguments: argsStr } = toolCall.function
   const args = JSON.parse(argsStr)
+  const auditContext = {
+    conversationId: options.conversationId,
+    requestId: options.requestId,
+  }
 
   // Modo seguro (ARIA_SAFE_MODE=1): bloquea escrituras y open_app aunque el
   // modelo las pida o se llamen directamente.
   if (isBlockedInSafeMode(name)) {
+    auditToolCall(name, 'blocked_safe_mode', auditContext)
     return JSON.stringify({ error: safeModeMessage(name) })
   }
 
@@ -867,6 +877,7 @@ export async function executeToolCall(
     (name === 'save_note' && (await noteExistsForOverwrite(args?.path)))
   if (needsConfirmation && !options.confirmed) {
     const token = await createConfirmationToken(name, args)
+    auditToolCall(name, 'pending_confirmation', auditContext)
     return JSON.stringify({
       status: 'pending_confirmation',
       requires_confirmation: true,
@@ -880,6 +891,18 @@ export async function executeToolCall(
     })
   }
 
+  let result: string
+  try {
+    result = await runTool(name, args)
+  } catch (err) {
+    auditToolCall(name, 'error', auditContext)
+    throw err
+  }
+  auditToolCall(name, statusFromToolResult(result), auditContext)
+  return result
+}
+
+async function runTool(name: string, args: any): Promise<string> {
   switch (name) {
     case 'web_search':
       return webSearch(args.query)
@@ -2120,6 +2143,7 @@ export async function callGroqWithTools(
   allowedTools?: string[],
   /** Proveedor del modelo (Groq por defecto). Permite enrutar a otro gateway. */
   provider: Provider = GROQ,
+  context?: { conversationId?: string | null; requestId?: string },
 ): Promise<{ stream: ReadableStream; toolCalls: ToolCallRecord[]; hitRoundLimit: boolean }> {
   const candidateDefinitions = allowedTools
     ? TOOL_DEFINITIONS.filter((t) => allowedTools.includes(t.function.name))
@@ -2312,7 +2336,10 @@ export async function callGroqWithTools(
       let result: string
       try {
         const parsed = JSON.parse(toolCall.function.arguments)
-        result = await executeToolCall(toolCall)
+        result = await executeToolCall(toolCall, {
+          conversationId: context?.conversationId,
+          requestId: context?.requestId,
+        })
         record = {
           name: toolCall.function.name,
           args: parsed,
