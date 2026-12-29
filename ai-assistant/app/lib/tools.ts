@@ -10,6 +10,11 @@ import {
 } from '@/app/lib/tokens'
 import { sliceWindow, stubToolResult } from '@/app/lib/truncate'
 import {
+  isMarkdownNotePath,
+  isPathInside,
+  normalizeVaultRelativePath,
+} from '@/app/lib/vault-path'
+import {
   isMemoryCategory,
   isMemoryType,
   MEMORY_CATEGORY_ERROR,
@@ -1851,26 +1856,72 @@ async function searchVault(query: string): Promise<string> {
   }
 }
 
+/** Tope de contenido para guardar una nota del vault (caracteres). */
+export const NOTE_SAVE_MAX = 1_000_000
+
+type VaultResolvedPath =
+  | { ok: true; fullPath: string; relativePath: string }
+  | { ok: false; error: string }
+
+/**
+ * Resuelve una ruta relativa del vault a una ruta absoluta canónica y verifica
+ * que siga dentro de la raíz, incluso a través de symlinks.
+ *
+ * `path.resolve` + `isPathInside(root, full, path.sep)` evita el bypass de
+ * prefijo vecino (`/vault` vs `/vault-evil`) del viejo `startsWith(vp)`.
+ * `realpathSync` sobre el ancestro existente más profundo detecta enlaces
+ * simbólicos que apunten fuera del vault.
+ */
+async function resolveVaultNotePath(
+  vaultPath: string,
+  notePath: unknown,
+): Promise<VaultResolvedPath> {
+  const check = normalizeVaultRelativePath(notePath)
+  if (!check.ok) return check
+  const [fs, path] = await Promise.all([import('fs'), import('path')])
+  const root = path.resolve(vaultPath)
+  const fullPath = path.resolve(root, check.relativePath)
+  if (!isPathInside(root, fullPath, path.sep)) {
+    return { ok: false, error: 'Acceso denegado: fuera del vault' }
+  }
+  try {
+    if (fs.existsSync(root)) {
+      const realRoot = fs.realpathSync(root)
+      let probe = fullPath
+      while (!fs.existsSync(probe)) {
+        const parent = path.dirname(probe)
+        if (parent === probe) break
+        probe = parent
+      }
+      const realProbe = fs.realpathSync(probe)
+      if (realProbe !== realRoot && !isPathInside(realRoot, realProbe, path.sep)) {
+        return { ok: false, error: 'Acceso denegado: fuera del vault' }
+      }
+    }
+  } catch {
+    /* si realpath falla, la comprobación léxica ya garantizó contención */
+  }
+  return { ok: true, fullPath, relativePath: check.relativePath }
+}
+
 async function readNote(notePath: string, offset?: unknown): Promise<string> {
   const vaultPath = process.env.VAULT_PATH
   if (!vaultPath) {
     return JSON.stringify({ error: 'VAULT_PATH no configurada' })
   }
   try {
-    const fs = await import('fs')
-    const path = await import('path')
-    const vp = vaultPath
-    const fullPath = path.join(vp, notePath)
-    if (!fullPath.startsWith(vp)) {
-      return JSON.stringify({ error: 'Acceso denegado: fuera del vault' })
+    const resolved = await resolveVaultNotePath(vaultPath, notePath)
+    if (!resolved.ok) {
+      return JSON.stringify({ error: resolved.error })
     }
-    if (!fs.existsSync(fullPath)) {
+    const fs = await import('fs')
+    if (!fs.existsSync(resolved.fullPath) || !fs.statSync(resolved.fullPath).isFile()) {
       return JSON.stringify({ error: `Nota no encontrada: ${notePath}` })
     }
-    const content = fs.readFileSync(fullPath, 'utf-8')
+    const content = fs.readFileSync(resolved.fullPath, 'utf-8')
     const window = sliceWindow(content, offset, NOTE_READ_MAX)
     return JSON.stringify({
-      path: notePath,
+      path: resolved.relativePath,
       size: content.length,
       offset: window.offset,
       truncated: window.truncated,
@@ -1888,19 +1939,28 @@ async function saveNote(notePath: string, content: string): Promise<string> {
     return JSON.stringify({ error: 'VAULT_PATH no configurada' })
   }
   try {
-    const fs = await import('fs')
-    const path = await import('path')
-    const vp = vaultPath
-    const fullPath = path.join(vp, notePath)
-    if (!fullPath.startsWith(vp)) {
-      return JSON.stringify({ error: 'Acceso denegado: fuera del vault' })
+    if (typeof content !== 'string') {
+      return JSON.stringify({ error: 'Contenido de nota inválido' })
     }
-    const dir = path.dirname(fullPath)
+    if (content.length > NOTE_SAVE_MAX) {
+      return JSON.stringify({
+        error: `Contenido demasiado grande (máx. ${NOTE_SAVE_MAX} caracteres)`,
+      })
+    }
+    const resolved = await resolveVaultNotePath(vaultPath, notePath)
+    if (!resolved.ok) {
+      return JSON.stringify({ error: resolved.error })
+    }
+    if (!isMarkdownNotePath(resolved.relativePath)) {
+      return JSON.stringify({ error: 'Solo se puede guardar la nota con extensión .md' })
+    }
+    const [fs, path] = await Promise.all([import('fs'), import('path')])
+    const dir = path.dirname(resolved.fullPath)
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true })
     }
-    fs.writeFileSync(fullPath, content, 'utf-8')
-    return JSON.stringify({ success: true, path: notePath })
+    fs.writeFileSync(resolved.fullPath, content, 'utf-8')
+    return JSON.stringify({ success: true, path: resolved.relativePath })
   } catch (err) {
     return JSON.stringify({ error: String(err) })
   }
