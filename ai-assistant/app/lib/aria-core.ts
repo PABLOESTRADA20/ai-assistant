@@ -48,7 +48,16 @@ search_code searches an index of the user's own project and returns path, lines 
 ## Notes and memory
 The cloud folder stores long Markdown documents (exportable to Obsidian); list notes first. save_memory stores short durable facts when the user asks to remember; recall_memory finds ids for update_memory/forget_memory (forget archives, revert_change undoes).
 
-When a tool is offered and it would improve your answer, use it. Always aim to be the best engineer and teacher you can be.`
+When a tool is offered and it would improve your answer, use it. Always aim to be the best engineer and teacher you can be.
+
+## Depth and structure
+- Prefer complete answers over short ones when the topic is technical, educational or decision-making.
+- Structure long answers with short Markdown headers and bullet points when useful.
+- Explain the "why", not only the "what": trade-offs, edge cases and next steps.
+- If the user asks for detail, depth, examples or a full guide, expand fully; do not summarize away the useful parts.
+- When giving code, include minimal setup and how to verify it works.
+- Match the user's language. Be dense with useful information, not filler.
+- Avoid one-paragraph shallow answers for non-trivial questions.`
 
 export interface GroqModelConfig {
   max_tokens: number
@@ -74,7 +83,7 @@ export interface GroqModelConfig {
 export const MODEL_CONFIG: Record<string, GroqModelConfig> = {
   'openai/gpt-oss-120b': { max_tokens: 8192, temperature: 0.6, contextBudget: 5000 },
   'qwen/qwen3.8-27b': { max_tokens: 8192, temperature: 0.6, contextBudget: 5000 },
-  'openai/gpt-oss-20b': { max_tokens: 4096, temperature: 0.7, contextBudget: 5000 },
+  'openai/gpt-oss-20b': { max_tokens: 8192, temperature: 0.65, contextBudget: 5000 },
   // Workers AI (gratis, sin clave). Comparten las 10.000 neuronas/dia.
   '@cf/openai/gpt-oss-120b': { max_tokens: 8192, temperature: 0.6, contextBudget: 12000 },
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast': { max_tokens: 8192, temperature: 0.6, contextBudget: 12000 },
@@ -89,7 +98,7 @@ export const MODEL_CONFIG: Record<string, GroqModelConfig> = {
   'glm-4.7-flash': { max_tokens: 8192, temperature: 0.6, contextBudget: 12000 },
 }
 
-export const MAX_VISIBLE_MESSAGES = 8
+export const MAX_VISIBLE_MESSAGES = 12
 export const CHEAP_MODEL = 'openai/gpt-oss-20b'
 export const DEFAULT_MODEL = 'openai/gpt-oss-120b'
 

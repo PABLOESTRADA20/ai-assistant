@@ -79,8 +79,8 @@ describe('buildContextMessages', () => {
     expect(buildContextMessages(msgs, 'resumen previo')).toBe(msgs)
   })
 
-  it('con resumen y historial largo deja resumen + últimos 8', () => {
-    const msgs = Array.from({ length: 12 }, (_, i) => ({
+  it('con resumen y historial largo deja resumen + últimos MAX_VISIBLE_MESSAGES', () => {
+    const msgs = Array.from({ length: MAX_VISIBLE_MESSAGES + 4 }, (_, i) => ({
       role: i % 2 === 0 ? 'user' : 'assistant',
       content: `msg ${i}`,
     }))
@@ -117,7 +117,8 @@ describe('configuración de modelos', () => {
     // Las herramientas ya se ofrecen vía selectTools + TOOL_DEFINITIONS;
     // listarlas aquí era duplicación que se pagaba en cada turno.
     expect(SYSTEM_PROMPT).not.toContain('## Tools Available')
-    expect(estimateTokens(SYSTEM_PROMPT)).toBeLessThanOrEqual(900)
+    // 900 → 1100: el bloque "Depth and structure" añade ~176 tokens (~1052 en total).
+    expect(estimateTokens(SYSTEM_PROMPT)).toBeLessThanOrEqual(1100)
   })
 })
 
@@ -199,14 +200,14 @@ describe('planCompaction', () => {
   })
 
   it('pliega solo lo antiguo que no está cubierto', () => {
-    const plan = planCompaction(msgs(12), 0)
-    expect(plan.toSummarize).toHaveLength(4) // 12 - 8
+    const plan = planCompaction(msgs(MAX_VISIBLE_MESSAGES + 4), 0)
+    expect(plan.toSummarize).toHaveLength(4)
     expect(plan.toSummarize[0].content).toBe('m0')
     expect(plan.newSummarizedCount).toBe(4)
   })
 
   it('es incremental: respeta summarizedCount y solo añade lo nuevo', () => {
-    const plan = planCompaction(msgs(14), 4)
+    const plan = planCompaction(msgs(MAX_VISIBLE_MESSAGES + 6), 4)
     expect(plan.toSummarize.map((m) => m.content)).toEqual(['m4', 'm5'])
     expect(plan.newSummarizedCount).toBe(6)
   })
@@ -216,8 +217,9 @@ describe('planCompaction', () => {
   })
 
   it('tolera summarizedCount fuera de rango', () => {
-    expect(planCompaction(msgs(10), 99)).toEqual({ toSummarize: [], newSummarizedCount: 10 })
-    expect(planCompaction(msgs(10), -5).newSummarizedCount).toBe(2)
+    const total = MAX_VISIBLE_MESSAGES + 2
+    expect(planCompaction(msgs(total), 99)).toEqual({ toSummarize: [], newSummarizedCount: total })
+    expect(planCompaction(msgs(total), -5).newSummarizedCount).toBe(2)
   })
 })
 
@@ -237,7 +239,7 @@ describe('compactConversation', () => {
   it('no gasta una llamada por un único mensaje nuevo', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    // 9 mensajes => 1 fuera de la ventana, por debajo del mínimo.
+    // MAX_VISIBLE_MESSAGES + 1 => 1 fuera de la ventana, por debajo del mínimo.
     expect(await compactConversation('k', msgs(MAX_VISIBLE_MESSAGES + 1), null, 0)).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(MIN_COMPACT_MESSAGES).toBeGreaterThan(1)
@@ -256,7 +258,7 @@ describe('compactConversation', () => {
       }),
     )
 
-    const result = await compactConversation('k', msgs(12), 'resumen viejo', 0)
+    const result = await compactConversation('k', msgs(MAX_VISIBLE_MESSAGES + 4), 'resumen viejo', 0)
     expect(result).toEqual({ summary: 'resumen nuevo', summarizedCount: 4 })
     // El prompt incluye el resumen previo para fusionarlo en vez de resumir todo.
     expect(body.messages[0].role).toBe('system')
@@ -265,6 +267,6 @@ describe('compactConversation', () => {
 
   it('devuelve null si el modelo no responde un resumen', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 500 })))
-    expect(await compactConversation('k', msgs(12), null, 0)).toBeNull()
+    expect(await compactConversation('k', msgs(MAX_VISIBLE_MESSAGES + 4), null, 0)).toBeNull()
   })
 })

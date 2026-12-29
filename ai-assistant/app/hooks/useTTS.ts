@@ -19,7 +19,43 @@ function stripMarkdown(text: string): string {
     .replace(/^\d+\.\s+/gm, '')
     .replace(/\n{2,}/g, '. ')
     .trim()
-    .slice(0, 1200)
+    .slice(0, 2500)
+}
+
+/** Nombres preferidos, en orden de prioridad (comparados sin acentos ni mayúsculas). */
+const VOICE_NAME_PREFERENCES = [
+  'elvira',
+  'alvaro',
+  'dalia',
+  'jorge',
+  'google',
+  'microsoft',
+  'neural',
+  'natural',
+  'sabina',
+  'paulina',
+  'monica',
+  'helena',
+] as const
+
+/** Variantes regionales preferidas, de mayor a menor prioridad. */
+const LANG_PREFERENCES = ['es-MX', 'es-AR', 'es-ES', 'es-US', 'es-CO', 'es-CL', 'es-PE'] as const
+
+/** "Álvaro" → "alvaro", "Mónica" → "monica". */
+function normalizeVoiceName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+/** Dentro de un grupo de voces, prefiere la variante regional y luego la primera. */
+function pickByLang(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  for (const lang of LANG_PREFERENCES) {
+    const found = voices.find((v) => v.lang.toLowerCase().startsWith(lang.toLowerCase()))
+    if (found) return found
+  }
+  return voices[0] ?? null
 }
 
 /**
@@ -32,7 +68,12 @@ function pickSpanishVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices()
   if (!voices.length) return null
   const spanish = voices.filter((v) => /^es/i.test(v.lang))
-  return spanish.find((v) => /es-(ES|MX|US|AR|CO|CL|PE)/i.test(v.lang)) || spanish[0] || null
+  if (!spanish.length) return null
+  for (const preferred of VOICE_NAME_PREFERENCES) {
+    const byName = spanish.filter((v) => normalizeVoiceName(v.name).includes(preferred))
+    if (byName.length) return pickByLang(byName)
+  }
+  return pickByLang(spanish)
 }
 
 export function useTTS() {
@@ -71,10 +112,14 @@ export function useTTS() {
       const clean = stripMarkdown(text)
       if (!clean) return
       const utterance = new SpeechSynthesisUtterance(clean)
-      utterance.lang = 'es-ES'
-      utterance.rate = 1.05
       const voice = pickSpanishVoice()
-      if (voice) utterance.voice = voice
+      if (voice) {
+        utterance.voice = voice
+        utterance.lang = voice.lang
+      } else {
+        utterance.lang = 'es-MX'
+      }
+      utterance.rate = 1.35
       utterance.onend = () => setSpeaking(false)
       utterance.onerror = () => setSpeaking(false)
       utteranceRef.current = utterance
