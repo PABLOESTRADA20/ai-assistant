@@ -214,7 +214,7 @@ describe('extractMemories', () => {
           {
             type: 'semantic',
             category: 'skill',
-            content: 'x'.repeat(2500),
+            content: 'x'.repeat(5000),
           },
         ]) +
         '\n```',
@@ -223,7 +223,7 @@ describe('extractMemories', () => {
     const facts = await extractMemories('gsk_test', 'texto')
 
     expect(facts).toHaveLength(1)
-    expect(facts[0].content).toHaveLength(2000)
+    expect(facts[0].content).toHaveLength(4000)
     expect(facts[0].type).toBe('semantic')
     expect(facts[0].category).toBe('skill')
   })

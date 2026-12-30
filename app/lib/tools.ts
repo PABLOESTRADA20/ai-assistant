@@ -314,7 +314,8 @@ export const TOOL_DEFINITIONS = [
       parameters: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Topic or question to recall memories about, e.g. "editor de código" or "proyectos recientes"' },
+          query: { type: 'string', description: 'Topic or question to recall memories about, e.g. "editor de código" o "proyectos recientes"' },
+          limit: { type: 'integer', description: 'How many memories to return, 1-10 (default 5)' },
         },
         required: ['query'],
       },
@@ -336,7 +337,7 @@ export const TOOL_DEFINITIONS = [
             type: 'string',
             description:
               'The fact to remember, in the user\'s language and ideally in third person ' +
-              '("al usuario le gusta..."). Max 2000 characters.',
+              '("al usuario le gusta..."). Max 4000 characters.',
           },
           type: {
             type: 'string',
@@ -782,7 +783,7 @@ export const TOOL_DEFINITIONS = [
         type: 'object',
         properties: {
           id: { type: 'string', description: 'Memory id (uuid), obtained from recall_memory' },
-          content: { type: 'string', description: 'New memory text (max 2000 characters)' },
+          content: { type: 'string', description: 'New memory text (max 4000 characters)' },
           importance: { type: 'number', description: 'How important it is, 0..1' },
           category: { type: 'string', description: 'New category' },
           type: { type: 'string', description: 'New memory type' },
@@ -947,7 +948,7 @@ async function runTool(name: string, args: any): Promise<string> {
     case 'semantic_search_vault':
       return semanticSearchVault(args.query)
     case 'recall_memory':
-      return recallMemory(args.query)
+      return recallMemory(args.query, args.limit)
     case 'save_memory':
       return saveMemoryTool(args)
     case 'open_app':
@@ -1702,14 +1703,17 @@ async function semanticSearchVault(query: string): Promise<string> {
   }
 }
 
-async function recallMemory(query: string): Promise<string> {
+async function recallMemory(query: string, limitArg?: unknown): Promise<string> {
   try {
     const { searchMemoriesHybrid } = await import('@/app/lib/memory')
-    const memories = await searchMemoriesHybrid(query, 5, 0.4)
+    const limit = Number.isFinite(Number(limitArg)) ? Math.min(Math.max(1, Math.floor(Number(limitArg))), 10) : 5
+    // Piso bajo para no perder recuerdos relevantes cuando la consulta es corta o parafraseada.
+    const memories = await searchMemoriesHybrid(query, limit, 0.15)
     if (memories.length === 0) {
-      return JSON.stringify({ memories: [], note: 'No hay memorias relevantes sobre este tema' })
+      return JSON.stringify({ memories: [], count: 0, note: 'No hay memorias relevantes sobre este tema' })
     }
     return JSON.stringify({
+      count: memories.length,
       memories: memories.map((m) => ({
         // El `id` es imprescindible: `update_memory` trabaja por id (FASE 4).
         id: m.id,
@@ -1717,8 +1721,11 @@ async function recallMemory(query: string): Promise<string> {
         category: m.category,
         content: m.content,
         importance: m.importance,
+        confidence: m.confidence,
+        tags: m.tags,
         similarity: m.similarity,
         match: m.match,
+        createdAt: m.createdAt.toISOString(),
         recalledAt: m.createdAt.toISOString(),
       })),
     })

@@ -31,9 +31,9 @@ export interface ChangeRecord {
 
 /**
  * Tope de cambios automáticos por minuto y por registro. Frena una edición
- * masiva (p. ej. el modelo en bucle) sin molestar al uso normal.
+ * masiva (p. ej. el modelo en bucle) sin molestar el uso normal.
  */
-export const MAX_CHANGES_PER_MINUTE = 12
+export const MAX_CHANGES_PER_MINUTE = 30
 
 interface Row {
   id: string

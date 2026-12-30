@@ -89,7 +89,7 @@ describe('parseMemoryPatch', () => {
     expect(parseMemoryPatch({ type: 'inventado' }).error).toMatch(/Tipo de memoria/)
     expect(parseMemoryPatch({ category: 'inventada' }).error).toMatch(/Categoría/)
     expect(parseMemoryPatch({ content: '   ' }).error).toMatch(/vacío/)
-    expect(parseMemoryPatch({ content: 'x'.repeat(2001) }).error).toMatch(/2000/)
+    expect(parseMemoryPatch({ content: 'x'.repeat(4001) }).error).toMatch(/4000/)
     expect(parseMemoryPatch({ importance: 2 }).error).toMatch(/importance/)
     expect(parseMemoryPatch({ confidence: Number.NaN }).error).toMatch(/confidence/)
     expect(parseMemoryPatch({ tags: 'x' }).error).toMatch(/tags/)
@@ -123,8 +123,8 @@ describe('createMemory validación', () => {
       createMemory({ type: 'long_term', category: 'inventada', content: 'x' }),
     ).rejects.toThrow(/Categoría/)
     await expect(
-      createMemory({ type: 'long_term', category: 'fact', content: 'x'.repeat(2001) }),
-    ).rejects.toThrow(/2000/)
+      createMemory({ type: 'long_term', category: 'fact', content: 'x'.repeat(4001) }),
+    ).rejects.toThrow(/4000/)
     expect(embedMod.embed).not.toHaveBeenCalled()
     expect(db.prisma.$executeRaw).not.toHaveBeenCalled()
   })
@@ -147,7 +147,7 @@ describe('updateMemory validación', () => {
     await expect(updateMemory(MEM_ID, { type: 'inventado' })).rejects.toThrow(/Tipo de memoria/)
     await expect(updateMemory(MEM_ID, { category: 'inventada' })).rejects.toThrow(/Categoría/)
     await expect(updateMemory(MEM_ID, { content: '' })).rejects.toThrow(/vacío/)
-    await expect(updateMemory(MEM_ID, { content: 'x'.repeat(2001) })).rejects.toThrow(/2000/)
+    await expect(updateMemory(MEM_ID, { content: 'x'.repeat(4001) })).rejects.toThrow(/4000/)
     await expect(updateMemory(MEM_ID, { importance: -0.1 })).rejects.toThrow(/importance/)
     await expect(updateMemory(MEM_ID, { confidence: 1.2 })).rejects.toThrow(/confidence/)
     expect(db.prisma.$executeRaw).not.toHaveBeenCalled()

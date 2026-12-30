@@ -45,8 +45,8 @@ export const MEMORY_CATEGORY_LABELS: Record<string, string> = {
   fact: 'Hecho',
 }
 
-/** Tope de texto de una memoria (una memoria es una frase, no un documento). */
-export const MEMORY_CONTENT_MAX = 2000
+/** Tope de texto de una memoria. Debe permitir detalle útil sin volverse un documento. */
+export const MEMORY_CONTENT_MAX = 4000
 
 /** Tope de etiquetas por memoria y tope de etiquetas al normalizar. */
 export const MEMORY_TAGS_MAX = 8

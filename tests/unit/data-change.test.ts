@@ -132,9 +132,9 @@ describe('save_memory', () => {
     expect(memoryMod.createMemory).not.toHaveBeenCalled()
   })
 
-  it('acota el contenido a 2000 caracteres', async () => {
-    const res = JSON.parse(await call('save_memory', { content: 'x'.repeat(2001) }))
-    expect(res.error).toMatch(/2000/)
+  it('acota el contenido al máximo configurado', async () => {
+    const res = JSON.parse(await call('save_memory', { content: 'x'.repeat(4001) }))
+    expect(res.error).toMatch(/4000/)
     expect(memoryMod.createMemory).not.toHaveBeenCalled()
   })
 
@@ -306,9 +306,9 @@ describe('update_memory', () => {
     expect(res.error).toMatch(/ningún campo/)
   })
 
-  it('acota el contenido a 2000 caracteres', async () => {
-    const res = JSON.parse(await call('update_memory', { id: MEM_ID, content: 'x'.repeat(2001) }))
-    expect(res.error).toMatch(/2000/)
+  it('acota el contenido al máximo configurado', async () => {
+    const res = JSON.parse(await call('update_memory', { id: MEM_ID, content: 'x'.repeat(4001) }))
+    expect(res.error).toMatch(/4000/)
     expect(memoryMod.updateMemory).not.toHaveBeenCalled()
   })
 

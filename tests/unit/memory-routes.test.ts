@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * Rutas `/api/memory*`: validación de JSON/query, normalización de entrada,
@@ -162,7 +162,7 @@ describe('POST /api/memory', () => {
     const invalid = [
       {},
       { content: '   ' },
-      { content: 'x'.repeat(2001) },
+      { content: 'x'.repeat(4001) },
       { content: 'x', type: 'inventado' },
       { content: 'x', category: 'inventada' },
       { content: 'x', importance: 2 },
@@ -315,3 +315,5 @@ describe('POST /api/memory/search', () => {
     expect(await res.json()).toMatchObject({ mode: 'hybrid', memories: [{ match: 'both' }] })
   })
 })
+
+
