@@ -1706,7 +1706,11 @@ async function semanticSearchVault(query: string): Promise<string> {
 async function recallMemory(query: string, limitArg?: unknown): Promise<string> {
   try {
     const { searchMemoriesHybrid } = await import('@/app/lib/memory')
-    const limit = Number.isFinite(Number(limitArg)) ? Math.min(Math.max(1, Math.floor(Number(limitArg))), 10) : 5
+    const rawLimit =
+      typeof limitArg === 'number' || (typeof limitArg === 'string' && limitArg.trim() !== '')
+        ? Number(limitArg)
+        : Number.NaN
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(1, Math.floor(rawLimit)), 10) : 5
     // Piso bajo para no perder recuerdos relevantes cuando la consulta es corta o parafraseada.
     const memories = await searchMemoriesHybrid(query, limit, 0.15)
     if (memories.length === 0) {
@@ -2173,6 +2177,7 @@ function digestRepoAudit(result: string, perTool: number): string {
     `signals readme=${signals.readme === true} tests=${count(signals.tests)} ci=${count(signals.ci)} docker=${count(signals.docker)} linter=${count(signals.linter)} license=${count(signals.license)}`,
     manifests.length ? `manifests: ${manifests.join(', ')}` : 'manifests: none',
   ]
+  if (typeof o.focusHint === 'string' && o.focusHint.trim()) bits.push(`focusHint: ${o.focusHint.trim()}`)
   if (warnings.length) bits.push(`warnings: ${warnings.join(' | ')}`)
   return bits.join(' | ').slice(0, perTool)
 }
@@ -2282,6 +2287,7 @@ export function buildAuditFallbackReply(
       `Evidencia: ${Number(tree.shown ?? 0)}/${Number(tree.total ?? 0)} archivos revisados${tree.truncated || tree.apiTruncated ? ' (árbol recortado)' : ''}; señales: README=${signals.readme === true ? 'sí' : 'no'}, tests=${count(signals.tests)}, CI=${count(signals.ci)}, Docker=${count(signals.docker)}, linter=${count(signals.linter)}, licencia=${count(signals.license)}.`,
       manifests.length ? `Manifiestos leídos: ${manifests.join(', ')}.` : 'No se pudieron leer manifiestos.',
       missing.length ? `Hallazgos/faltantes a confirmar: ${missing.join(', ')}.` : 'No faltan señales básicas obvias; conviene revisar código concreto.',
+      typeof o.focusHint === 'string' && o.focusHint.trim() ? `Guía del foco: ${o.focusHint.trim()}` : '',
       warnings.length ? `Avisos: ${warnings.join(' ')}` : '',
       'No pude redactar el análisis completo con el modelo en este intento. Verifica archivos concretos con github_read_file (líneas) antes de aplicar cambios.',
     ].filter(Boolean)

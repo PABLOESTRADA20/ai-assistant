@@ -44,6 +44,7 @@ describe('buildToolRetryDigest (anti-blank)', () => {
             license: { count: 0 },
           },
           manifests: [{ path: 'package.json' }],
+          focusHint: 'Prioriza auth y middleware; confirma con github_read_file.',
           warnings: ['ojo'],
         }),
       },
@@ -57,6 +58,7 @@ describe('buildToolRetryDigest (anti-blank)', () => {
     expect(digest).toContain('readme=true')
     expect(digest).toContain('tests=2')
     expect(digest).toContain('manifests: package.json')
+    expect(digest).toContain('focusHint: Prioriza auth')
     expect(digest).not.toContain('hmac-secreto')
     expect(digest).not.toContain(STUB_MARKER)
   })
@@ -81,12 +83,15 @@ describe('buildToolRetryDigest (anti-blank)', () => {
             license: { count: 0 },
           },
           manifests: [],
-          warnings: [],
+          focusHint: 'Prioriza tests y cobertura; confirma con github_read_file.',
+          warnings: ['Árbol recortado: usa github_list_files(prefix=...)'],
         }),
       },
     ])
     expect(fallback).toContain('acme/demo')
     expect(fallback).toContain('README')
+    expect(fallback).toContain('Guía del foco: Prioriza tests')
+    expect(fallback).toContain('github_list_files')
     expect(fallback).toContain('github_read_file')
     expect(fallback).not.toContain('undefined')
   })

@@ -88,6 +88,12 @@ describe('recall_memory', () => {
 
     await call({ query: 'café', limit: 'no es número' })
     expect(memoryMod.searchMemoriesHybrid).toHaveBeenLastCalledWith('café', 5, 0.15)
+
+    await call({ query: 'café', limit: null })
+    expect(memoryMod.searchMemoriesHybrid).toHaveBeenLastCalledWith('café', 5, 0.15)
+
+    await call({ query: 'café', limit: '' })
+    expect(memoryMod.searchMemoriesHybrid).toHaveBeenLastCalledWith('café', 5, 0.15)
   })
 
   it('avisa con count=0 cuando no hay memorias relevantes', async () => {
