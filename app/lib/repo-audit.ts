@@ -202,13 +202,65 @@ export function filterAuditPaths(paths: string[]): { total: number; files: strin
   return { total, files }
 }
 
+/** Puntaje de representatividad para mostrar una muestra útil del árbol. */
+function fileDisplayScore(path: string, focus: AuditFocus): number {
+  const depth = path.split('/').filter(Boolean).length
+  const name = basename(path).toLowerCase()
+  let score = Math.max(0, 40 - depth * 5)
+  if (depth <= 1) score += 40
+  if (depth === 2) score += 15
+  if (isCiPath(path)) score += 35
+  if (isDockerPath(path)) score += 20
+  if (isLinterPath(path)) score += 15
+  if (isReadmePath(path) || isLicensePath(path)) score += 25
+  if (manifestRank(basename(path)) >= 0) score += 30
+  if (/^(src|app|lib|server|api|tests?|scripts|config)\//i.test(path)) score += 10
+
+  switch (focus) {
+    case 'seguridad':
+      if (/(auth|login|session|token|secret|permission|acl|middleware|csp|cors|crypto|encrypt|password|oauth)/i.test(path)) score += 40
+      if (/\.(env|pem|key)$/i.test(name) || name.startsWith('.env')) score += 25
+      break
+    case 'tests':
+      if (isTestPath(path)) score += 60
+      if (/(vitest|jest|playwright|cypress|pytest)/i.test(name)) score += 25
+      break
+    case 'rendimiento':
+      if (/(perf|cache|worker|queue|stream|lazy|chunk|image|bundle)/i.test(path)) score += 35
+      break
+    case 'ux':
+      if (/(components?|ui|pages?|app|styles?|css|a11y|accessib)/i.test(path)) score += 30
+      break
+    case 'arquitectura':
+      if (depth <= 2) score += 20
+      if (/(routes?|router|controller|service|module|domain|schema|infra)/i.test(path)) score += 25
+      break
+    case 'deuda':
+      if (/(legacy|deprecated|todo|fixme|tmp|old)/i.test(path)) score += 25
+      if (isLinterPath(path)) score += 15
+      break
+    case 'general':
+    default:
+      break
+  }
+  return score
+}
+
+/** Ordena para mostrar primero una muestra representativa (raíz + foco). */
+export function prioritizeAuditFiles(files: string[], focus: AuditFocus): string[] {
+  return files
+    .map((path, index) => ({ path, index, score: fileDisplayScore(path, focus) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((entry) => entry.path)
+}
+
 /**
  * Filtra el árbol y lo recorta a `max` archivos para mostrarlo al modelo.
  */
-export function filterAuditTree(paths: string[], max: number): AuditTree {
+export function filterAuditTree(paths: string[], max: number, focus: AuditFocus = 'general'): AuditTree {
   const { total, files: filtered } = filterAuditPaths(paths)
   const limit = Math.max(0, Math.floor(max))
-  const files = filtered.slice(0, limit)
+  const files = prioritizeAuditFiles(filtered, focus).slice(0, limit)
   return {
     total,
     shown: files.length,
@@ -293,9 +345,23 @@ function isLinterPath(path: string): boolean {
   )
 }
 
+function isReadmePath(path: string): boolean {
+  const name = basename(path)
+  if (!/^(readme|leeme)(\.[a-z0-9]+)?$/i.test(name)) return false
+  const parts = path.split('/').filter(Boolean)
+  // Raíz o paquete somero de monorepo; evita docs internas (docs/, doc/).
+  if (parts.length <= 2) return true
+  if (parts.length === 3 && !/^(docs?|documentation|wiki|examples?)$/i.test(parts[0])) return true
+  return false
+}
+
 function isLicensePath(path: string): boolean {
-  if (path.includes('/')) return false
-  return /^(licen[cs]e|copying)(\.[a-z0-9]+)?$/i.test(path)
+  const name = basename(path)
+  if (!/^(licen[cs]e|copying)(\.[a-z0-9]+)?$/i.test(name)) return false
+  const parts = path.split('/').filter(Boolean)
+  if (parts.length <= 2) return true
+  if (parts.length === 3 && !/^(docs?|documentation|wiki|examples?)$/i.test(parts[0])) return true
+  return false
 }
 
 /** Detecta qué prácticas tiene (o le faltan) al repositorio según su árbol. */
@@ -312,7 +378,7 @@ export function detectRepoSignals(files: string[]): AuditSignals {
     if (typeof raw !== 'string') continue
     const path = raw.trim().replace(/^\/+/, '')
     if (!path) continue
-    if (!path.includes('/') && /^(readme|leeme)(\.[a-z0-9]+)?$/i.test(path)) signals.readme = true
+    if (isReadmePath(path)) signals.readme = true
     if (isTestPath(path)) addSignal(signals.tests, path)
     if (isCiPath(path)) addSignal(signals.ci, path)
     if (isDockerPath(path)) addSignal(signals.docker, path)
@@ -443,18 +509,19 @@ export interface AuditEvidence {
  */
 export function auditEvidenceFromTree(
   paths: string[],
-  options: { maxFiles: number; maxManifests: number },
+  options: { maxFiles: number; maxManifests: number; focus?: AuditFocus },
 ): AuditEvidence {
   // Señales y manifiestos sobre TODO el árbol filtrado; solo la lista `files`
   // que ve el modelo se recorta a `maxFiles`.
   const { total, files: filtered } = filterAuditPaths(paths)
   const limit = Math.max(0, Math.floor(options.maxFiles))
+  const focus = options.focus ?? 'general'
   return {
     tree: {
       total,
       shown: Math.min(filtered.length, limit),
       truncated: filtered.length > limit,
-      files: filtered.slice(0, limit),
+      files: prioritizeAuditFiles(filtered, focus).slice(0, limit),
     },
     signals: detectRepoSignals(filtered),
     manifests: pickManifests(filtered, options.maxManifests),
@@ -463,6 +530,26 @@ export function auditEvidenceFromTree(
 
 export interface RepoAuditManifest extends ManifestExcerpt {
   path: string
+}
+
+function focusHint(focus: AuditFocus): string {
+  switch (focus) {
+    case 'seguridad':
+      return 'Prioriza auth/sesiones/tokens, middleware, CORS/CSP, secretos y validación de entrada; confirma con github_read_file.'
+    case 'tests':
+      return 'Prioriza cobertura y calidad de tests/CI; confirma con github_read_file antes de afirmar huecos.'
+    case 'rendimiento':
+      return 'Prioriza hot paths, consultas, caché, bundles/streaming y trabajo en background; confirma con github_read_file.'
+    case 'ux':
+      return 'Prioriza flujos de UI, accesibilidad, estados vacíos/errores y textos; confirma con github_read_file.'
+    case 'arquitectura':
+      return 'Prioriza límites de módulos, acoplamiento, rutas/servicios y puntos de extensión; confirma con github_read_file.'
+    case 'deuda':
+      return 'Prioriza duplicación, legacy, TODOs, complejidad y tooling faltante; confirma con github_read_file.'
+    case 'general':
+    default:
+      return 'Revisa señales y manifiestos, luego verifica archivos concretos con github_read_file antes de proponer cambios.'
+  }
 }
 
 /** Contrato de salida compartido por GitHub y GitLab (y la tool `github_repo_audit`). */
@@ -475,6 +562,7 @@ export interface RepoAuditResult {
   signals: AuditSignals
   manifests: RepoAuditManifest[]
   note: string
+  focusHint: string
   warnings?: string[]
 }
 
@@ -497,13 +585,18 @@ export function buildRepoAuditResponse(input: {
   const maxFiles = input.limits?.maxFiles ?? AUDIT_LIMITS.maxFiles
   const maxManifests = input.limits?.maxManifests ?? AUDIT_LIMITS.maxManifests
   const maxManifestChars = input.limits?.maxManifestChars ?? AUDIT_LIMITS.maxManifestChars
-  const evidence = auditEvidenceFromTree(input.paths, { maxFiles, maxManifests })
+  const evidence = auditEvidenceFromTree(input.paths, { maxFiles, maxManifests, focus: input.focus })
   const manifests: RepoAuditManifest[] = []
   for (const path of evidence.manifests) {
     const text = input.manifestTexts[path]
     if (typeof text !== 'string') continue
     const excerpt = compactManifest(path, text, maxManifestChars)
     manifests.push({ path, ...excerpt })
+  }
+  const warnings = [...(input.warnings ?? [])]
+  const truncated = evidence.tree.truncated || input.apiTruncated
+  if (truncated && !warnings.some((w) => w.includes('github_list_files'))) {
+    warnings.push('Árbol recortado: usa github_list_files(prefix=...) para profundizar antes de afirmar.')
   }
   const result: RepoAuditResult = {
     repo: input.repo,
@@ -514,8 +607,9 @@ export function buildRepoAuditResponse(input: {
     signals: evidence.signals,
     manifests,
     note: AUDIT_NOTE,
+    focusHint: focusHint(input.focus),
   }
-  if (input.warnings && input.warnings.length > 0) result.warnings = input.warnings
+  if (warnings.length > 0) result.warnings = warnings
   return result
 }
 

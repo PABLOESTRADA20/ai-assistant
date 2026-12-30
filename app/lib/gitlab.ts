@@ -307,13 +307,14 @@ export async function repoAudit(repo: RepoRef, options: RepoAuditOptions = {}): 
   const warnings: string[] = []
   if (apiTruncated) {
     warnings.push(
-      `Árbol de GitLab recortado a ${AUDIT_LIMITS.gitlabMaxPages} páginas; puede faltar parte del repositorio.`,
+      `Árbol de GitLab recortado a ${AUDIT_LIMITS.gitlabMaxPages} páginas; puede faltar parte del repositorio. Usa github_list_files(prefix=...) para profundizar.`,
     )
   }
 
   const evidence = auditEvidenceFromTree(paths, {
     maxFiles: AUDIT_LIMITS.maxFiles,
     maxManifests: AUDIT_LIMITS.maxManifests,
+    focus: options.focus ?? 'general',
   })
   const token = platformToken('gitlab')
   const manifestTexts: Record<string, string> = {}

@@ -9,6 +9,7 @@
  */
 import { openAiDelta, readSseLines } from '@/app/lib/sse'
 import {
+  buildAuditFallbackReply,
   buildToolRetryDigest,
   callGroqWithTools,
   groqFetch,
@@ -201,6 +202,8 @@ export async function generateTextReply(opts: TextReplyOptions): Promise<TextRep
     }
 
     if (!text) {
+      const fallback = buildAuditFallbackReply(toolCalls)
+      if (fallback) return { text: fallback, toolCalls }
       return {
         text: '',
         toolCalls,

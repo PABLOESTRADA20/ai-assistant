@@ -1590,7 +1590,9 @@ export async function repoAudit(input: string, options: RepoAuditOptions = {}): 
   const apiTruncated = treeData.truncated === true
   const warnings: string[] = []
   if (apiTruncated) {
-    warnings.push('El árbol de GitHub llegó truncado por la API; puede faltar parte del repositorio.')
+    warnings.push(
+      'El árbol de GitHub llegó truncado por la API; puede faltar parte del repositorio. Usa github_list_files(prefix=...) para profundizar.',
+    )
   }
 
   // Los manifiestos se eligen sobre el árbol COMPLETO filtrado (no sobre los
@@ -1598,6 +1600,7 @@ export async function repoAudit(input: string, options: RepoAuditOptions = {}): 
   const evidence = auditEvidenceFromTree(paths, {
     maxFiles: AUDIT_LIMITS.maxFiles,
     maxManifests: AUDIT_LIMITS.maxManifests,
+    focus: options.focus ?? 'general',
   })
   const manifestTexts: Record<string, string> = {}
   await Promise.all(

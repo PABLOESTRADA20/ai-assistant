@@ -48,11 +48,12 @@ describe('repo-audit (módulo puro)', () => {
     const { total, files } = filterAuditPaths(paths)
     expect(total).toBe(12)
     expect(files).toEqual(['README.md', 'src/app.ts', 'package.json'])
+    // Muestra representativa: prioriza raíz/manifiestos sobre archivos internos.
     expect(filterAuditTree(paths, 2)).toEqual({
       total: 12,
       shown: 2,
       truncated: true,
-      files: ['README.md', 'src/app.ts'],
+      files: ['package.json', 'README.md'],
     })
   })
 
@@ -104,6 +105,18 @@ describe('repo-audit (módulo puro)', () => {
     expect(signals.ci.count).toBe(1)
     expect(signals.docker.count).toBe(1)
     expect(signals.linter.count).toBe(1)
+  })
+
+  it('detecta README y licencia en monorepos (raíz anidada somera), no en docs profundas', () => {
+    const signals = detectRepoSignals([
+      'packages/app/src/index.ts',
+      'packages/app/README.md',
+      'packages/app/LICENSE',
+      'docs/internal/README.md',
+    ])
+    expect(signals.readme).toBe(true)
+    expect(signals.license.count).toBe(1)
+    expect(signals.license.examples).toEqual(['packages/app/LICENSE'])
   })
 
   it('prioriza manifiestos de la raíz y luego los anidados por profundidad', () => {
@@ -170,7 +183,9 @@ describe('repo-audit (módulo puro)', () => {
     expect(result.signals.ci.count).toBe(1)
     expect(result.manifests).toHaveLength(1)
     expect(result.note).toBe(AUDIT_NOTE)
-    expect(result.warnings).toEqual(['árbol truncado'])
-    expect(estimateTokens(JSON.stringify(result))).toBeLessThan(2200)
+    expect(result.warnings).toContain('árbol truncado')
+    expect(result.warnings?.some((w) => w.includes('github_list_files'))).toBe(true)
+    expect(result.focusHint).toContain('auth')
+    expect(estimateTokens(JSON.stringify(result))).toBeLessThan(2600)
   })
 })

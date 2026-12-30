@@ -88,15 +88,19 @@ function validSegments(parts: string[]): boolean {
   return parts.length >= 2 && parts.every((p) => p.length > 0 && SEGMENT.test(p))
 }
 
+function hostMatches(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`)
+}
+
 /**
  * Detecta la plataforma por el host de una URL o de un remoto SSH.
  * Devuelve null si el host no es una de las plataformas soportadas.
  */
 function platformFromHost(host: string): GitPlatform | null {
   const h = host.toLowerCase()
-  if (h.endsWith('github.com')) return 'github'
-  if (h.endsWith('gitlab.com')) return 'gitlab'
-  if (h.endsWith('bitbucket.org')) return 'bitbucket'
+  if (hostMatches(h, 'github.com')) return 'github'
+  if (hostMatches(h, 'gitlab.com')) return 'gitlab'
+  if (hostMatches(h, 'bitbucket.org')) return 'bitbucket'
   return null
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildToolRetryDigest, callGroqWithTools } from '@/app/lib/tools'
+import { buildAuditFallbackReply, buildToolRetryDigest, callGroqWithTools } from '@/app/lib/tools'
 import { STUB_MARKER } from '@/app/lib/truncate'
 
 const json = (data: unknown) =>
@@ -24,12 +24,28 @@ describe('buildToolRetryDigest (anti-blank)', () => {
     expect(digest).toContain('resultados omitidos por presupuesto')
   })
 
-  it('deja intactos los resultados cortos y quita tokens de confirmación', () => {
+  it('resume github_repo_audit de forma estructurada y quita tokens de confirmación', () => {
     const digest = buildToolRetryDigest([
       {
         name: 'github_repo_audit',
         args: { repo: 'acme/demo' },
-        result: JSON.stringify({ repo: 'acme/demo', signals: { readme: true } }),
+        result: JSON.stringify({
+          repo: 'acme/demo',
+          platform: 'github',
+          ref: 'main',
+          focus: 'seguridad',
+          tree: { total: 20, shown: 20, truncated: false },
+          signals: {
+            readme: true,
+            tests: { count: 2 },
+            ci: { count: 1 },
+            docker: { count: 0 },
+            linter: { count: 1 },
+            license: { count: 0 },
+          },
+          manifests: [{ path: 'package.json' }],
+          warnings: ['ojo'],
+        }),
       },
       {
         name: 'send_email',
@@ -37,9 +53,42 @@ describe('buildToolRetryDigest (anti-blank)', () => {
         result: JSON.stringify({ requires_confirmation: true, confirmation_token: 'hmac-secreto' }),
       },
     ])
-    expect(digest).toContain('"readme":true')
+    expect(digest).toContain('acme/demo')
+    expect(digest).toContain('readme=true')
+    expect(digest).toContain('tests=2')
+    expect(digest).toContain('manifests: package.json')
     expect(digest).not.toContain('hmac-secreto')
     expect(digest).not.toContain(STUB_MARKER)
+  })
+
+  it('genera fallback determinista con evidencia de auditoría (nunca en blanco)', () => {
+    const fallback = buildAuditFallbackReply([
+      {
+        name: 'github_repo_audit',
+        args: { repo: 'acme/demo' },
+        result: JSON.stringify({
+          repo: 'acme/demo',
+          platform: 'github',
+          ref: 'main',
+          focus: 'general',
+          tree: { total: 10, shown: 10, truncated: false },
+          signals: {
+            readme: false,
+            tests: { count: 0 },
+            ci: { count: 0 },
+            docker: { count: 0 },
+            linter: { count: 0 },
+            license: { count: 0 },
+          },
+          manifests: [],
+          warnings: [],
+        }),
+      },
+    ])
+    expect(fallback).toContain('acme/demo')
+    expect(fallback).toContain('README')
+    expect(fallback).toContain('github_read_file')
+    expect(fallback).not.toContain('undefined')
   })
 })
 

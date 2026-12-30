@@ -2137,14 +2137,47 @@ function withoutConfirmationToken(result: string): string {
 const DIGEST_TOOL_MAX_CHARS = 1400
 const DIGEST_TOTAL_MAX_CHARS = 4200
 
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+function digestRepoAudit(result: string, perTool: number): string {
+  const parsed = safeJson(withoutConfirmationToken(result))
+  if (!parsed || typeof parsed !== 'object') return stubToolResult(withoutConfirmationToken(result), perTool)
+  const o = parsed as Record<string, unknown>
+  if (typeof o.error === 'string') return `error=${o.error}`
+  const tree = (o.tree && typeof o.tree === 'object' ? (o.tree as Record<string, unknown>) : {}) as Record<string, unknown>
+  const signals = (o.signals && typeof o.signals === 'object' ? (o.signals as Record<string, unknown>) : {}) as Record<string, unknown>
+  const count = (v: unknown) => (v && typeof v === 'object' && typeof (v as { count?: unknown }).count === 'number' ? (v as { count: number }).count : 0)
+  const manifests = Array.isArray(o.manifests)
+    ? o.manifests
+        .map((m) => (m && typeof m === 'object' && typeof (m as { path?: unknown }).path === 'string' ? (m as { path: string }).path : ''))
+        .filter(Boolean)
+        .slice(0, 5)
+    : []
+  const warnings = Array.isArray(o.warnings) ? o.warnings.filter((w): w is string => typeof w === 'string').slice(0, 2) : []
+  const bits = [
+    `${o.repo ?? '?'} (${o.platform ?? '?'}, ref=${o.ref ?? '?'}, focus=${o.focus ?? 'general'})`,
+    `tree ${Number(tree.shown ?? 0)}/${Number(tree.total ?? 0)}${tree.truncated || tree.apiTruncated ? ' truncated' : ''}`,
+    `signals readme=${signals.readme === true} tests=${count(signals.tests)} ci=${count(signals.ci)} docker=${count(signals.docker)} linter=${count(signals.linter)} license=${count(signals.license)}`,
+    manifests.length ? `manifests: ${manifests.join(', ')}` : 'manifests: none',
+  ]
+  if (warnings.length) bits.push(`warnings: ${warnings.join(' | ')}`)
+  return bits.join(' | ').slice(0, perTool)
+}
+
 /**
  * Resume los resultados de herramientas para re-preguntarle al modelo sin
  * reventar el presupuesto de tokens del reintento.
  *
  * Antes se incrustaba `tc.result` COMPLETO por cada tool: con una auditoría de
  * repo (árbol + manifiestos) eso podía superar el TPM libre de Groq y provocar
- * justo la respuesta vacía que el reintento intentaba evitar. Se conserva la
- * cabecera de cada resultado (rutas y primeros datos) y se acota el total.
+ * justo la respuesta vacía que el reintento intentaba evitar. Para auditorías
+ * usa un resumen estructurado (sin JSON partido); para el resto, stub acotado.
  */
 export function buildToolRetryDigest(
   toolCalls: Pick<ToolCallRecord, 'name' | 'args' | 'result'>[],
@@ -2162,7 +2195,10 @@ export function buildToolRetryDigest(
       break
     }
     const args = JSON.stringify(tc.args ?? {}).slice(0, 240)
-    const result = stubToolResult(withoutConfirmationToken(tc.result ?? ''), perTool)
+    const result =
+      tc.name === 'github_repo_audit'
+        ? digestRepoAudit(tc.result ?? '', perTool)
+        : stubToolResult(withoutConfirmationToken(tc.result ?? ''), perTool)
     const line = `- ${tc.name}(${args}): ${result}`
     const room = total - used
     if (line.length > room) {
@@ -2200,6 +2236,51 @@ function classifyToolResult(
     /* resultado no JSON: se considera éxito como antes */
   }
   return { status: 'done' }
+}
+
+/**
+ * Fallback determinista cuando el modelo no redacta texto: arma una respuesta
+ * mínima con la evidencia de `github_repo_audit` para NO dejar la respuesta en
+ * blanco. Solo lectura y sin inventar: resume señales y declara lo pendiente.
+ */
+export function buildAuditFallbackReply(
+  toolCalls: Pick<ToolCallRecord, 'name' | 'args' | 'result'>[],
+): string | null {
+  for (let i = toolCalls.length - 1; i >= 0; i--) {
+    const tc = toolCalls[i]
+    if (tc.name !== 'github_repo_audit') continue
+    const parsed = safeJson(withoutConfirmationToken(tc.result ?? ''))
+    if (!parsed || typeof parsed !== 'object') continue
+    const o = parsed as Record<string, unknown>
+    if (typeof o.error === 'string') {
+      return `No pude completar la auditoría de ${String(o.repo ?? 'el repositorio')}: ${o.error}`
+    }
+    const tree = (o.tree && typeof o.tree === 'object' ? (o.tree as Record<string, unknown>) : {}) as Record<string, unknown>
+    const signals = (o.signals && typeof o.signals === 'object' ? (o.signals as Record<string, unknown>) : {}) as Record<string, unknown>
+    const count = (v: unknown) => (v && typeof v === 'object' && typeof (v as { count?: unknown }).count === 'number' ? (v as { count: number }).count : 0)
+    const manifests = Array.isArray(o.manifests)
+      ? o.manifests
+          .map((m) => (m && typeof m === 'object' && typeof (m as { path?: unknown }).path === 'string' ? (m as { path: string }).path : ''))
+          .filter(Boolean)
+      : []
+    const warnings = Array.isArray(o.warnings) ? o.warnings.filter((w): w is string => typeof w === 'string') : []
+    const missing: string[] = []
+    if (signals.readme !== true) missing.push('README')
+    if (count(signals.tests) === 0) missing.push('tests')
+    if (count(signals.ci) === 0) missing.push('CI')
+    if (count(signals.license) === 0) missing.push('licencia')
+    if (count(signals.linter) === 0) missing.push('linter/formatter')
+    const lines = [
+      `Auditoría de solo lectura de ${o.repo ?? 'repo'} (${o.platform ?? '?'}, ref ${o.ref ?? '?'}, foco ${o.focus ?? 'general'}).`,
+      `Evidencia: ${Number(tree.shown ?? 0)}/${Number(tree.total ?? 0)} archivos revisados${tree.truncated || tree.apiTruncated ? ' (árbol recortado)' : ''}; señales: README=${signals.readme === true ? 'sí' : 'no'}, tests=${count(signals.tests)}, CI=${count(signals.ci)}, Docker=${count(signals.docker)}, linter=${count(signals.linter)}, licencia=${count(signals.license)}.`,
+      manifests.length ? `Manifiestos leídos: ${manifests.join(', ')}.` : 'No se pudieron leer manifiestos.',
+      missing.length ? `Hallazgos/faltantes a confirmar: ${missing.join(', ')}.` : 'No faltan señales básicas obvias; conviene revisar código concreto.',
+      warnings.length ? `Avisos: ${warnings.join(' ')}` : '',
+      'No pude redactar el análisis completo con el modelo en este intento. Verifica archivos concretos con github_read_file (líneas) antes de aplicar cambios.',
+    ].filter(Boolean)
+    return lines.join('\n')
+  }
+  return null
 }
 
 /**

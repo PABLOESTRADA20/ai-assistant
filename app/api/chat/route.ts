@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/app/lib/prisma'
-import { buildToolRetryDigest, callGroqWithTools, groqFetch } from '@/app/lib/tools'
+import { buildAuditFallbackReply, buildToolRetryDigest, callGroqWithTools, groqFetch } from '@/app/lib/tools'
 import {
   providerForModel,
   isWorkersAiModel,
@@ -548,10 +548,15 @@ export const POST = withRoute(async (req: NextRequest) => {
                   })
                 }
 
-                // Tampoco el reintento produjo texto: se avisa como evento de
-                // error en vez de cerrar el stream como si fuera un éxito vacío.
+                // Tampoco el reintento produjo texto: si hay evidencia de una
+                // auditoría, devolvemos un resumen determinista en vez de dejar vacío.
                 if (emitted === 0) {
-                  emitError('No pude generar una respuesta en este intento. Reintenta.')
+                  const fallback = buildAuditFallbackReply(toolCalls)
+                  if (fallback) {
+                    emit(fallback)
+                  } else {
+                    emitError('No pude generar una respuesta en este intento. Reintenta.')
+                  }
                 }
               }
             } catch (err) {
