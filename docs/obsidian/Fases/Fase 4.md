@@ -2,7 +2,7 @@
 title: Fase 4 — Modificar memorias y notas
 tags: [aria, fase4, datos, auditoria]
 estado: hecha
-fecha: 2026-10-15 (extensiones de memoria: 2026-12-13, 2026-12-14 y 2026-12-15)
+fecha: 2026-10-15 (extensiones de memoria: 2026-12-13, 2026-12-14, 2026-12-15 y 2026-12-30)
 ---
 
 # Fase 4 — Modificar memorias y notas ✅
@@ -10,11 +10,11 @@ fecha: 2026-10-15 (extensiones de memoria: 2026-12-13, 2026-12-14 y 2026-12-15)
 ## Qué se construyó
 
 - `update_memory` y `update_cloud_note` **por id UUID obligatorio** (validado con regex): sin id no se toca nada.
-  - `update_memory`: `content` (≤2000), `importance` (0..1), `category`, `type`, `tags`.
+  - `update_memory`: `content` (≤4000 desde 2026-12-30), `importance` (0..1), `category`, `type`, `tags`.
   - `update_cloud_note`: `title` (≤200), `content` (≤50000), `tags`, `pinned`.
   - Lista blanca: lo que no esté ahí se ignora; si no se envía ningún campo, avisa en vez de escribir.
 - `ChangeLog` (migración `20261015120000_add_change_log`, aplicada en Neon) + `app/lib/changelog.ts` con **SQL crudo** como `Note`: `entity`, `entityId`, `action`, `before`/`after` (jsonb), `actor`, `revertedAt`, `createdAt`. Solo se guardan los campos mutables.
-- Límites: **12 cambios/min por registro** (`MAX_CHANGES_PER_MINUTE`) y **un único id por llamada**. El borrado no se expone como herramienta.
+- Límites: **30 cambios/min por registro** (`MAX_CHANGES_PER_MINUTE`, ampliado de 12 el 2026-12-30) y **un único id por llamada**. El borrado no se expone como herramienta.
 - `revert_change`: reaplica `before` y marca `revertedAt`; se puede pedir por `changeId` o por `entity` + `entityId`. La segunda reversión del mismo cambio se rechaza.
 - Tests: 17 en `tests/unit/data-change.test.ts` + casos en `select-tools.test.ts`; total 291 unitarios verdes en su cierre. Añadido el 2026-11-24: `tests/integration/changelog.test.ts` para el SQL crudo (jsonb, reversión única, ventana de tiempo y `NULL`); se omite sin `TEST_DATABASE_URL`.
 

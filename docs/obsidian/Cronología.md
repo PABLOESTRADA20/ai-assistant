@@ -18,7 +18,7 @@ updated: 2026-12-26
 
 ## 2026-10-15 — datos auditados
 
-- [[Fases/Fase 4|Memorias y notas]]: `update_memory`, `update_cloud_note`, `ChangeLog`, `revert_change`, límite de 12 cambios/min.
+- [[Fases/Fase 4|Memorias y notas]]: `update_memory`, `update_cloud_note`, `ChangeLog`, `revert_change`, límite de 30 cambios/min (contenido de memoria hasta 4000 caracteres).
 - Prueba en vivo desde el Worker local (`npm run preview`, workerd) con SSE: destapó que `recall_memory` no devolvía `id` y que "editá mi nota" no ofrecía la herramienta. Ambos corregidos, junto con el voseo `recordás`.
 
 ## 2026-10-16 — descartes y decisiones grandes
